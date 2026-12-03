@@ -18,6 +18,27 @@ The order book aggregates open orders at each price level into two sides:
 
 Each level shows the quantity available and the cumulative depth of the book up to that price. This tells you how much liquidity exists and at what prices.
 
+## Understanding liquidity and depth
+
+The API provides several measures of market size. All three count **shares**, not currency:
+
+| Field | Description |
+|---|---|
+| `liquidity_play_money` / `liquidity_real_money` | Sum of shares resting in open orders at every price level |
+| `depth_play_money` / `depth_real_money` | Sum of shares in orders priced from 0.45 to 0.55 only |
+| `total_shares` | Shares resting at a specific price level |
+| `cumulative_shares` | Running total of shares in execution order (asks from lowest, bids from highest) |
+
+The order book also returns trading activity:
+
+| Field | Description |
+|---|---|
+| `last_price` | Price of the most recent trade |
+| `last_trade_at` | Timestamp of the most recent trade |
+| `last_trade_taker_side` | Whether the taker was a buyer or seller |
+| `volume_24h` | Rolling 24-hour trading volume |
+| `trades_24h` | Number of trades in the last 24 hours |
+
 ## Fetching the order book
 
 Call `GET /markets/{id}/book/` with the required `currency_mode` parameter and the market ID in the path.
@@ -68,150 +89,60 @@ curl -G "https://api.futuur.com/v2.0/markets/67890/book/" \
     {
       "price": 0.62,
       "total_shares": 500.0,
-      "total_amount": 310.0,
-      "total_fees": 0.50,
       "cumulative_shares": 500.0,
-      "cumulative_amount": 310.0,
-      "cumulative_fees": 0.50
+      "total_amount": 310.0,
+      "total_fees": 0.0
     },
     {
       "price": 0.60,
-      "total_shares": 1200.0,
-      "total_amount": 720.0,
-      "total_fees": 1.20,
-      "cumulative_shares": 1700.0,
-      "cumulative_amount": 1030.0,
-      "cumulative_fees": 1.70
-    },
-    {
-      "price": 0.58,
-      "total_shares": 800.0,
-      "total_amount": 464.0,
-      "total_fees": 0.80,
-      "cumulative_shares": 2500.0,
-      "cumulative_amount": 1494.0,
-      "cumulative_fees": 2.50
+      "total_shares": 300.0,
+      "cumulative_shares": 800.0,
+      "total_amount": 180.0,
+      "total_fees": 0.0
     }
   ],
   "ask": [
     {
       "price": 0.65,
-      "total_shares": 300.0,
-      "total_amount": 195.0,
-      "total_fees": 0.30,
-      "cumulative_shares": 300.0,
-      "cumulative_amount": 195.0,
-      "cumulative_fees": 0.30
-    },
-    {
-      "price": 0.67,
-      "total_shares": 750.0,
-      "total_amount": 502.5,
-      "total_fees": 0.75,
-      "cumulative_shares": 1050.0,
-      "cumulative_amount": 697.5,
-      "cumulative_fees": 1.05
+      "total_shares": 200.0,
+      "cumulative_shares": 200.0,
+      "total_amount": 130.0,
+      "total_fees": 0.0
     }
-  ]
+  ],
+  "last_price": 0.63,
+  "last_trade_at": "2024-01-15T10:30:00Z",
+  "last_trade_taker_side": "bid",
+  "volume_24h": 15000.0,
+  "trades_24h": 42
 }
 ```
 
-## Order book fields
+## Reading the spread
 
-Each level in the `bid` and `ask` arrays contains the following fields:
+The **spread** is the difference between the best ask (lowest sell price) and the best bid (highest buy price). In the example above:
 
-| Field | Type | Description |
-|---|---|---|
-| `price` | float | The price level (0 to 1, representing probability) |
-| `total_shares` | float | Total shares available at exactly this price level |
-| `total_amount` | float | Total currency amount at exactly this price level |
-| `total_fees` | float | Total fees attributable to the shares at this price level |
-| `cumulative_shares` | float | Total shares available at this price level and better |
-| `cumulative_amount` | float | Total currency amount at this price level and better |
-| `cumulative_fees` | float | Cumulative fees from the top of the book through this level |
+- Best bid: 0.62
+- Best ask: 0.65
+- Spread: 0.03 (3 cents)
 
-For **bids**, levels are sorted from highest price to lowest (best bid first).
-For **asks**, levels are sorted from lowest price to highest (best ask first).
+A tighter spread indicates more liquid markets. Use the spread to decide whether to place a market order (accept current prices) or a limit order (wait for better prices).
 
-## Interpreting the best bid and ask
+## Realtime updates
 
-The **best bid** is the first entry in the `bid` array — the highest price a buyer is currently willing to pay. The **best ask** is the first entry in `ask` — the lowest price a seller will accept.
+For live order book updates, use the WebSocket gateway instead of polling this REST endpoint:
 
-```python python
-best_bid = order_book["bid"][0]["price"] if order_book["bid"] else None
-best_ask = order_book["ask"][0]["price"] if order_book["ask"] else None
+- `best-prices-change` — pushes the best bid and ask prices
+- `order-book-update` — pushes the top 5 levels of one market, with `total_shares` at each price
 
-if best_bid and best_ask:
-    spread = round(best_ask - best_bid, 4)
-    mid_price = round((best_bid + best_ask) / 2, 4)
-    print(f"Best bid: {best_bid}, Best ask: {best_ask}")
-    print(f"Spread: {spread}, Mid price: {mid_price}")
-```
-
-For the example response above:
-- Best bid: `0.62`
-- Best ask: `0.65`
-- Spread: `0.03` (3 cents per share)
-- Mid price: `0.635`
-
-A narrow spread indicates high liquidity. A wide spread means fewer active traders and more price uncertainty.
+See [WebSocket overview](/api-reference/websocket/overview) for connection details.
 
 <Tip>
-  The mid-price is a useful reference point. Placing a limit order just inside the spread — for example, a bid at `0.63` — can get you a better fill price than a market order at the best ask of `0.65`.
+  Responses are cached for a few seconds server-side. Polling faster than once per second returns the same data while consuming your rate limit quota.
 </Tip>
 
-## Using the order book to pick a limit price
+## Next steps
 
-The `cumulative_shares` field tells you how much total liquidity is available up to a given price. Use this to estimate how many shares you can buy or sell at a target price.
-
-```python python
-target_shares = 1000.0
-
-for level in order_book["ask"]:
-    if level["cumulative_shares"] >= target_shares:
-        print(f"You can buy {target_shares} shares up to price {level['price']}")
-        break
-else:
-    print("Not enough liquidity in the book to fill this order at any listed level.")
-```
-
-For the example response:
-- Buying 300 shares: best ask at `0.65` covers it (`cumulative_shares = 300`)
-- Buying 1000 shares: requires depth up to `0.67` (`cumulative_shares = 1050`)
-
-Setting your limit price at `0.67` or placing a market order would fill a 1000-share buy in this scenario.
-
-<Warning>
-  Liquidity changes continuously. The order book snapshot you fetch may be stale by the time your order executes. For large orders, consider splitting into smaller chunks.
-</Warning>
-
-## Long vs short order books
-
-The `position` parameter controls which order book you're viewing:
-
-| Value | Description |
-|---|---|
-| `long` (default) | Long order book — orders betting the outcome **happens** |
-| `short` | Short order book — orders betting the outcome **does not happen** |
-
-Long and short positions trade in separate books. If you hold a short position and want to sell, fetch the short order book (`position=short`) to see relevant bids.
-
-```python python
-response = requests.get(
-    "https://api.futuur.com/v2.0/markets/67890/book/",
-    params={
-        "currency_mode": "play_money",
-        "position": "short",
-    },
-)
-
-short_book = response.json()
-best_short_bid = short_book["bid"][0]["price"] if short_book["bid"] else None
-print("Best bid for short shares:", best_short_bid)
-```
-
-## Realtime order-book updates
-
-Subscribe to the per-event channel `event-{event_id}` on the [WebSocket gateway](/api-reference/websocket/overview) and listen for `order-book-update`. That event carries absolute top-N bid/ask levels for the affected market — apply them directly for top-of-book quoting.
-
-Full-depth snapshots are not streamed. When you need depth beyond top-N, call the REST [order book](/api-reference/markets/order-book) endpoint. See [Channels and events](/api-reference/websocket/channels-and-events) for the payload.
+- [Placing a bet](/guides/placing-a-bet) — use order book data to place informed orders
+- [Selling a position](/guides/selling-a-position) — check the book before exiting
+- [WebSocket overview](/api-reference/websocket/overview) — subscribe to live updates
