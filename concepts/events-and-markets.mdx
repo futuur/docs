@@ -50,52 +50,55 @@ An event defines the question, the resolution criteria, and the timeframe. Key f
   </Accordion>
 </AccordionGroup>
 
-## Markets correlation
+## Markets
 
-The `markets_correlation` field on an event determines how the markets (outcomes) within that event relate to each other:
+Each market represents a possible outcome within an event. For a binary event like "Will X happen?", there are typically two markets: Yes and No. For multi-outcome events, there can be many markets.
 
-| Correlation | Description |
-|---|---|
-| **Linked prices** | Markets are correlated. The sum of all market prices equals 1, and placing a bet on one market automatically affects the prices of other markets in the same event. This is the default correlation type. |
-| **Independent** | Markets operate independently. Each market's price is calculated separately, and betting on one market does not affect others. |
-
-The correlation type determines how prices are calculated and how bets impact market dynamics within an event.
-
-## Liquidity and depth
-
-Markets include liquidity and depth measures. All three count **shares**, not currency:
+Key fields on a market object include:
 
 | Field | Description |
 |---|---|
-| `liquidity_play_money` / `liquidity_real_money` | Sum of shares resting in open orders at every price level |
-| `depth_play_money` / `depth_real_money` | Sum of shares in orders priced from 0.45 to 0.55 only |
+| `id` | Unique identifier |
+| `title` | The outcome name |
+| `price` | Current price (probability) between 0 and 1 |
+| `liquidity_play_money` | Sum of shares in open orders (play money) |
+| `liquidity_real_money` | Sum of shares in open orders (real money) |
+| `depth_play_money` | Shares in orders priced 0.45–0.55 (play money) |
+| `depth_real_money` | Shares in orders priced 0.45–0.55 (real money) |
 
-The order book endpoint (`GET /v2.0/markets/{id}/book/`) provides additional details including `total_shares` at each price level, `cumulative_shares` in execution order, and trading activity (`last_price`, `last_trade_at`, `last_trade_taker_side`, `volume_24h`, `trades_24h`).
+## Markets correlation
+
+The `markets_correlation` field on an event defines how the markets within it relate to each other:
+
+<CardGroup cols={2}>
+  <Card title="Linked prices" icon="link">
+    Markets are correlated. The sum of all market prices equals 1, and placing a bet on one market automatically affects the prices of other markets in the same event. This is the default correlation type.
+  </Card>
+  <Card title="Independent" icon="unlink">
+    Markets operate independently. Each market's price is calculated separately, and betting on one market does not affect others.
+  </Card>
+</CardGroup>
+
+The correlation type determines how prices are calculated and how bets impact market dynamics within an event.
+
+## Positions: Long and Short
+
+When you place an order, you take a **position** on a market outcome:
+
+- **Long** — You believe this outcome will happen. You profit if the market resolves in favor of this outcome.
+- **Short** — You believe this outcome will not happen. You profit if the market resolves against this outcome.
 
 ## Hourly Up/Down crypto events
 
-Hourly Up/Down crypto events are listed under the Crypto Prices category. Use `category_slug=bitcoin-hourly,ethereum-hourly,solana-hourly` to fetch those three series specifically. The list includes unresolved events for up to 90 minutes after `bet_end_date`, so a series can return both the hour that just closed and the current hour.
+Hourly Up/Down crypto events are listed with Crypto Prices. Use the `category_slug` parameter to filter them:
 
-To get only the hour that is still taking bets, filter for rows whose `bet_end_date` is still in the future. Use `category_slug=crypto-prices` to return them together with other Crypto Prices events.
+- `category_slug=bitcoin-hourly,ethereum-hourly,solana-hourly` returns those three series
+- `category_slug=crypto-prices` returns them together with the other Crypto Prices events
 
-## Fetching events
-
-Use `GET /v2.0/events/` to list events. No authentication required. Key query parameters:
-
-| Parameter | Description |
-|---|---|
-| `currency_mode` | `play_money` or `real_money`. Defaults to `play_money`. |
-| `categories` | Comma-separated category IDs. A root category includes its descendants. |
-| `category_slug` | Comma-separated category slugs as an alternative to `categories`. |
-| `live` | When `true`, return events that are live now or start within 12 hours. |
-| `bet_end_date_after` / `bet_end_date_before` | Filter by betting window (ISO 8601 with timezone). |
-| `event_start_after` / `event_start_before` | Filter by event start date. |
-| `ordering` | Sort by `relevance`, `created_on`, `bet_end_date`, `wagers_count`, `volume`, `open_date`, or `resolve_date`. Prefix with `-` for descending. |
-| `hide_my_bets` | Authenticated only. Omit events the user has already bet on. |
-| `only_markets_i_follow` | Authenticated only. Return events the user follows. |
+The list includes unresolved events for up to 90 minutes after `bet_end_date`, so a series can return the hour that just closed and the current hour. Keep rows whose `bet_end_date` is still in the future to take only the hour that is still taking bets.
 
 ## Next steps
 
-- [Orders](/concepts/orders) — how to place bets on market outcomes
-- [Wagers](/concepts/wagers) — tracking your positions
-- [Reading the order book](/guides/reading-the-order-book) — understanding market depth
+- [Orders](/concepts/orders) — Learn how to place bids and asks
+- [Wagers](/concepts/wagers) — Understand your positions after orders fill
+- [List Events](/api-reference/events/list) — Browse available prediction markets
