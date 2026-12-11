@@ -62,5 +62,5 @@ Some numbers are platform settings that Futuur changes from the admin without a 
 - `python scripts/docs_coverage.py` compares the public OpenAPI schema with these pages; the Docs coverage workflow runs it on pull requests and weekly. A new endpoint or field needs a page entry, or a reasoned entry in `scripts/docs_coverage_ignore.json`
 - The script cannot see error codes, rate limits, websocket payloads or behaviour that is only in code: update `errors.mdx`, `rate-limits.mdx` and `api-reference/websocket/` by hand when the backend changes them
 - A feature that is in staging or switched off in production gets a short section on `coming-soon.mdx`; move it to its live page when it ships
-- Values that staff can change (fee rates, the order-create limit) are written as current values that can change, with the response field that reports the real figure
+- Values that staff can change (fee rates, the order-create limit) follow "Values the admin can change" above: quote a figure only after reading it from production, mark it as a current value that can change, and name the response field that reports the real figure
 - `changelog.mdx` is the published changelog: add an entry there whenever `CHANGELOG.md` or `WS-CHANGELOG.md` gets one

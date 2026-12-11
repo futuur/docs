@@ -5,6 +5,10 @@ description: "Dated changes to the Futuur API, the realtime WebSocket feed, and 
 
 Entries are labelled **API** for REST changes, **WebSocket** for changes to channels, event names, and payloads, and **Docs** for documentation-only changes. An entry describes the state on its date: a later entry can replace it. Features that are not live yet are listed on [Coming soon](/coming-soon).
 
+<Update label="2026-12-11" description="Rate limits: order creation figure removed" tags={["Docs"]}>
+  [Rate limits](/rate-limits) no longer quotes a figure for order creation. Futuur adjusts this limit without a release, so a printed number goes out of date. The limit itself did not change. When you reach it, the `429` response tells you when to retry.
+</Update>
+
 <Update label="2026-12-11" description="Play money trades on-chain" tags={["API", "On-chain"]}>
   Play money (`OOM`) orders are now signed by your wallet and settle on-chain on Base (chain ID `8453`). Real money (`USDC`) works as before.
 
