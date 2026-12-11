@@ -40,6 +40,26 @@
     {
       "page": "index.mdx",
       "reason": "Landing page served at the site root; not a navigation entry."
+    },
+    {
+      "page": "api-reference/portfolio/list.mdx",
+      "reason": "Live endpoint that the public schema does not list yet. Remove this entry when the portfolio routes are added to the schema."
+    },
+    {
+      "page": "api-reference/portfolio/summary.mdx",
+      "reason": "Live endpoint that the public schema does not list yet. Remove this entry when the portfolio routes are added to the schema."
+    },
+    {
+      "page": "api-reference/portfolio/pnl.mdx",
+      "reason": "Live endpoint that the public schema does not list yet. Remove this entry when the portfolio routes are added to the schema."
+    },
+    {
+      "page": "api-reference/portfolio/fills.mdx",
+      "reason": "Live endpoint that the public schema does not list yet. Remove this entry when the portfolio routes are added to the schema."
+    },
+    {
+      "page": "api-reference/portfolio/maker.mdx",
+      "reason": "Live endpoint that the public schema does not list yet. Remove this entry when the portfolio routes are added to the schema."
     }
   ],
   "websocket": []
