@@ -124,7 +124,7 @@ Returns your account object. The fields most useful to API clients are listed be
 </ResponseField>
 
 <ResponseField name="api_version" type="string" required>
-  The API version that served the request.
+  The current API version, for example `2.0`.
 </ResponseField>
 
 <ResponseField name="is_active" type="boolean" required>
@@ -177,7 +177,7 @@ curl --request GET \
   "maker_rebate": 12.45,
   "wagers_count_play_money": 48,
   "wagers_count_real_money": 12,
-  "api_version": "v2.0",
+  "api_version": "2.0",
   "is_active": true,
   "date_joined": "2024-03-15T10:00:00Z"
 }
