@@ -24,7 +24,7 @@ These apply on top of the account-wide limits unless the next section says other
 
 | Endpoints | Limit | Scope |
 |-----------|-------|-------|
-| `POST /orders/`, `POST /orders/batch/`, `POST /orders/batch-update/` | **30 requests per minute**, shared by the three endpoints. A batch counts as one request | Per account |
+| `POST /orders/`, `POST /orders/batch/`, `POST /orders/batch-update/` | **A per-minute limit set by Futuur**, shared by the three endpoints and lower than the account-wide limit. A batch counts as one request | Per account |
 | `PATCH /orders/{id}/cancel/`, `POST /orders/batch-cancel/`, `POST /orders/cancel-all/` | 2,000 requests per minute, in a counter of their own | Per account |
 | `POST /realtime/auth/` | 30 requests per minute | Per account |
 | `POST /api-keys/derive/` | 30 requests per minute | Per IP address |
@@ -34,11 +34,11 @@ These apply on top of the account-wide limits unless the next section says other
 | Failed HMAC authentication | 300 failures per minute | Per IP address |
 
 <Warning>
-  Order creation is the tight limit. You can send 30 create requests per minute, not 2,000. `POST /orders/signing-context/`, cancels, and reads do not count against the 30. Size a quoting loop around that number. Each play money order takes two requests, the signing context and the create, and both count toward the account-wide limits.
+  Order creation is the tight limit. It is lower than the 2,000 requests per minute of the account-wide limit. `POST /orders/signing-context/`, cancels, and reads do not count against it. Size a quoting loop around the order limit, not the account-wide one. Each play money order takes two requests, the signing context and the create, and both count toward the account-wide limits.
 </Warning>
 
 <Note>
-  The order creation figure is the current value, and Futuur can change it. Do not hard-code it. A `429` response tells you when to retry.
+  This page does not quote the order creation limit, because Futuur adjusts it without a release. Do not hard-code a figure. When you reach the limit, the `429` response tells you when to retry. To learn the current value or ask for a higher one, contact support@futuur.com.
 </Note>
 
 <Note>

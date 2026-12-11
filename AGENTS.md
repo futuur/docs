@@ -39,6 +39,17 @@
 - Code formatting for file names, commands, paths, and code references
 - API URLs in MDX examples: use the literal base `https://api.futuur.com/v2.0` (see `snippets/constants.mdx` for the canonical values). Do not use `{apiUrl}` template tags — Mintlify does not interpolate imported consts inside page code fences.
 
+## Values the admin can change
+
+Some numbers are platform settings that Futuur changes from the admin without a release. The value in the backend code is only a default. The live value can differ.
+
+- This covers the order creation rate limit, the wallet challenge rate limit, the taker fee rate, the maker reward rate, and any other setting the admin can override
+- Never copy such a number from the backend code or from the OpenAPI text
+- Read the live production value first: ask Futurino in Slack, or query the database MCP, whichever this session can reach
+- If you cannot read the live value, do not state a number. Describe the limit or rate in words and point to the response that reports it (`429` with `Retry-After` for limits, `fee_rate` and `maker_reward_rate` on a fill for fees)
+- When you state a live value, add that Futuur can change it and that integrators must not hard-code it
+- Tell the user which values you could not confirm
+
 ## Content boundaries
 
 - Do not invent production request fields
