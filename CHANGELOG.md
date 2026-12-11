@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-11 — Rate limit figure removed
+
+### Fixed
+
+- `rate-limits.mdx` — the page quoted 30 order creation requests per minute. That is the default in the backend code, not the live value: Futuur changes this limit from the admin. The page no longer states a number.
+
+### Changed
+
+- `AGENTS.md` and the `sync-futuur-api-docs` skill — a new rule for values the admin can change: read the live value before you quote it, and state no number when you cannot.
+
 ## 2026-12-11 — Docs coverage audit
 
 Every page was checked against the production backend and the public OpenAPI schema. No API behavior changed.

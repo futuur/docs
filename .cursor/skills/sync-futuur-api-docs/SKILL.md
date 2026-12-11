@@ -220,6 +220,19 @@ Applies to: `GET /events/`, `GET /orders/`, `GET /wagers/`.
 
 **API URLs** — use literal `https://api.futuur.com/v2.0` in request examples (canonical values live in `snippets/constants.mdx`). Do not use `{apiUrl}` / snippet imports for interpolation — Mintlify does not expand imported consts inside page code fences. In endpoint path templates, write `{id}` inside fenced code blocks only.
 
+### Step 5b — Check values the admin can change
+
+The schema and the backend code only show defaults for settings that Futuur changes from the admin: the order creation rate limit, the wallet challenge rate limit, the taker fee rate, the maker reward rate, and similar.
+
+For every such number on a page you touch:
+
+1. Read the live production value. Ask Futurino in Slack or query the database MCP, whichever is reachable.
+2. If the live value differs from the page, fix the page.
+3. If you cannot read the live value, remove the number. Describe the limit or rate in words and point to the response that reports it.
+4. List in your report the values you confirmed and the ones you could not.
+
+See "Values the admin can change" in `AGENTS.md`.
+
 ### Step 6 — CHANGELOG
 
 Add a dated section at the top of `CHANGELOG.md` (new pages, nav, schema fixes). Mirror the 2026-05-29 entry style. Note the environment if not production.

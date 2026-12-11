@@ -39,6 +39,17 @@
 - Code formatting for file names, commands, paths, and code references
 - API URLs in MDX examples: use the literal base `https://api.futuur.com/v2.0` (see `snippets/constants.mdx` for the canonical values). Do not use `{apiUrl}` template tags — Mintlify does not interpolate imported consts inside page code fences.
 
+## Values the admin can change
+
+Some numbers are platform settings that Futuur changes from the admin without a release. The value in the backend code is only a default. The live value can differ.
+
+- This covers the order creation rate limit, the wallet challenge rate limit, the taker fee rate, the maker reward rate, and any other setting the admin can override
+- Never copy such a number from the backend code or from the OpenAPI text
+- Read the live production value first: ask Futurino in Slack, or query the database MCP, whichever this session can reach
+- If you cannot read the live value, do not state a number. Describe the limit or rate in words and point to the response that reports it (`429` with `Retry-After` for limits, `fee_rate` and `maker_reward_rate` on a fill for fees)
+- When you state a live value, add that Futuur can change it and that integrators must not hard-code it
+- Tell the user which values you could not confirm
+
 ## Content boundaries
 
 - Do not invent production request fields
@@ -51,5 +62,5 @@
 - `python scripts/docs_coverage.py` compares the public OpenAPI schema with these pages; the Docs coverage workflow runs it on pull requests and weekly. A new endpoint or field needs a page entry, or a reasoned entry in `scripts/docs_coverage_ignore.json`
 - The script cannot see error codes, rate limits, websocket payloads or behaviour that is only in code: update `errors.mdx`, `rate-limits.mdx` and `api-reference/websocket/` by hand when the backend changes them
 - A feature that is in staging or switched off in production gets a short section on `coming-soon.mdx`; move it to its live page when it ships
-- Values that staff can change (fee rates, the order-create limit) are written as current values that can change, with the response field that reports the real figure
+- Values that staff can change (fee rates, the order-create limit) follow "Values the admin can change" above: quote a figure only after reading it from production, mark it as a current value that can change, and name the response field that reports the real figure
 - `changelog.mdx` is the published changelog: add an entry there whenever `CHANGELOG.md` or `WS-CHANGELOG.md` gets one
