@@ -1,0 +1,146 @@
+---
+title: "Pusher (legacy)"
+description: "The deprecated Pusher transport. Pusher delivery to API users ends on 2027-03-18."
+---
+
+<Warning>
+  **Pusher is deprecated.** Pusher delivery to API users ends on **2027-03-18**. Use the Futuur WebSocket gateway described in the [Overview](/api-reference/websocket/overview), and follow [Migrating from Pusher](/api-reference/websocket/overview#migrating-from-pusher).
+</Warning>
+
+Until 2027-03-18, [Pusher](https://pusher.com/docs/channels/using_channels/client-api-overview/) keeps delivering the same channels, events, and payloads as the gateway. This page is kept for integrations that have not moved yet.
+
+Pusher has no sequence numbers, no snapshot on subscribe, and no resume. After a disconnect you cannot tell what you missed, so refetch the state over REST.
+
+## Client setup
+
+Include the Pusher JS client:
+
+```html
+<script src="https://js.pusher.com/8.4.0/pusher.min.js"></script>
+```
+
+Initialize Pusher and subscribe to a channel:
+
+```html
+<script>
+    var pusher = new Pusher("9011f7eac38e825792d5", {
+        cluster: "us2",
+    });
+
+    var channel = pusher.subscribe("event-" + eventId);
+    channel.bind("best-prices-change", function (data) {
+        console.log("Best prices changed:", data);
+    });
+    channel.bind("order-book-update", function (data) {
+        applyTopOfBook(data.market_id, data.bid, data.ask);
+    });
+</script>
+```
+
+<Note>
+  The Pusher key and cluster in these examples belong to production. The phase-one preview host uses its own Pusher app. See [Environment](/environment).
+</Note>
+
+The callback receives the payload described for that event in [Channels and events](/api-reference/websocket/channels-and-events).
+
+## Authorize a private channel
+
+Pusher requires an authorization signature before a client can subscribe to `private-user-{user_id}`. When subscribing, the Pusher client gives you a `socket_id` and a `channel_name`. Send both to:
+
+```
+POST https://api.futuur.com/v2.0/pusher/auth/
+```
+
+Authenticate with HMAC headers (`Key`, `Timestamp`, `HMAC`). The string to sign is every parameter — `Key`, `Timestamp`, `channel_name`, and `socket_id` — sorted by name in **case-sensitive code-point order**, so the capitalized `Key` and `Timestamp` come first:
+
+```
+Key={{your_public_key}}&Timestamp={{current_timestamp}}&channel_name={{channel_name}}&socket_id={{socket_id}}
+```
+
+<Warning>
+  Do not sort with `localeCompare`. It is case-insensitive and puts `channel_name` before `Key`, which gives a signature the server rejects with `401 authentication_failed`. See [Authentication](/authentication#signing-process) for the exact rules.
+</Warning>
+
+<CodeGroup>
+
+```javascript Node.js
+const crypto = require("crypto");
+
+const API_PUBLIC_KEY = "your_public_key";
+const API_PRIVATE_KEY = "your_private_key";
+const CHANNEL_AUTH_ENDPOINT = "https://api.futuur.com/v2.0/pusher/auth/";
+
+async function authorizeChannel(socketId, channelName) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const paramsToSign = {
+    Key: API_PUBLIC_KEY,
+    Timestamp: timestamp,
+    channel_name: channelName,
+    socket_id: socketId,
+  };
+  // Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+  const quotePlus = (text) =>
+    encodeURIComponent(text)
+      .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+      .replace(/%20/g, "+");
+  const rawToSign = Object.keys(paramsToSign)
+    .sort() // code-unit order: "Key", "Timestamp", "channel_name", "socket_id"
+    .map((k) => `${quotePlus(k)}=${quotePlus(paramsToSign[k])}`)
+    .join("&");
+  const signature = crypto
+    .createHmac("sha512", API_PRIVATE_KEY)
+    .update(rawToSign)
+    .digest("hex");
+
+  const response = await fetch(CHANNEL_AUTH_ENDPOINT, {
+    method: "POST",
+    headers: {
+      Key: API_PUBLIC_KEY,
+      Timestamp: timestamp,
+      HMAC: signature,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      socket_id: socketId,
+      channel_name: channelName,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Forbidden");
+  }
+
+  return response.json(); // { auth: "..." }
+}
+```
+
+```javascript pusher-js
+const Pusher = require("pusher-js");
+
+const pusher = new Pusher("9011f7eac38e825792d5", {
+  cluster: "us2",
+  channelAuthorization: {
+    customHandler: ({ socketId, channelName }, callback) => {
+      authorizeChannel(socketId, channelName)
+        .then((authResponse) => callback(null, authResponse))
+        .catch((err) => callback(err, null));
+    },
+  },
+});
+
+const channel = pusher.subscribe("private-user-1");
+```
+
+</CodeGroup>
+
+You may only authorize your own `private-user-{user_id}` channel. Any other private or presence channel returns `403`. Your user ID is the `id` in [`GET /me/`](/api-reference/me/information).
+
+The endpoint returns `{"auth": "..."}` on success. Its errors are plain `{"detail": "..."}` bodies: `400` when `channel_name` or `socket_id` is missing, `401` when the HMAC check fails, `403` for a channel that is not yours.
+
+`POST https://api.futuur.com/v2.0/pusher/user-auth/` is a different call. It is Pusher user sign-in, not channel authorization: it takes `socket_id` only and returns the Pusher user-authentication payload. You do not need it to subscribe to your private channel.
+
+## Related
+
+- [Overview](/api-reference/websocket/overview) — the Futuur WebSocket gateway and the migration steps
+- [Authorization](/api-reference/websocket/authorization) — private channel tokens on the gateway
+- [Channels and events](/api-reference/websocket/channels-and-events) — event catalog with payloads

@@ -5,7 +5,7 @@ description: 'Retrieve a paginated list of your limit orders, with optional filt
 
 Retrieve a list of limit orders associated with your account. By default, only `open` orders are returned. Use the query parameters to filter by market, event, currency mode, status, or order side.
 
-This is also how you read one order or its fills: there is no `GET /orders/{id}/` endpoint and no fills or trades endpoint. Filter by `market` and `status`, find the order by `id`, and read `shares_filled`, `average_price`, and `proceeds`.
+This is also how you read one order: there is no `GET /orders/{id}/` endpoint. Filter by `market` and `status`, find the order by `id`, and read `shares_filled`, `average_price`, and `proceeds`. For one row per fill, use [Order fills](/api-reference/orders/fills).
 
 ## Endpoint
 
@@ -22,11 +22,13 @@ GET https://api.futuur.com/v2.0/orders/
 ## Request
 
 <ParamField query="status" type="string" default="open">
-  Filter orders by status. One of `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, or `canceled`. One value per request.
+  Filter orders by status. One of `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`. One value per request.
 
   - `open` (default) returns orders that are `open` **or** `processing`, on events that are still open.
   - `partial_filled_cancelled` returns `ioc` orders that filled in part.
   - `partial_filled` returns the other partly filled, finished orders.
+  - `expired` returns canceled orders that ended by expiry.
+  - `canceled` returns every canceled order, including the ones whose `status` reads `expired`.
 
   See [Order lifecycle](/concepts/orders#order-lifecycle).
 </ParamField>
@@ -36,7 +38,7 @@ GET https://api.futuur.com/v2.0/orders/
 </ParamField>
 
 <ParamField query="market" type="integer">
-  Filter orders by market (outcome) ID.
+  Filter orders by market ID.
 </ParamField>
 
 <ParamField query="event" type="integer">
@@ -44,7 +46,7 @@ GET https://api.futuur.com/v2.0/orders/
 </ParamField>
 
 <ParamField query="currency" type="string">
-  Filter by a specific currency code. Maximum 4 characters (e.g., `USDC`, `OOM`).
+  Deprecated. This parameter filters by currency mode, not by code: a real-money code such as `USDC` returns all your real-money orders, and any other value returns play-money orders. Use `currency_mode`, or `currencies` for exact codes.
 </ParamField>
 
 <ParamField query="currency_mode" type="string">
@@ -52,27 +54,27 @@ GET https://api.futuur.com/v2.0/orders/
 </ParamField>
 
 <ParamField query="currencies" type="string[]">
-  Filter by one or more currency codes.
+  Filter by one or more exact currency codes, for example `USDC`.
 </ParamField>
 
 <ParamField query="categories" type="integer[]">
-  Filter by one or more category IDs.
+  Filter by one or more category IDs. A category also matches its subcategories.
 </ParamField>
 
 <ParamField query="search" type="string">
-  Full-text search query. Maximum 255 characters.
+  Case-insensitive text to find in the event title or the market title. Maximum 255 characters.
 </ParamField>
 
 <ParamField query="ordering" type="string">
-  Field to sort results by: `created`, `price`, `market_title`, `expiration_date`, or `total`. Prefix with `-` for descending order (e.g., `-created`). The default is newest first.
+  Field to sort results by: `created`, `price`, `market_title`, `expiration_date`, or `total`. Prefix with `-` for descending order (e.g., `-created`). The default is newest first. `total` sorts by `shares_requested`, and `expiration_date` puts orders without an expiration last.
 </ParamField>
 
 <ParamField query="limit" type="integer">
-  Number of results to return per page. The default is 20.
+  Number of results to return per page. The default is 20 and the maximum is 500. A larger value returns 500 results.
 </ParamField>
 
 <ParamField query="offset" type="integer">
-  Pagination offset. Number of results to skip before returning results.
+  Pagination offset. Number of results to skip before returning results. The maximum is 10000; a larger value returns `400`. Narrow the query with filters instead of paging deeper.
 </ParamField>
 
 ## Response
@@ -110,13 +112,13 @@ Returns a paginated list of limit order objects.
       The event as a nested object (`id`, `title`, `slug`, `status`, `is_wagerable`, and more). A plain event ID when the request has the `event` parameter.
     </ResponseField>
     <ResponseField name="market" type="object | integer" required>
-      The market (outcome) as a nested object (`id`, `title`, `price`, `long_label`, `short_label`, and more). A plain market ID when the request has the `event` parameter.
+      The market as a nested object (`id`, `title`, `price`, `long_label`, `short_label`, and more). A plain market ID when the request has the `event` parameter.
     </ResponseField>
     <ResponseField name="side" type="string" required>
       Order side: `bid` (buy) or `ask` (sell).
     </ResponseField>
     <ResponseField name="position" type="string" required>
-      Position direction: `long` (betting in favor of the outcome) or `short` (betting against).
+      Position direction: `long` (betting that the market resolves true) or `short` (betting against).
     </ResponseField>
     <ResponseField name="currency" type="string" required>
       Currency used for the order: `USDC`, `USDT`, `USD`, or `OOM`.
@@ -134,7 +136,7 @@ Returns a paginated list of limit order objects.
       Shares filled so far.
     </ResponseField>
     <ResponseField name="shares_cancelled" type="number" required>
-      For a finished `ioc` order, the shares that were canceled. `0` otherwise.
+      Shares dropped when the order ended: the unfilled remainder of a finished `ioc` order or of a canceled `gtc` order. `0` while the order can still change.
     </ResponseField>
     <ResponseField name="average_price" type="number">
       Average fill price. `null` before any fill.
@@ -145,8 +147,11 @@ Returns a paginated list of limit order objects.
     <ResponseField name="time_in_force" type="string" required>
       `gtc` or `ioc`.
     </ResponseField>
+    <ResponseField name="post_only" type="boolean" required>
+      Whether the order was placed with `post_only`.
+    </ResponseField>
     <ResponseField name="status" type="string" required>
-      Current order status: `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, or `canceled`. A partly filled `gtc` order stays `open`.
+      Current order status: `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`. A partly filled `gtc` order stays `open`.
     </ResponseField>
     <ResponseField name="expired_at" type="string">
       ISO 8601 datetime at which the order expires. `null` if no expiration is set.
@@ -155,13 +160,13 @@ Returns a paginated list of limit order objects.
       ISO 8601 datetime when the order was created.
     </ResponseField>
     <ResponseField name="settlement_mode" type="string" required>
-      `onchain`, `ledger`, or empty.
+      `ledger` or an empty string. Both mean the order settles on the Futuur ledger.
     </ResponseField>
     <ResponseField name="settlement_status" type="string" required>
-      On-chain state: `ready`, `approval_pending`, `settling`, `settled`, `failed`, `none`, or empty. See [Settlement](/concepts/orders#settlement).
+      Empty for ledger orders. Reserved for [on-chain orders](/concepts/on-chain-trading), which are coming soon.
     </ResponseField>
     <ResponseField name="chain_id" type="integer">
-      Chain of an on-chain order, or `null`.
+      `null` for ledger orders. Reserved for on-chain orders.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -208,11 +213,12 @@ The request filters by `event`, so `event` and `market` are IDs. Without `event`
       "status": "open",
       "created": "2026-04-05T14:22:10Z",
       "time_in_force": "gtc",
+      "post_only": false,
       "average_price": 0.65,
       "proceeds": null,
-      "settlement_mode": "onchain",
-      "settlement_status": "settled",
-      "chain_id": 84532
+      "settlement_mode": "",
+      "settlement_status": "",
+      "chain_id": null
     },
     {
       "id": 10479,
@@ -230,11 +236,12 @@ The request filters by `event`, so `event` and `market` are IDs. Without `event`
       "status": "open",
       "created": "2026-04-04T09:05:33Z",
       "time_in_force": "gtc",
+      "post_only": false,
       "average_price": null,
       "proceeds": null,
-      "settlement_mode": "onchain",
-      "settlement_status": "ready",
-      "chain_id": 84532
+      "settlement_mode": "",
+      "settlement_status": "",
+      "chain_id": null
     }
   ]
 }

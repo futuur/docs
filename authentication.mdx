@@ -3,17 +3,17 @@ title: "Authentication"
 description: "Authenticate Futuur API requests using HMAC-SHA512 signatures."
 ---
 
-Every request to the Futuur API must be authenticated. Authentication uses HMAC-SHA512 signatures generated from your public/private key pair. There are no bearer tokens or session cookies — each request is independently signed.
+Account and trading endpoints require authentication. Public reads, such as events, markets, and the order book, work without it. API keys authenticate with HMAC-SHA512 signatures generated from your public/private key pair. You sign each request independently.
 
 ## Get your API keys
 
-Get a public/private HMAC pair from **Settings** → **API keys**, or derive the same pair by signing with your wallet (phase-one preview host only). Full steps and the wallet-derive payload are in [Get your API keys](/guides/get-api-keys).
+Get a public/private HMAC pair from **Settings** → **API keys**, or derive the same pair by signing with your wallet (coming soon, not live on `https://api.futuur.com`). Full steps and the wallet-derive payload are in [Get your API keys](/guides/get-api-keys).
 
 - **Public key** — included in every request as the `Key` header. Safe to log.
 - **Private key** — used to sign requests. Never share or log this value.
 
 <Note>
-  On the phase-one preview host, HMAC authenticates the HTTP request and nothing else. Every order in `OOM` or `USDC` also needs an EIP-712 `LimitOrderIntent` signed by your Safe owner key. HMAC never replaces that wallet signature. See [Environment](/environment) and [On-chain trading](/concepts/on-chain-trading).
+  **Coming soon.** On the phase-one preview host, HMAC authenticates the HTTP request and nothing else. Every order in `OOM` or `USDC` also needs an EIP-712 `LimitOrderIntent` signed by your Safe owner key. HMAC never replaces that wallet signature. See [Environment](/environment) and [On-chain trading](/concepts/on-chain-trading).
 </Note>
 
 ## Required headers
@@ -74,7 +74,11 @@ Form-encoded bodies and query strings are always strings and are signed exactly 
 
 ### Timestamp window
 
-`Timestamp` must be an integer Unix time in seconds, within **300 seconds** of the server clock in either direction. Keep your clock synchronized (NTP) and sign every request fresh.
+Send `Timestamp` as an integer Unix time in seconds, taken when you sign. Keep your clock synchronized (NTP) and sign every request fresh.
+
+<Note>
+  **Coming soon: replay protection.** Enforcement of the timestamp window is rolling out. The phase-one preview host enforces it today. Once it is enforced on `https://api.futuur.com`, a `Timestamp` that is missing, is not an integer, or is more than **300 seconds** from the server clock in either direction is rejected with `401`. Send a current timestamp in seconds now so your client keeps working. Do not send milliseconds.
+</Note>
 
 ## Code examples
 
@@ -179,7 +183,7 @@ curl "https://api.futuur.com/v2.0/events/?category=5" \
 
 </CodeGroup>
 
-On the phase-one preview host, replace the base URL with the one in [Environment](/environment).
+On the phase-one preview host (coming soon), replace the base URL with the one in [Environment](/environment).
 
 ## GET vs. POST requests
 
@@ -211,13 +215,18 @@ Every HMAC failure returns the same status and code. The API does not tell you w
 |-------|---------------|
 | Unknown or deactivated public key | The `Key` header. Creating a new pair in **Settings** deactivates the old one. |
 | Signature mismatch | Sort order, `+` for spaces, `True` / `False` / `None`, a number the server parsed differently from your literal, a parameter you sent but did not sign, or the wrong private key. |
+
+Where [replay protection](#timestamp-window) is enforced, two more causes return the same `401` and code, with their own `detail`:
+
+| Cause | What to check |
+|-------|---------------|
 | `Timestamp` missing or not an integer | Send Unix seconds as digits. `detail` reads `Invalid or missing request timestamp.` |
 | `Timestamp` more than 300 seconds off | Synchronize your clock. `detail` reads `Request timestamp is outside the allowed window.` |
 
 Two cases look different:
 
 - If the `HMAC` or `Key` header is missing, the request is treated as unauthenticated. Protected endpoints answer `401` with code `not_authenticated`.
-- After 300 failed HMAC attempts within a minute from one IP address, further attempts get `429` with code `throttled` until the minute ends.
+- After 300 failed HMAC attempts from one IP address within 60 seconds of the first failure, every request from that address that carries an `HMAC` header gets `429` with code `throttled` and `Retry-After: 60`. Correctly signed requests are refused too until that 60-second window ends. A request with an `HMAC` header and no `Key` header counts as a failure.
 
 See [Errors](/errors) for the response format and the full list of codes.
 

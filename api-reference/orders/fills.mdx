@@ -1,0 +1,132 @@
+---
+title: "Order fills"
+description: "Retrieve every fill of one of your limit orders, with its price, fee, and rebate."
+---
+
+Return one row per fill of a single order. Use it to see the exact price, fee, and rebate of each match. For the order's totals, read `shares_filled`, `average_price`, and `proceeds` from [List orders](/api-reference/orders/list).
+
+The order can be in any status, including `filled` and `canceled`. Market orders (created without a `price`) are not available here.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/orders/{id}/fills/
+```
+
+## Authentication
+
+<Note>
+  This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers on every request. See the [authentication guide](/authentication) for signing instructions.
+</Note>
+
+## Request
+
+<ParamField path="id" type="integer" required>
+  The ID of the limit order.
+</ParamField>
+
+## Response
+
+Returns `200 OK`. The response is not paginated: `results` holds every fill, oldest first. An order with no fills returns an empty `results` array.
+
+<ResponseField name="order_id" type="integer" required>
+  The order ID.
+</ResponseField>
+
+<ResponseField name="currency" type="string" required>
+  Currency of the order. Every amount in `results` is in this currency.
+</ResponseField>
+
+<ResponseField name="results" type="object[]" required>
+  One object per fill.
+  <Expandable title="fill properties">
+    <ResponseField name="fill_id" type="integer" required>
+      ID of the match. The same value appears as `fill_id` on the wager action in [Retrieve wager](/api-reference/wagers/retrieve).
+    </ResponseField>
+    <ResponseField name="wager_action_id" type="integer" required>
+      ID of the wager action this fill created on your position.
+    </ResponseField>
+    <ResponseField name="matched_at" type="string" required>
+      ISO 8601 datetime of the match.
+    </ResponseField>
+    <ResponseField name="side" type="string" required>
+      Side of your order: `bid` or `ask`.
+    </ResponseField>
+    <ResponseField name="position" type="string" required>
+      `long` or `short`.
+    </ResponseField>
+    <ResponseField name="liquidity_role" type="string" required>
+      `maker` if your order was resting on the book, `taker` if it crossed.
+    </ResponseField>
+    <ResponseField name="price" type="number" required>
+      Price of the fill for your order, before the fee.
+    </ResponseField>
+    <ResponseField name="shares" type="number" required>
+      Shares filled.
+    </ResponseField>
+    <ResponseField name="fee_rate" type="number" required>
+      Taker fee rate recorded on the match.
+    </ResponseField>
+    <ResponseField name="maker_reward_rate" type="number" required>
+      Maker reward rate recorded on the match.
+    </ResponseField>
+    <ResponseField name="fee" type="number" required>
+      Fee you paid on this fill. `0` when you paid none.
+    </ResponseField>
+    <ResponseField name="rebate" type="number" required>
+      Rebate you earned on this fill. `0` when you earned none.
+    </ResponseField>
+    <ResponseField name="gross" type="number" required>
+      `shares` multiplied by `price`.
+    </ResponseField>
+    <ResponseField name="net" type="number" required>
+      Cash effect of the fill on your balance. Negative for a bid (`-gross - fee + rebate`), positive for an ask (`gross - fee + rebate`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Errors
+
+| Status | Code | Description |
+| --- | --- | --- |
+| 401 | `not_authenticated` | The HMAC headers are missing or invalid. |
+| 404 | `not_found` | The order does not exist, is not yours, or is a market order. |
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/orders/10482/fills/" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712534400" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+</CodeGroup>
+
+```json Sample response
+{
+  "order_id": 10482,
+  "currency": "OOM",
+  "results": [
+    {
+      "fill_id": 55120,
+      "wager_action_id": 918230,
+      "matched_at": "2026-04-05T14:22:11Z",
+      "side": "bid",
+      "position": "long",
+      "liquidity_role": "taker",
+      "price": 0.65,
+      "shares": 40.0,
+      "fee_rate": 0.02,
+      "maker_reward_rate": 0.5,
+      "fee": 0.52,
+      "rebate": 0.0,
+      "gross": 26.0,
+      "net": -26.52
+    }
+  ]
+}
+```

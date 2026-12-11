@@ -22,7 +22,7 @@ All API errors use one JSON shape. Read the HTTP status first, then `errors[].co
 
 | Field | Meaning |
 |---|---|
-| `type` | `validation_error` (400), `client_error` (other 4xx), or `server_error` (5xx) |
+| `type` | Usually `validation_error` for a 400, `client_error` for other 4xx, and `server_error` for 5xx. Some 400 responses use `client_error`, so match on `code`, not on `type` |
 | `errors[].code` | Machine-readable code. Match on this |
 | `errors[].detail` | Human-readable message. Wording can change |
 | `errors[].attr` | The request field the error refers to, or `null` |
@@ -30,6 +30,10 @@ All API errors use one JSON shape. Read the HTTP status first, then `errors[].co
 One response can hold several entries, for example one per invalid field.
 
 ### On-chain order errors look different
+
+<Note>
+  **Coming soon.** Signed on-chain orders are not live on `https://api.futuur.com`. See [Environment](/environment).
+</Note>
 
 Errors raised by the signed-order checks are sent as a `400` with **two** entries. The first carries the message. The second has `attr: "code"` and puts the code in `detail`. Both entries have `code: "invalid"`.
 
@@ -65,31 +69,43 @@ def onchain_code(response_json):
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
-| 401 | `authentication_failed` | Any HMAC failure: unknown key, wrong signature, bad or stale `Timestamp` | Check the [signing rules](/authentication). Sync your clock |
+| 401 | `authentication_failed` | Any HMAC failure: unknown or deactivated key, wrong signature. Where [replay protection](/authentication#timestamp-window) is enforced, also a missing, malformed, or stale `Timestamp` | Check the [signing rules](/authentication). Sync your clock |
 | 401 | `not_authenticated` | No credentials, or the `HMAC` / `Key` header is missing | Send all three headers |
-| 403 | `permission_denied` | The action is closed to API keys (`POST /me/safe/`) | Do it signed in with your wallet in the web app |
+| 403 | `permission_denied` | The action is closed to API keys. `detail` reads `This action is not available to API keys.` | Do it signed in on the website |
 | 403 | `UserUnconfirmedEmail` | The account email is not confirmed | Confirm the email, then retry |
 | 404 | `not_found` | The object does not exist, is not yours, or is not in a state the endpoint acts on | See the endpoint page |
+| 400 | `invalid` | On a list endpoint, `offset` is above 10,000. `attr` is `offset` | Narrow the list with filters or ordering instead of paging deeper |
 | 409 | `idempotency_key_in_progress` | The same `Idempotency-Key` request is still running | Wait for the first response |
+| 426 | `deprecated_api_version` | The path uses a retired API version (`/v1/` through `/v1.4/`) | Move to `https://api.futuur.com/v2.0` |
 | 429 | `throttled` | A [rate limit](/rate-limits) was exceeded | Wait `Retry-After` seconds |
 | 503 | `trading_halted` | Trading is paused for everyone | Poll `GET /trading-status/` and retry when `trading_halted` is `false` |
+| 503 | `site_maintenance` | The whole site, including the API, is paused for maintenance. The response has `Retry-After: 30` | Wait `Retry-After` seconds, then retry |
+| 503 | `database_conflict` | The request lost a temporary conflict with another request. The response has `Retry-After: 2`. Part of the request may already be saved | For an order create or cancel, list your orders before you send it again |
 
 ## Wallet-derived API keys
 
-Returned by `POST /api-keys/derive/`.
+<Note>
+  **Coming soon.** `POST /api-keys/derive/` is not live on `https://api.futuur.com`. See [Environment](/environment).
+</Note>
+
+Returned by `POST /api-keys/derive/`. These responses use `type: "client_error"`, including the `400` ones.
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
 | 400 | `api_key_derive_expired` | `timestamp` is more than 120 seconds from the server clock | Sign again with the current time |
 | 400 | `api_key_derive_invalid_signature` | The signature is malformed | Sign the exact `DeriveApiKey` typed data |
-| 400 | `api_key_derive_address_mismatch` | The signature recovers to a different address than `address` | Sign with the owner key, on the active chain ID |
+| 400 | `api_key_derive_address_mismatch` | The signature recovers to a different address than `address`, or the typed data you signed matches neither accepted `DeriveApiKey` message (version 2 or version 1) | Sign with the owner key, on the active chain ID, with the exact fields in [Get your API keys](/guides/get-api-keys#eip-712-typed-data) |
 | 400 | `api_key_derive_replay` | The same `timestamp` and `nonce` were already used | Change `nonce` or wait a second |
 | 400 | `api_key_derive_signer_unknown` | No Futuur account has this wallet address | Sign in with the wallet once in the web app |
+| 400 | `api_key_derive_site_required` | You signed the version 1 message and the environment accepts only version 2, which names the `site` | Sign the version 2 message |
+| 400 | `api_key_derive_wrong_chain` | The environment accepts only its own chain and the body `chain_id` names another | Leave `chain_id` out |
+| 403 | `api_key_derive_disabled` | Wallet derive is turned off in this environment | Create keys in **Settings** → **API keys** |
+| 403 | `api_key_derive_user_inactive` | The account that owns the wallet is inactive | Contact Futuur |
 | 403 | `public_api_access_blocked` | API access is blocked for the account | Contact Futuur |
 
 ## Order validation
 
-Returned by `POST /orders/` before any signature check. In batch endpoints the same errors appear inside each item's `errors` instead of as an HTTP error.
+Returned by `POST /orders/`. On the preview host (coming soon), these checks run before any signature check. In batch endpoints the same errors appear inside each item's `errors` instead of as an HTTP error.
 
 | Status | Code | `attr` | Cause | What to do |
 |---|---|---|---|---|
@@ -104,7 +120,7 @@ Returned by `POST /orders/` before any signature check. In batch endpoints the s
 | 403 | `OutcomeDisabled` | — | The market is disabled, awaiting resolution | Stop quoting |
 | 403 | `InvalidPrice` | `price` | The price rounds to `0.00` or `1.00` | Use `0.01` to `0.99` |
 | 403 | `OrderBookMinAmountNotAllowed` | `amount` | The order is worth less than `0.01` | Increase shares or price |
-| 403 | `UserNotEnoughBalance` | `amount` | No account for the currency, or for `OOM` the Safe is not deployed or holds no OOM | Fund the Safe. See [Environment](/environment) |
+| 403 | `UserNotEnoughBalance` | `amount` | No account for the currency, or not enough balance. On the preview host (coming soon), also when the Safe is not deployed or holds no OOM | Check `GET /me/balances/`. On the preview host, fund the Safe. See [Environment](/environment) |
 | 403 | `RealMoneyBetNotAllowed` | — | The event does not allow real money, or **Real money trading** is off for the API key | Turn it on in **Settings** → **API keys** |
 | 403 | `UserBlockedBets` | — | The account is blocked from trading | Contact Futuur |
 | 403 | `OrderBookNotWagerForAsk` | `shares` | An ask without an open position on that market and side | Check `GET /wagers/` |
@@ -112,9 +128,13 @@ Returned by `POST /orders/` before any signature check. In batch endpoints the s
 | 403 | `OrderBookConflictingOrders` | — | Your open asks already reserve those shares | Cancel them, or send `cancel_conflicting_orders: true` |
 | 403 | `OrderBookInvalidAmount` | `amount` | You sent `amount` and it no longer matches the book | Omit `amount`, or requote |
 | 403 | `MakerOnlyOrder` | — | The account may only place resting orders and this one would cross | Reprice so it does not cross |
-| 503 | `IOCUnavailable` | — | An `ioc` order could not finish matching inside the request. The order was canceled | Fetch a new signing context and retry |
+| 503 | `IOCUnavailable` | — | An `ioc` order could not finish matching inside the request. The order was canceled | Retry. On the preview host (coming soon), fetch a new signing context first |
 
 ## On-chain order errors
+
+<Note>
+  **Coming soon.** These errors are not live on `https://api.futuur.com`. See [Environment](/environment).
+</Note>
 
 Returned by `POST /orders/` on the phase-one preview host, in the [two-entry form](#on-chain-order-errors-look-different). All are `400`.
 
@@ -146,10 +166,10 @@ On-chain errors without a code entry:
 
 ## Cancel
 
-| Status | Code | Cause | What to do |
-|---|---|---|---|
-| 404 | `not_found` | `PATCH /orders/{id}/cancel/` on an order that is not yours, is already `filled`, `partial_filled`, or `canceled`, or whose event is no longer open | Treat as already closed. Confirm with `GET /orders/?status=...` |
-| 403 | `LimitOrderBeingProcessing` | The order is `processing` (being matched) | Retry shortly |
+| Status | Code | `attr` | Cause | What to do |
+|---|---|---|---|---|
+| 404 | `not_found` | — | `PATCH /orders/{id}/cancel/` on an order that is not yours, is already `filled`, `partial_filled`, or `canceled`, or whose event is no longer open | Treat as already closed. Confirm with `GET /orders/?status=...` |
+| 403 | `LimitOrderBeingProcessing` | `status` | The order is `processing` (being matched) | Retry shortly |
 
 Batch cancel and cancel-all report per-order results in a `200` response instead.
 
@@ -157,11 +177,11 @@ Batch cancel and cancel-all report per-order results in a `200` response instead
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
-| 403 | `onchain_sell_requires_limit_order` | `PATCH /wagers/{id}/` on a position held on-chain | Sell with a signed `ask` order |
+| 403 | `onchain_sell_requires_limit_order` | Coming soon, not live on `https://api.futuur.com`. `PATCH /wagers/{id}/` on a position held on-chain | Sell with a signed `ask` order |
 
 ## Websocket authorization
 
-`POST /pusher/auth/` answers with a plain `{"detail": "..."}` body, not the format above: `400` when `channel_name` or `socket_id` is missing, `401` without valid credentials, and `403` for a private channel that is not your own `private-user-{user_id}`.
+`POST /pusher/auth/` requires authentication. Without valid credentials it answers `401` in the standard format above (`not_authenticated` or `authentication_failed`). Its own checks answer with a plain `{"detail": "..."}` body instead: `400` when `channel_name` or `socket_id` is missing, and `403` for a private channel that is not your own `private-user-{user_id}`.
 
 ## Server errors
 

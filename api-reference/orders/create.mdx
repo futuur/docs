@@ -1,9 +1,9 @@
 ---
 title: 'Create order'
-description: 'Place a limit order on a prediction market outcome.'
+description: 'Place a limit order on a market.'
 ---
 
-Place an order on a specific market outcome. Set `price` between `0.01` and `0.99`. Use the default `time_in_force` (`gtc`) to rest on the book, or `ioc` to fill immediately and cancel the remainder.
+Place an order on a market. Set `price` between `0.01` and `0.99`. Use the default `time_in_force` (`gtc`) to rest on the book, or `ioc` to fill immediately and cancel the remainder.
 
 ## Endpoint
 
@@ -17,9 +17,9 @@ POST https://api.futuur.com/v2.0/orders/
   This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers on every request. See the [authentication guide](/authentication) for signing instructions.
 </Note>
 
-<Warning>
-  On the phase-one preview host ([Environment](/environment)), every order in `OOM` or `USDC` must also carry a signed `LimitOrderIntent`: send the [signed intent fields](#signed-intent-fields-phase-one) below. HMAC alone returns `400`. Production (`https://api.futuur.com`) does not accept those fields yet.
-</Warning>
+<Note>
+  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Place an on-chain order](/guides/on-chain-first-order).
+</Note>
 
 ## Headers
 
@@ -32,7 +32,7 @@ POST https://api.futuur.com/v2.0/orders/
 Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoids float rounding.
 
 <ParamField body="market" type="integer" required>
-  The market (outcome) ID to place the order on.
+  The ID of the market to place the order on.
 </ParamField>
 
 <ParamField body="side" type="string" required>
@@ -44,9 +44,9 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 </ParamField>
 
 <ParamField body="shares" type="decimal | string" required>
-  Number of shares to buy or sell. Must be greater than `0.02`. For `OOM` and `USDC` on the preview host, use at most two decimals: the signed intent counts shares in units of `0.01`.
+  Number of shares to buy or sell. Must be greater than `0.02`.
 
-  On an ask, the string `"max"` sells the shares you hold minus the shares reserved by your open asks. The resolved quantity is returned in `shares_requested`. `"max"` requires a `price`, is rejected on a bid (`InvalidSharesMax`), and returns `NoSellableShares` when there is nothing to sell. For `OOM` and `USDC` on the preview host, **send an explicit share count**: the signed `sharesRaw` must equal the quantity `"max"` resolves to, which you cannot know for certain when you sign. A mismatch fails the signature check.
+  On an ask, the string `"max"` sells the shares you hold minus the shares reserved by your open asks. The resolved quantity is returned in `shares_requested`. `"max"` requires a `price`, is rejected on a bid (`InvalidSharesMax`), and returns `NoSellableShares` when there is nothing to sell.
 
   A create without `shares` is rejected with `InvalidShares`.
 </ParamField>
@@ -58,62 +58,39 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 <ParamField body="price" type="decimal">
   Limit price as a probability, from `0.01` to `0.99`, in steps of `0.01`. A price with more than two decimals is rejected.
 
-  `null` or omitted makes a market order. Market orders are rejected for `OOM` and `USDC` on the preview host with `price_required`: send a price with `time_in_force: "ioc"`.
+  `null` or omitted makes a market order. A market order with nothing to match returns `OrderBookNoMatchingOrders`, and it is never listed by [List orders](/api-reference/orders/list). To take liquidity with a price cap, send a price with `time_in_force: "ioc"`.
 </ParamField>
 
 <ParamField body="position" type="string" default="long">
-  Position direction. Use `long` to bet in favor of the outcome, or `short` to bet against it.
+  Position direction. Use `long` to bet that the market resolves true, or `short` to bet against it.
 </ParamField>
 
 <ParamField body="time_in_force" type="string" default="gtc">
-  `gtc` (default): the order rests on the book until it is fully filled or canceled. `ioc` (immediate or cancel): the order fills right away at `price` or better, and any unfilled remainder is canceled. `ioc` requires a `price` and does not match your own resting orders.
+  `gtc` (default): the order rests on the book until it is fully filled or canceled. `ioc` (immediate or cancel): the order fills right away at `price` or better, and any unfilled remainder is canceled. `ioc` requires a `price` and does not match your own resting orders. Uppercase `GTC` and `IOC` are also accepted.
+</ParamField>
+
+<ParamField body="post_only" type="boolean" default="false">
+  When `true`, the order may only add liquidity. A priced `gtc` order that would cross the book when it arrives is rejected with `403 MakerOnlyOrder` instead of filling. A `post_only` order without a `price`, or with `time_in_force: "ioc"`, is rejected with the same code.
 </ParamField>
 
 <ParamField body="expired_at" type="string">
-  ISO 8601 datetime after which the order no longer matches. `null` for none. For a signed order the API lowers it to the signed `expiry` if it is later or missing.
+  ISO 8601 datetime after which the order no longer matches. `null` for none. See [Expiration](/concepts/orders#expiration).
 </ParamField>
 
 <ParamField body="cancel_conflicting_orders" type="boolean" default="false">
-  When `true`, your open asks that reserve the shares this ask needs are canceled before the new order is placed. Without it, that case returns `OrderBookConflictingOrders`.
+  When `true`, your open orders that conflict with this one are canceled before it is placed. Without it, a conflict returns `OrderBookConflictingOrders`. Two cases conflict:
+
+  - An ask needs shares that your open asks already reserve. Those asks are canceled.
+  - A bid costs more than your balance leaves free next to your other open bids. Those bids are canceled, including bids on other events.
 </ParamField>
 
 <ParamField body="amount" type="decimal">
   Optional. Your expected total, used only as a cross-check. It does not size the order. Leave it out unless you want the create to fail when the book moved.
 </ParamField>
 
-### Signed intent fields (phase one)
-
-Required for `OOM` and `USDC` on the preview host. Take the values from [`POST /orders/signing-context/`](/guides/on-chain-first-order) and the signature you made over its `eip712` payload.
-
-<ParamField body="order_intent_signature" type="string" required>
-  Hex EIP-712 signature of the `LimitOrderIntent`, made by the Safe owner EOA.
-</ParamField>
-
-<ParamField body="order_intent_expiry" type="integer" required>
-  The `expiry` you signed (Unix seconds). Must be in the future.
-</ParamField>
-
-<ParamField body="order_intent_nonce" type="integer">
-  The `nonce` you signed. Send it. When omitted, the API assumes the Safe's current nonce. A nonce another order already used returns `order_intent_nonce_stale`; a nonce above the current one returns `order_intent_nonce_not_issued`.
-</ParamField>
-
-<ParamField body="max_usdc_raw" type="integer">
-  The `maxUsdcRaw` you signed, in raw token units (6 decimals). Send it. It follows the live book, so this is how the API verifies the amount you actually signed. A value below what the order needs now returns `max_usdc_raw_too_low`. It is `0` for asks.
-</ParamField>
-
-<ParamField body="chain_id" type="integer">
-  Optional. Defaults to the active chain (`84532` on the preview host).
-</ParamField>
-
-The intent covers `market`, `side`, `position`, `price`, `shares`, the nonce, the expiry, and `maxUsdcRaw`. The order you send must match what you signed in every one of them, or the signature does not verify.
-
-<Warning>
-  The nonce is one counter per Safe and each accepted order uses the next value. Run **signing context → sign → create** one order at a time per Safe. Two orders signed from the same signing context cannot both be accepted. After any failed create, fetch a new signing context before signing again.
-</Warning>
-
 ## Response
 
-Returns `201 Created` with the order object. A `gtc` order is returned as `processing`: matching runs after the response. An `ioc` order is matched before the response but can still read `processing` while its fills settle. Read the final state from [List orders](/api-reference/orders/list).
+Returns `201 Created` with the order object. A `gtc` order is returned as `processing`: matching runs after the response. An `ioc` order is matched before the response but can still read `processing` while its fills settle. Read the final state from [List orders](/api-reference/orders/list), and the individual fills from [Order fills](/api-reference/orders/fills).
 
 <ResponseField name="id" type="integer" required>
   Unique ID of the created order.
@@ -124,7 +101,7 @@ Returns `201 Created` with the order object. A `gtc` order is returned as `proce
 </ResponseField>
 
 <ResponseField name="market" type="object" required>
-  The market (outcome), as a nested object: `id`, `title`, `title_verbose`, `price`, `long_label`, `short_label`, `status`, `resolution`, and volume, liquidity, and depth figures. It is not a bare ID.
+  The market, as a nested object: `id`, `title`, `title_verbose`, `price`, `long_label`, `short_label`, `status`, `resolution`, and volume, liquidity, and depth figures. It is not a bare ID.
 </ResponseField>
 
 <ResponseField name="side" type="string" required>
@@ -156,7 +133,7 @@ Returns `201 Created` with the order object. A `gtc` order is returned as `proce
 </ResponseField>
 
 <ResponseField name="shares_cancelled" type="number" required>
-  For a finished `ioc` order, the shares that were canceled. `0` otherwise, including while an `ioc` order is still `processing`.
+  Shares dropped when the order ended: the unfilled remainder of a finished `ioc` order or of a canceled `gtc` order. `0` while the order can still change, including while it is `processing`.
 </ResponseField>
 
 <ResponseField name="average_price" type="number">
@@ -171,8 +148,12 @@ Returns `201 Created` with the order object. A `gtc` order is returned as `proce
   `gtc` or `ioc`.
 </ResponseField>
 
+<ResponseField name="post_only" type="boolean" required>
+  Whether the order was placed with `post_only`.
+</ResponseField>
+
 <ResponseField name="status" type="string" required>
-  `processing`, `open`, `filled`, `partial_filled`, `partial_filled_cancelled`, or `canceled`. See [Order lifecycle](/concepts/orders#order-lifecycle).
+  `processing`, `open`, `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`. See [Order lifecycle](/concepts/orders#order-lifecycle).
 </ResponseField>
 
 <ResponseField name="expired_at" type="string">
@@ -184,15 +165,15 @@ Returns `201 Created` with the order object. A `gtc` order is returned as `proce
 </ResponseField>
 
 <ResponseField name="settlement_mode" type="string" required>
-  `onchain` for signed orders, otherwise `ledger` or empty.
+  `ledger` or an empty string. Both mean the order settles on the Futuur ledger.
 </ResponseField>
 
 <ResponseField name="settlement_status" type="string" required>
-  On-chain state: `ready`, `approval_pending`, `settling`, `settled`, `failed`, `none`, or empty. See [Settlement](/concepts/orders#settlement).
+  Empty for ledger orders. Reserved for [on-chain orders](/concepts/on-chain-trading), which are coming soon.
 </ResponseField>
 
 <ResponseField name="chain_id" type="integer">
-  Chain of an on-chain order, or `null`.
+  `null` for ledger orders. Reserved for on-chain orders.
 </ResponseField>
 
 There is no `amount` field in the response, and the timestamp is `created`, not `created_at`.
@@ -203,36 +184,33 @@ Errors use the format in [Errors](/errors), which lists every code with its HTTP
 
 | Status | Code | Description |
 | --- | --- | --- |
-| 400 | `order_intent_nonce_stale` | The signed nonce was already used. Fetch a new signing context and sign again. |
-| 400 | `order_intent_nonce_not_issued` | `order_intent_nonce` is above the Safe's next nonce. |
-| 400 | `max_usdc_raw_too_low` | The book moved and the signed cap no longer covers the order. Sign again. |
-| 400 | `insufficient_onchain_available` | The Safe balance does not cover this bid next to your other open bids on the market. |
-| 400 | `order_intent_expired` | The signed expiry is in the past. |
-| 400 | `price_required` | A market order in an on-chain currency. |
-| 400 | `InvalidShares` | `shares` is not greater than `0.02`. |
+| 400 | `InvalidShares` | `shares` is missing or not greater than `0.02`. |
 | 400 | `PriceRequired` | `ioc` or `shares: "max"` without a price. |
+| 400 | `InvalidSharesMax` | `shares: "max"` on a bid. |
+| 400 | `NoSellableShares` | `shares: "max"` with nothing left to sell. |
 | 403 | `MarketClosed`, `OutcomeDisabled`, `OrderBookNotEnabled` | The market is not tradable. |
-| 403 | `UserNotEnoughBalance` | No balance in that currency, or no OOM in the Safe. |
+| 403 | `UserNotEnoughBalance` | Your balance in that currency does not cover the order. |
 | 403 | `RealMoneyBetNotAllowed` | Real money is not enabled for the event or for the API key. |
-| 403 | `OrderBookNotWagerForAsk`, `OrderBookNotEnoughSharesForAsk` | The ask exceeds your position. |
-| 403 | `OrderBookConflictingOrders` | Your open asks already reserve those shares. |
-| 429 | `throttled` | More than 30 creates in a minute. See [Rate limits](/rate-limits). |
-| 503 | `IOCUnavailable` | The `ioc` match could not finish. The order was canceled. |
+| 403 | `OrderBookNotWagerForAsk`, `OrderBookNotEnoughSharesForAsk` | You hold no position on that side, or the ask exceeds it. |
+| 403 | `OrderBookConflictingOrders` | Your open asks already reserve those shares, or your open bids already reserve that balance. Send `cancel_conflicting_orders: true` or cancel them first. |
+| 403 | `MakerOnlyOrder` | A `post_only` order would cross the book, has no price, or is `ioc`. |
+| 403 | `OrderBookNoMatchingOrders` | A market order found nothing to match. |
+| 403 | `OrderBookMinAmountNotAllowed` | The order is worth less than `0.01`. |
+| 403 | `InvalidPrice` | The price is outside `0.01` to `0.99`. |
+| 409 | — | A request with the same `Idempotency-Key` is still running. |
+| 429 | `throttled` | More than 30 creates in a minute. [Batch create](/api-reference/orders/batch-create) and [Batch update](/api-reference/orders/batch-update) requests count toward the same limit. See [Rate limits](/rate-limits). |
+| 503 | `IOCUnavailable` | The `ioc` match could not finish. The order may have been saved and partly filled: the message names its ID, status, and shares filled. Read it from [List orders](/api-reference/orders/list) before you send it again. |
 | 503 | `trading_halted` | Trading is paused. |
-
-<Note>
-  On-chain codes arrive in a `400` as the `detail` of the entry whose `attr` is `"code"`. See [On-chain order errors look different](/errors#on-chain-order-errors-look-different).
-</Note>
 
 ## Example
 
-A signed `ioc` bid on the preview host. The body uses string values, so the HMAC string is built from exactly these strings.
+An `ioc` bid in play money. The body uses string values, so the HMAC string is built from exactly these strings.
 
 <CodeGroup>
 
 ```bash cURL
 curl --request POST \
-  --url "https://web3-phase-01-preview.staging.cloud.futuur.com/v2.0/orders/" \
+  --url "https://api.futuur.com/v2.0/orders/" \
   --header "Key: YOUR_PUBLIC_KEY" \
   --header "Timestamp: 1712534400" \
   --header "HMAC: YOUR_HMAC_SIGNATURE" \
@@ -244,12 +222,7 @@ curl --request POST \
     "currency": "OOM",
     "price": "0.42",
     "shares": "3",
-    "time_in_force": "ioc",
-    "chain_id": "84532",
-    "order_intent_signature": "0x...",
-    "order_intent_expiry": "1715126400",
-    "order_intent_nonce": "17",
-    "max_usdc_raw": "1296540"
+    "time_in_force": "ioc"
   }'
 ```
 
@@ -280,16 +253,17 @@ curl --request POST \
   "currency": "OOM",
   "side": "bid",
   "position": "long",
-  "expired_at": "2024-05-08T00:00:00Z",
+  "expired_at": null,
   "status": "processing",
-  "created": "2024-04-08T00:00:00Z",
+  "created": "2026-04-08T00:00:00Z",
   "time_in_force": "ioc",
+  "post_only": false,
   "average_price": null,
   "proceeds": null,
-  "settlement_mode": "onchain",
-  "settlement_status": "ready",
-  "chain_id": 84532
+  "settlement_mode": "",
+  "settlement_status": "",
+  "chain_id": null
 }
 ```
 
-For the full flow in runnable Python, see [End-to-end Python bot](/guides/on-chain-bot-example).
+For a step-by-step walkthrough, see [Placing a bet](/guides/placing-a-bet).

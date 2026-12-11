@@ -3,7 +3,7 @@ title: "Rate limits"
 description: "Understand Futuur API rate limits and how to stay within them."
 ---
 
-The Futuur API enforces rate limits per authenticated user to ensure fair access and platform stability. Several limits can apply to one request. The request is rejected as soon as any of them is exceeded.
+The Futuur API enforces rate limits to ensure fair access and platform stability. Most limits count per account. Two count per IP address. Several limits can apply to one request. The request is rejected as soon as any of them is exceeded.
 
 ## Limits
 
@@ -23,21 +23,32 @@ These apply on top of the account-wide limits.
 | Endpoints | Limit | Scope |
 |-----------|-------|-------|
 | `POST /orders/`, `POST /orders/batch/`, `POST /orders/batch-update/` | **30 requests per minute**, shared by the three endpoints | Per account |
-| `PATCH /orders/{id}/cancel/`, `POST /orders/batch-cancel/`, `POST /orders/cancel-all/` | 2,000 requests per minute | Per account |
-| `POST /api-keys/derive/` | 30 requests per minute | Per IP address |
-| `POST /me/safe/` | 20 requests per minute | Per account |
-| `POST /me/safe/sponsor-user-operation/`, `/me/safe/submit-user-operation/`, `/me/safe/enable-trading/`, `/me/safe/pimlico-rpc/` | 60 requests per minute, shared | Per account |
-| Failed HMAC authentication | 300 failures per minute | Per IP address |
+| `PATCH /orders/{id}/cancel/`, `POST /orders/batch-cancel/`, `POST /orders/cancel-all/` | 2,000 requests per minute, shared by the three endpoints | Per account |
+| Failed HMAC authentication | 300 failures in 60 seconds | Per IP address |
 
 <Warning>
-  Order creation is the tight limit. You can send 30 create requests per minute, not 2,000. `POST /orders/signing-context/`, cancels, and reads do not count against the 30. Size a quoting loop around that number.
+  Order creation is the tight limit. You can send 30 create requests per minute, not 2,000. A batch request counts as **one** request, whatever the number of orders in it (up to 20). Cancels and reads do not count against the 30. Size a quoting loop around that number.
 </Warning>
 
 The per-endpoint limits use a rolling 60-second window. The account-wide limits reset on the UTC minute and the UTC day.
 
+### On-chain endpoints (coming soon)
+
+<Note>
+  **Coming soon.** These endpoints belong to on-chain trading and are not live on `https://api.futuur.com`. See [Environment](/environment).
+</Note>
+
+| Endpoints | Limit | Scope |
+|-----------|-------|-------|
+| `POST /api-keys/derive/` | 30 requests per minute | Per IP address |
+| `POST /me/safe/` | 20 requests per minute. Closed to API keys (`403 permission_denied`) | Per account |
+| `POST /me/safe/sponsor-user-operation/`, `/me/safe/submit-user-operation/`, `/me/safe/enable-trading/`, `/me/safe/pimlico-rpc/` | 60 requests per minute, shared | Per account |
+
+`POST /orders/signing-context/` does not count against the order-creation limit.
+
 ## What happens when you exceed a limit
 
-When you exceed a rate limit, the API returns HTTP `429 Too Many Requests` with code `throttled` and a `Retry-After` header giving the seconds to wait. Back off until the indicated time.
+When you exceed a rate limit, the API returns HTTP `429 Too Many Requests` with code `throttled` and a `Retry-After` header giving the seconds to wait. Back off until the indicated time. After you hit the daily limit, `Retry-After` can be several hours.
 
 ```json 429 Too Many Requests
 {
@@ -53,15 +64,17 @@ When you exceed a rate limit, the API returns HTTP `429 Too Many Requests` with 
 ```
 
 <Warning>
-  Requests carrying HMAC headers that fail authentication are also limited per IP. After 300 failures in a minute, further HMAC requests from that address get `429` until the minute ends.
+  Requests carrying HMAC headers that fail authentication are also limited per IP. The 60-second window starts at the first failure. After 300 failures in that window, every request from that address that carries an `HMAC` header gets `429` with `Retry-After: 60`, including correctly signed ones.
 </Warning>
 
 ## Retrying a POST
 
 `POST /orders/`, `POST /orders/batch/`, and `POST /orders/batch-update/` accept an optional `Idempotency-Key` header. If you repeat the same `POST` with the same key and the same body after a successful response, the API returns the stored response and does not create another order. A repeat sent while the first request is still running returns `409` with code `idempotency_key_in_progress`. A different body is a different request, so requoting at a new price is not blocked.
 
+The API keeps a successful response for 24 hours. It does not keep an error response, so you can retry with the same key after a failure.
+
 <Note>
-  On the phase-one preview host a signed order can only be accepted once: the first create consumes its nonce. A retry after a timeout returns `order_intent_nonce_stale` when the first attempt went through. List your orders before you sign again.
+  **Coming soon.** On the phase-one preview host a signed order can only be accepted once: the first create consumes its nonce. A retry after a timeout returns `order_intent_nonce_stale` when the first attempt went through. List your orders before you sign again.
 </Note>
 
 ## Best practices

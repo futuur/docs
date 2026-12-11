@@ -1,0 +1,119 @@
+---
+title: "Event chart"
+description: "Get every market's price for an event on one shared time grid."
+---
+
+Retrieve chart data for an event. Every market's price is sampled onto the same grid of time ticks, so you can draw all series on one axis. A quiet period stays flat instead of empty: each tick carries the last known price.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/events/{id}/chart/
+```
+
+## Authentication
+
+<Note>
+  This endpoint does not require authentication. HMAC headers are ignored.
+</Note>
+
+## Request
+
+<ParamField path="id" type="integer" required>
+  A unique integer value identifying this event.
+</ParamField>
+
+<ParamField query="currency_mode" type="string" required>
+  Currency mode for the prices. One of `play_money` or `real_money`.
+</ParamField>
+
+<ParamField query="range" type="string" default="all">
+  How far back the chart reaches: `1h`, `6h`, `1d`, `1w`, `1m`, `3m`, `1y`, or `all`. The range ends now, or where trading ended for a finished event.
+</ParamField>
+
+## Response
+
+The response is cacheable. Honor its `Cache-Control` header instead of polling faster.
+
+<ResponseField name="range" type="string" required>
+  The range this chart covers.
+</ResponseField>
+
+<ResponseField name="ranges" type="string[]" required>
+  Ranges worth offering for this event, shortest first. Always ends with `all`.
+</ResponseField>
+
+<ResponseField name="start" type="integer" required>
+  Unix seconds (UTC) of the first tick.
+</ResponseField>
+
+<ResponseField name="end" type="integer" required>
+  Unix seconds (UTC) of the last tick.
+</ResponseField>
+
+<ResponseField name="step" type="integer" required>
+  Seconds between ticks. Tick `i` is at `min(start + i * step, end)`.
+</ResponseField>
+
+<ResponseField name="live" type="boolean" required>
+  `true` while the event can still trade or move. `false` once it is resolved, cancelled, or reversed.
+</ResponseField>
+
+<ResponseField name="series" type="object[]" required>
+  One entry per market, by ascending market ID.
+  <Expandable title="properties">
+    <ResponseField name="outcome_id" type="integer">
+      Market ID.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Market title.
+    </ResponseField>
+    <ResponseField name="prices" type="(number | null)[]">
+      Price in percent, rounded to one decimal, one value per tick. `null` where the market did not exist or had no price yet.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/events/12345/chart/" \
+  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "range=1d"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/events/12345/chart/",
+    params={"currency_mode": "play_money", "range": "1d"},
+)
+
+chart = response.json()
+ticks = [
+    min(chart["start"] + i * chart["step"], chart["end"])
+    for i in range(len(chart["series"][0]["prices"]))
+]
+```
+
+</CodeGroup>
+
+```json Sample response
+{
+  "range": "1d",
+  "ranges": ["1h", "6h", "1d", "1w", "all"],
+  "start": 1773500400,
+  "end": 1773586800,
+  "step": 300,
+  "live": true,
+  "series": [
+    {"outcome_id": 67890, "name": "Candidate A", "prices": [54.0, 54.0, 55.5, 55.0, 55.0]},
+    {"outcome_id": 67891, "name": "Candidate B", "prices": [46.0, 46.0, 44.5, 45.0, 45.0]}
+  ]
+}
+```
+
+The `prices` arrays in this sample are shortened. A real response has one value per tick: `ceil((end - start) / step) + 1` values in each array.

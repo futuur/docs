@@ -16,6 +16,8 @@ Futuur supports two trading modes: **play money** for risk-free testing and **re
   </Card>
 </CardGroup>
 
+Not every event accepts every currency. Read the event's `available_currencies` field for the currencies you can trade it in, and `canonical_currency` for its real money reference currency. An event accepts real money only when `real_currency_available` is `true`.
+
 ## currency_mode parameter
 
 Many endpoints accept a `currency_mode` query parameter that controls which trading environment you interact with.
@@ -25,7 +27,14 @@ Many endpoints accept a `currency_mode` query parameter that controls which trad
 | `play_money` | Returns data and places orders in the OOM (virtual) environment |
 | `real_money` | Returns data and places orders in the real money environment |
 
-The `currency_mode` parameter affects endpoints that list events, retrieve order books, and place orders. Omitting it typically defaults to `play_money`.
+The `currency_mode` parameter affects endpoints that list events and retrieve order books. What happens when you omit it depends on the endpoint:
+
+| Endpoint | When `currency_mode` is omitted |
+|---|---|
+| [List events](/api-reference/events/list) | Defaults to `play_money` |
+| [Order book](/api-reference/markets/order-book), [price history](/api-reference/events/price-history), [event chart](/api-reference/events/chart) | Required. Omitting it returns `400` |
+| [Event actions](/api-reference/events/actions) | Returns both modes |
+| [Event wagers](/api-reference/events/wagers) | Play money only |
 
 ```bash
 # Browse real money events
@@ -68,7 +77,7 @@ Use `USDC` or `USDT` for real money orders:
 }
 ```
 
-The `currency` value you supply must match the `currency_mode` of the event you are trading on. Mixing OOM with a real money event (or vice versa) will return an error.
+The `currency` value you supply must be one of the event's `available_currencies`. Every event accepts OOM. An order in a currency the event does not list returns an error.
 
 <Note>
   On the phase-one preview host, `OOM` and `USDC` sit in your Safe as ERC-20 tokens and move with `transferFrom` at match. Orders in those currencies need a signed intent, and a `USDC` order placed with an API key also needs **Real money trading** turned on for that key. See [Environment](/environment) and [On-chain trading](/concepts/on-chain-trading).
@@ -81,5 +90,7 @@ The `currency` value you supply must match the `currency_mode` of the event you 
 
   Use `currency_mode=play_money` if you are in a restricted region or building an application that does not require real money trading.
 </Warning>
+
+Country restrictions also affect what you read. With `currency_mode=real_money`, [list events](/api-reference/events/list) omits events that are restricted in the country of your IP address. On [retrieve event](/api-reference/events/retrieve), `is_real_money_bets_forbidden` is `true` when real money trading on that event is restricted for your country.
 
 Play money (OOM) is available everywhere with no restrictions.

@@ -3,25 +3,25 @@ title: "Futuur API Documentation"
 description: "Build prediction market applications with the Futuur API — browse events, place orders, and manage wagers."
 ---
 
-Welcome to the Futuur API. Use this API to integrate prediction markets into your applications: browse live events, place limit orders on market outcomes, track wagers, and retrieve price history.
+Welcome to the Futuur API. Use this API to integrate prediction markets into your applications: browse live events, place limit orders on markets, track wagers, and retrieve price history.
 
 <CardGroup cols={2}>
-  <Card title="Quick Start" icon="rocket" href="/introduction">
+  <Card title="Quick start" icon="rocket" href="/introduction">
     Get up and running with your first API call in minutes.
   </Card>
   <Card title="Get your API keys" icon="key" href="/guides/get-api-keys">
-    Create HMAC keys in Settings, or derive them from your wallet.
+    Create HMAC keys in **Settings**. Deriving them from your wallet is coming soon.
   </Card>
   <Card title="Authentication" icon="lock" href="/authentication">
     Learn how to generate HMAC signatures and authenticate requests.
   </Card>
-  <Card title="Core Concepts" icon="book" href="/concepts/events-and-markets">
+  <Card title="Core concepts" icon="book" href="/concepts/events-and-markets">
     Understand events, markets, orders, and wagers.
   </Card>
   <Card title="On-chain trading" icon="blocks" href="/concepts/on-chain-trading">
-    CLOB matching with on-chain settlement. Phase one runs on the preview host.
+    Coming soon. CLOB matching with on-chain settlement. Phase one runs on the preview host.
   </Card>
-  <Card title="API Reference" icon="code" href="/api-reference/events/list">
+  <Card title="API reference" icon="code" href="/api-reference/events/list">
     Explore every endpoint with request and response details.
   </Card>
 </CardGroup>
@@ -36,10 +36,10 @@ Welcome to the Futuur API. Use this API to integrate prediction markets into you
     Sign each request using HMAC-SHA512 with your private key. Pass your public key, a timestamp, and the signature as headers.
   </Step>
   <Step title="Browse events">
-    Call `GET /events/` to list available prediction markets. Filter by category, tag, currency mode, or search term.
+    Call `GET /events/` to list available events. Filter by category, tag, currency mode, or search term.
   </Step>
   <Step title="Place an order">
-    Call `POST /orders/` to place a limit order (`gtc` or `ioc`) on any open event outcome. Choose a side (bid/ask) and position (long/short).
+    Call `POST /orders/` to place a limit order (`gtc` or `ioc`) on any open market. Choose a side (bid/ask) and position (long/short).
   </Step>
 </Steps>
 
@@ -48,5 +48,5 @@ Welcome to the Futuur API. Use this API to integrate prediction markets into you
 </Note>
 
 <Note>
-  Phase one of on-chain trading runs on a preview host on Base Sepolia, where every `OOM` and `USDC` order needs a wallet-signed intent. Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement. See [Environment](/environment).
+  **Coming soon.** Phase one of on-chain trading runs on a preview host on Base Sepolia, where every `OOM` and `USDC` order needs a wallet-signed intent. Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement. See [Environment](/environment).
 </Note>

@@ -19,27 +19,38 @@ An event defines the question, the resolution criteria, and the timeframe. Key f
 | `title` | The prediction question |
 | `slug` | URL-friendly identifier |
 | `status` | Current state: `open`, `stopped`, `resolved`, `cancelled`, `paused`, or `reversed` |
-| `category` | Array of category objects the event belongs to |
+| `is_wagerable` | `true` when the event accepts orders right now |
+| `category` | Array of category objects: the event's category and its ancestors |
+| `tags` | Array of tag objects, each with `name` and `slug` |
 | `markets` | Array of outcome markets |
-| `bet_end_date` | When betting closes |
-| `resolve_date` | When the event was resolved |
-| `markets_correlation` | How markets relate to each other (see below) |
-| `description` | Full question details and resolution criteria |
+| `bet_start_date` | When betting opens |
+| `bet_end_date` | When betting closes, or `null` |
+| `resolve_date` | When the event was resolved, or `null` |
+| `available_currencies` | Currency codes you can trade the event in |
+| `markets_correlation` | How market prices relate to each other: `linked` or `independent` (see below) |
+| `resolution_mode` | How the event resolves: `exclusive` or `non_exclusive` (see below) |
+| `description` | Full question details and resolution criteria. Returned by [retrieve event](/api-reference/events/retrieve) only |
+
+See [list events](/api-reference/events/list) for the full field list.
+
+### Finding categories and tags
+
+Each event carries its `category` chain and its `tags`. Use a category's `id` with the `categories` filter, its `slug` with `category_slug`, and a tag's `slug` or `name` with `tag` on [list events](/api-reference/events/list).
 
 ### Event statuses
 
 <AccordionGroup>
   <Accordion title="open">
-    The event is active and accepting bets. You can place, modify, and cancel orders.
+    The event is active. It accepts orders only while `is_wagerable` is `true`, which means between `bet_start_date` and `bet_end_date`. After `bet_end_date`, an unresolved event stays `open` with `is_wagerable: false` until it resolves. List these events with `pending_resolution=true`.
   </Accordion>
   <Accordion title="stopped">
-    Trading has stopped — `bet_end_date` has passed — but the event has not yet resolved. No new orders are accepted.
+    Futuur stopped trading on the event. No new orders are accepted. Stopped events do not appear in [list events](/api-reference/events/list).
   </Accordion>
   <Accordion title="resolved">
     The outcome has been determined. Winning wagers are paid out and losing wagers are settled. The event is read-only.
   </Accordion>
   <Accordion title="cancelled">
-    The event was cancelled and will not resolve normally.
+    The event was cancelled and will not resolve normally. Cancelled events do not appear in [list events](/api-reference/events/list).
   </Accordion>
   <Accordion title="paused">
     Trading is temporarily paused on this event.
@@ -51,18 +62,27 @@ An event defines the question, the resolution criteria, and the timeframe. Key f
 
 ### Markets correlation
 
-The relationship between markets within an event is defined by **markets correlation**:
+The relationship between market prices within an event is defined by **markets correlation**, returned in the `markets_correlation` field:
 
 <CardGroup cols={2}>
-  <Card title="Linked prices" icon="link">
+  <Card title="linked" icon="link">
     Markets are correlated. The sum of all market prices equals 1, and placing a bet on one market automatically affects the prices of other markets in the same event. This is the default correlation type.
   </Card>
-  <Card title="Independent" icon="unlink">
+  <Card title="independent" icon="unlink">
     Markets operate independently. Each market's price is calculated separately, and betting on one market does not affect others.
   </Card>
 </CardGroup>
 
 The correlation type determines how prices are calculated and how bets impact market dynamics within an event.
+
+### Resolution mode
+
+The `resolution_mode` field tells you how the event resolves:
+
+| Value | Description |
+|---|---|
+| `exclusive` | One market wins. The event's `resolution` field holds the winning market ID. |
+| `non_exclusive` | Each market resolves on its own, to `long` or `short`. |
 
 ## Markets
 
@@ -74,9 +94,14 @@ Key fields on a market object include:
 |---|---|
 | `id` | Unique identifier |
 | `title` | The outcome name |
-| `price` | Current probability (0 to 1) |
-| `status` | Market status |
-| `volume` | Total trading volume |
+| `price` | Current probability (0 to 1) per currency, as an object keyed by currency code. For example `{"OOM": 0.52, "USDC": 0.5}` |
+| `status` | `active`, `resolved`, or `paused` |
+| `resolution` | The position the market resolved to (`long` or `short`), or `null` |
+| `long_label`, `short_label` | Display labels for the two positions, such as `Yes` and `No` |
+| `volume_play_money`, `volume_real_money` | Total trading volume per currency mode |
+| `volume_24h_play_money`, `volume_24h_real_money` | Trading volume over the last 24 hours per currency mode |
+
+Events and markets also carry `rail` and `ctf` fields. They relate to the on-chain rollout. See [On-chain trading](/concepts/on-chain-trading).
 
 ## Long vs short positions
 

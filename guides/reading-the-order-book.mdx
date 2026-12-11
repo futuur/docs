@@ -9,6 +9,8 @@ The order book shows all open buy (bid) and sell (ask) orders for a market outco
   All examples use `https://api.futuur.com/v2.0`. The order book endpoint does not require authentication.
 </Note>
 
+To see your own orders at each level, send HMAC headers and add `include_mine=1`. Each level then carries `total_user_shares` and `total_user_shares_requested`. Leave it off for regular polling, so responses come from cache.
+
 ## What the order book shows
 
 The order book aggregates open orders at each price level into two sides:
@@ -58,7 +60,8 @@ curl -G "https://api.futuur.com/v2.0/markets/67890/book/" \
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `position` | string | `long` | `long` for long order book, `short` for short order book |
+| `position` | string | `long` | `long` for the long view of the book, `short` for the short view |
+| `include_mine` | boolean | `false` | HMAC clients only. Adds your own share totals to each level |
 
 ## Example response
 
@@ -68,53 +71,60 @@ curl -G "https://api.futuur.com/v2.0/markets/67890/book/" \
     {
       "price": 0.62,
       "total_shares": 500.0,
-      "total_amount": 310.0,
-      "total_fees": 0.50,
+      "total_amount": 307.64,
+      "total_fees": 2.36,
       "cumulative_shares": 500.0,
-      "cumulative_amount": 310.0,
-      "cumulative_fees": 0.50
+      "cumulative_amount": 307.64,
+      "cumulative_fees": 2.36
     },
     {
       "price": 0.60,
       "total_shares": 1200.0,
-      "total_amount": 720.0,
-      "total_fees": 1.20,
+      "total_amount": 714.24,
+      "total_fees": 5.76,
       "cumulative_shares": 1700.0,
-      "cumulative_amount": 1030.0,
-      "cumulative_fees": 1.70
+      "cumulative_amount": 1021.88,
+      "cumulative_fees": 8.12
     },
     {
       "price": 0.58,
       "total_shares": 800.0,
-      "total_amount": 464.0,
-      "total_fees": 0.80,
+      "total_amount": 460.1,
+      "total_fees": 3.9,
       "cumulative_shares": 2500.0,
-      "cumulative_amount": 1494.0,
-      "cumulative_fees": 2.50
+      "cumulative_amount": 1481.99,
+      "cumulative_fees": 12.01
     }
   ],
   "ask": [
     {
       "price": 0.65,
       "total_shares": 300.0,
-      "total_amount": 195.0,
-      "total_fees": 0.30,
+      "total_amount": 196.37,
+      "total_fees": 1.37,
       "cumulative_shares": 300.0,
-      "cumulative_amount": 195.0,
-      "cumulative_fees": 0.30
+      "cumulative_amount": 196.37,
+      "cumulative_fees": 1.37
     },
     {
       "price": 0.67,
       "total_shares": 750.0,
-      "total_amount": 502.5,
-      "total_fees": 0.75,
+      "total_amount": 505.82,
+      "total_fees": 3.32,
       "cumulative_shares": 1050.0,
-      "cumulative_amount": 697.5,
-      "cumulative_fees": 1.05
+      "cumulative_amount": 702.18,
+      "cumulative_fees": 4.68
     }
-  ]
+  ],
+  "last_price": 0.63,
+  "last_trade_at": "2026-03-15T14:22:10Z",
+  "last_trade_taker_side": "bid",
+  "volume_24h": 1840.5,
+  "trades_24h": 37
 }
 ```
+
+The example assumes a 2% taker fee rate for illustration. The fee rate depends on the currency mode.
 
 ## Order book fields
 
@@ -124,14 +134,26 @@ Each level in the `bid` and `ask` arrays contains the following fields:
 |---|---|---|
 | `price` | float | The price level (0 to 1, representing probability) |
 | `total_shares` | float | Total shares available at exactly this price level |
-| `total_amount` | float | Total currency amount at exactly this price level |
-| `total_fees` | float | Total fees attributable to the shares at this price level |
+| `total_amount` | float | Asks: cost of taking the level, `total_shares * price + total_fees`. Bids: proceeds from selling into the level, `total_shares * price - total_fees` |
+| `total_fees` | float | Taker fees for the shares at this price level: `total_shares * taker fee rate * price * (1 - price)` |
 | `cumulative_shares` | float | Total shares available at this price level and better |
-| `cumulative_amount` | float | Total currency amount at this price level and better |
+| `cumulative_amount` | float | Sum of `total_amount` from the top of the book through this level |
 | `cumulative_fees` | float | Cumulative fees from the top of the book through this level |
 
 For **bids**, levels are sorted from highest price to lowest (best bid first).
 For **asks**, levels are sorted from lowest price to highest (best ask first).
+
+All level values are rounded to 2 decimals.
+
+The response also carries trade activity for the market in the requested currency mode:
+
+| Field | Type | Description |
+|---|---|---|
+| `last_price` | float or `null` | Price of the latest settled trade in this book view |
+| `last_trade_at` | string or `null` | UTC timestamp of that trade |
+| `last_trade_taker_side` | string or `null` | Side that crossed the spread on that trade: `bid` or `ask` |
+| `volume_24h` | float | Volume over the rolling 24 hours |
+| `trades_24h` | integer | Settled trades over the rolling 24 hours |
 
 ## Interpreting the best bid and ask
 
@@ -185,16 +207,16 @@ Setting your limit price at `0.67` or placing a market order would fill a 1000-s
   Liquidity changes continuously. The order book snapshot you fetch may be stale by the time your order executes. For large orders, consider splitting into smaller chunks.
 </Warning>
 
-## Long vs short order books
+## Long vs short views
 
-The `position` parameter controls which order book you're viewing:
+Each market has one order book. The `position` parameter controls which side of it you view:
 
 | Value | Description |
 |---|---|
-| `long` (default) | Long order book — orders betting the outcome **happens** |
-| `short` | Short order book — orders betting the outcome **does not happen** |
+| `long` (default) | Prices for long shares, the outcome **happens** |
+| `short` | Prices for short shares, the outcome **does not happen** |
 
-Long and short positions trade in separate books. If you hold a short position and want to sell, fetch the short order book (`position=short`) to see relevant bids.
+The short view mirrors the long view. An order on the opposite position appears on the opposite side at `1 - price`: a long bid at `0.62` shows as a short ask at `0.38`. If you hold a short position and want to sell, fetch the short view (`position=short`) to see the relevant bids.
 
 ```python python
 response = requests.get(
@@ -212,6 +234,6 @@ print("Best bid for short shares:", best_short_bid)
 
 ## Realtime order-book updates
 
-Subscribe to the per-event Pusher channel `event-{event_id}` and listen for `order-book-update`. That event carries absolute top-N bid/ask levels for the affected market — apply them directly for top-of-book quoting.
+Subscribe to the per-event Pusher channel `event-{event_id}` and listen for `order-book-update`. That event carries the absolute top 5 bid and ask levels for the affected market. Apply them directly for top-of-book quoting. The `best-prices-change` event carries only the best bid and ask.
 
-Full-depth snapshots are not streamed over Pusher. When you need depth beyond top-N, call the REST [order book](/api-reference/markets/order-book) endpoint. See [Channels and events](/api-reference/websocket/channels-and-events) for the payload.
+Full-depth snapshots are not streamed over Pusher. When you need depth beyond the top 5 levels, call the REST [order book](/api-reference/markets/order-book) endpoint. See [Channels and events](/api-reference/websocket/channels-and-events) for the payload.

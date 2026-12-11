@@ -1,0 +1,83 @@
+---
+title: "Event news"
+description: "List the real-world news items attached to an event's price chart."
+---
+
+Retrieve the news items to draw on an event's price chart. The array is empty when the event's `chart_news_enabled` field is `false`.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/events/{id}/news_events/
+```
+
+## Authentication
+
+<Note>
+  This endpoint does not require authentication. HMAC headers are ignored.
+</Note>
+
+## Request
+
+<ParamField path="id" type="integer" required>
+  A unique integer value identifying this event.
+</ParamField>
+
+## Response
+
+Returns an array of news items, oldest first. The response is not paginated.
+
+<ResponseField name="id" type="integer" required>
+  Unique identifier of the news item.
+</ResponseField>
+
+<ResponseField name="title" type="string" required>
+  Headline of the news item.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Summary of the news item.
+</ResponseField>
+
+<ResponseField name="source" type="object[]" required>
+  Sources of the news item. Each entry has `title` and `url`.
+</ResponseField>
+
+<ResponseField name="exact_date" type="string" required>
+  ISO 8601 datetime the news happened. Use it to place the item on the chart.
+</ResponseField>
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl "https://api.futuur.com/v2.0/events/12345/news_events/"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/events/12345/news_events/"
+)
+
+for item in response.json():
+    print(item["exact_date"], item["title"])
+```
+
+</CodeGroup>
+
+```json Sample response
+[
+  {
+    "id": 77,
+    "title": "Candidate A wins the first primary",
+    "description": "Candidate A took 41% of the vote.",
+    "source": [
+      {"title": "Example News", "url": "https://example.com/primary-result"}
+    ],
+    "exact_date": "2026-03-10T02:15:00Z"
+  }
+]
+```

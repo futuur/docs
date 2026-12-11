@@ -3,13 +3,13 @@ title: "Introduction"
 description: "Get started with the Futuur API to build prediction market applications."
 ---
 
-Futuur is a prediction market platform where users trade on the outcomes of real-world events. The Futuur API gives you programmatic access to that same platform — letting you build applications that browse markets, place orders, and track positions.
+Futuur is a prediction market platform where users trade on real-world events. The Futuur API gives you programmatic access to that same platform. Use it to build applications that browse events and markets, place orders, and track positions.
 
 ## What you can do
 
-- **Browse events and markets** — list open prediction markets, filter by category or tag, and retrieve price history.
-- **Place limit orders** — submit bids and asks on event outcomes in both play money and real money modes.
-- **Manage wagers** — retrieve active and settled wager positions for any account.
+- **Browse events and markets** — list open events, filter by category or tag, and retrieve price history.
+- **Place limit orders** — submit bids and asks on markets in both play money and real money modes.
+- **Manage wagers** — retrieve active and settled wager positions for your account.
 - **Read the order book** — access the full depth of bids and asks for any market.
 - **Subscribe to realtime updates** — receive price, order-book, and account events over Pusher WebSockets.
 - **Check balances** — fetch per-currency ledger balances for your account.
@@ -25,7 +25,7 @@ https://api.futuur.com/v2.0
 That is `https://api.futuur.com` + `/v2.0`. Include the version in every request path.
 
 <Note>
-  For reference, the deprecated v1.0 documentation is available at: [https://api.futuur.com/v1.0/docs](https://api.futuur.com/v1.0/docs)
+  For reference, the deprecated v1.0 documentation is available at: [https://api.futuur.com/v1.0/docs](https://api.futuur.com/v1.0/docs). API versions `/v1/` through `/v1.4/` are retired. Requests to them return `426 Upgrade Required` with code `deprecated_api_version`.
 </Note>
 
 <Note>
@@ -36,7 +36,7 @@ That is `https://api.futuur.com` + `/v2.0`. Include the version in every request
 
 Send a non-empty `User-Agent` header that identifies your client, for example `MyApp/1.0` or the default value sent by your HTTP library (`python-requests/2.32.0`). This applies to public reads as well as authenticated calls.
 
-A browser-like value is not required. Scripts and servers, including clients running on cloud hosts, can call `/v2.0/`, `/v1.5/`, and `/api/`.
+A browser-like value is not required. Scripts and servers, including clients running on cloud hosts, can call `/v2.0/`.
 
 <Warning>
   `User-Agent` is not part of the HMAC signature. Send it alongside `Key`, `Timestamp`, and `HMAC`; do not include it in the string you sign.
@@ -46,9 +46,9 @@ A browser-like value is not required. Scripts and servers, including clients run
 
 | Resource | Description |
 |----------|-------------|
-| **Events** | Prediction market events. Each event has one or more outcomes. |
-| **Markets** | The tradeable instrument for a specific outcome within an event. |
-| **Orders** | Limit orders placed on a market outcome (bid or ask, long or short). |
+| **Events** | Prediction market events. Each event has one or more markets. |
+| **Markets** | The tradeable options of an event, for example Yes and No. You place orders on a market. |
+| **Orders** | Limit orders placed on a market (bid or ask, long or short). |
 | **Wagers** | Confirmed positions resulting from matched orders. |
 
 ## Play money vs. real money

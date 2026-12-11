@@ -3,7 +3,9 @@ title: "Order book"
 description: "Retrieve aggregated order book data for a market, including bids and asks at each price level."
 ---
 
-Get the aggregated order book for a market. The response contains `bid` and `ask` arrays with cumulative depth data at each price level, allowing you to assess market liquidity and your position within it.
+Get the aggregated order book for a market. The response contains `bid` and `ask` arrays with cumulative depth data at each price level, plus the last trade and 24-hour activity.
+
+Each market has one book. `position=short` shows the same orders mirrored: an order on the opposite position appears on the opposite side at `1 - price`.
 
 ## Endpoint
 
@@ -13,7 +15,7 @@ GET https://api.futuur.com/v2.0/markets/{id}/book/
 
 ## Authentication
 
-No authentication is required for this endpoint.
+No authentication is required for this endpoint. To see your own orders at each level, send HMAC headers and `include_mine=1`. See the [authentication guide](/authentication) for signing instructions.
 
 ## Parameters
 
@@ -26,10 +28,16 @@ No authentication is required for this endpoint.
 </ParamField>
 
 <ParamField query="position" type="string" default="long">
-  The position side to query. Accepted values: `long`, `short`.
+  The position side to view. Accepted values: `long`, `short`.
+</ParamField>
+
+<ParamField query="include_mine" type="boolean" default="false">
+  HMAC clients only. Set to `1` to add `total_user_shares` and `total_user_shares_requested` to each level. Leave it off for polling, so responses come from cache.
 </ParamField>
 
 ## Response
+
+Prices, shares, amounts, and fees are numbers rounded to 2 decimals.
 
 <ResponseField name="bid" type="object[]" required>
   Aggregated bid levels, sorted from highest to lowest price.
@@ -41,10 +49,10 @@ No authentication is required for this endpoint.
       Total number of shares available at this price level.
     </ResponseField>
     <ResponseField name="total_amount" type="number">
-      Total currency amount represented at this price level.
+      Proceeds from selling into this level: `total_shares * price - total_fees`.
     </ResponseField>
     <ResponseField name="total_fees" type="number">
-      Total fees attributable to the shares offered at this price level.
+      Taker fees for the shares at this price level: `total_shares * taker fee rate * price * (1 - price)`.
     </ResponseField>
     <ResponseField name="cumulative_shares" type="number">
       Cumulative shares from the best bid down to and including this level.
@@ -56,10 +64,10 @@ No authentication is required for this endpoint.
       Cumulative fees from the best bid down to and including this level.
     </ResponseField>
     <ResponseField name="total_user_shares" type="number">
-      Number of shares at this level belonging to you. Present when authenticated.
+      Number of shares at this level belonging to you. Present only with HMAC headers and `include_mine=1`.
     </ResponseField>
     <ResponseField name="total_user_shares_requested" type="number">
-      Number of shares at this level you have requested but that have not yet been filled. Present when authenticated.
+      Number of shares at this level you have requested but that have not yet been filled. Present only with HMAC headers and `include_mine=1`.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -74,10 +82,10 @@ No authentication is required for this endpoint.
       Total number of shares offered at this price level.
     </ResponseField>
     <ResponseField name="total_amount" type="number">
-      Total currency amount represented at this price level.
+      Cost of taking this level: `total_shares * price + total_fees`.
     </ResponseField>
     <ResponseField name="total_fees" type="number">
-      Total fees attributable to the shares offered at this price level.
+      Taker fees for the shares at this price level: `total_shares * taker fee rate * price * (1 - price)`.
     </ResponseField>
     <ResponseField name="cumulative_shares" type="number">
       Cumulative shares from the best ask up to and including this level.
@@ -89,12 +97,32 @@ No authentication is required for this endpoint.
       Cumulative fees from the best ask up to and including this level.
     </ResponseField>
     <ResponseField name="total_user_shares" type="number">
-      Number of shares at this level belonging to you. Present when authenticated.
+      Number of shares at this level belonging to you. Present only with HMAC headers and `include_mine=1`.
     </ResponseField>
     <ResponseField name="total_user_shares_requested" type="number">
-      Number of shares at this level you have requested but that have not yet been filled. Present when authenticated.
+      Number of shares at this level you have requested but that have not yet been filled. Present only with HMAC headers and `include_mine=1`.
     </ResponseField>
   </Expandable>
+</ResponseField>
+
+<ResponseField name="last_price" type="number | null">
+  Price of the latest settled trade in this book view. A trade on the opposite position is shown as `1 - price`. `null` when the market has no settled trade in this currency mode.
+</ResponseField>
+
+<ResponseField name="last_trade_at" type="string | null">
+  UTC timestamp of the trade behind `last_price`. `null` when `last_price` is `null`.
+</ResponseField>
+
+<ResponseField name="last_trade_taker_side" type="string | null">
+  Side that crossed the spread on the trade behind `last_price`: `bid` or `ask`. `null` when `last_price` is `null`.
+</ResponseField>
+
+<ResponseField name="volume_24h" type="number" required>
+  Volume over the rolling 24 hours for this market in the requested currency mode. `0` when nothing traded.
+</ResponseField>
+
+<ResponseField name="trades_24h" type="integer" required>
+  Settled trades over the rolling 24 hours for this market in the requested currency mode. `0` when nothing traded.
 </ResponseField>
 
 ## Example
@@ -106,53 +134,52 @@ curl --request GET \
 
 ```json Sample response
 {
-  "bid": [
-    {
-      "price": 0.62,
-      "total_shares": 120.0,
-      "total_amount": 74.4,
-      "total_fees": 0.12,
-      "cumulative_shares": 120.0,
-      "cumulative_amount": 74.4,
-      "cumulative_fees": 0.12,
-      "total_user_shares": 50.0,
-      "total_user_shares_requested": 0.0
-    },
-    {
-      "price": 0.60,
-      "total_shares": 80.0,
-      "total_amount": 48.0,
-      "total_fees": 0.08,
-      "cumulative_shares": 200.0,
-      "cumulative_amount": 122.4,
-      "cumulative_fees": 0.20,
-      "total_user_shares": 0.0,
-      "total_user_shares_requested": 0.0
-    }
-  ],
   "ask": [
     {
       "price": 0.64,
       "total_shares": 95.0,
-      "total_amount": 60.8,
-      "total_fees": 0.10,
+      "total_amount": 61.24,
+      "total_fees": 0.44,
       "cumulative_shares": 95.0,
-      "cumulative_amount": 60.8,
-      "cumulative_fees": 0.10,
-      "total_user_shares": 0.0,
-      "total_user_shares_requested": 10.0
+      "cumulative_amount": 61.24,
+      "cumulative_fees": 0.44
     },
     {
       "price": 0.66,
       "total_shares": 60.0,
-      "total_amount": 39.6,
-      "total_fees": 0.06,
+      "total_amount": 39.87,
+      "total_fees": 0.27,
       "cumulative_shares": 155.0,
-      "cumulative_amount": 100.4,
-      "cumulative_fees": 0.16,
-      "total_user_shares": 0.0,
-      "total_user_shares_requested": 0.0
+      "cumulative_amount": 101.11,
+      "cumulative_fees": 0.71
     }
-  ]
+  ],
+  "bid": [
+    {
+      "price": 0.62,
+      "total_shares": 120.0,
+      "total_amount": 73.83,
+      "total_fees": 0.57,
+      "cumulative_shares": 120.0,
+      "cumulative_amount": 73.83,
+      "cumulative_fees": 0.57
+    },
+    {
+      "price": 0.6,
+      "total_shares": 80.0,
+      "total_amount": 47.62,
+      "total_fees": 0.38,
+      "cumulative_shares": 200.0,
+      "cumulative_amount": 121.45,
+      "cumulative_fees": 0.95
+    }
+  ],
+  "last_price": 0.63,
+  "last_trade_at": "2026-03-15T14:22:10Z",
+  "last_trade_taker_side": "bid",
+  "volume_24h": 1840.5,
+  "trades_24h": 37
 }
 ```
+
+The sample assumes a 2% taker fee rate for illustration. The fee rate depends on the currency mode.
