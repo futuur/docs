@@ -20,7 +20,7 @@ POST https://api.futuur.com/v2.0/orders/batch-cancel/
 ## Request
 
 <ParamField body="order_ids" type="integer[]" required>
-  Array of limit order IDs to cancel. Must contain at least one ID. For HMAC, an array is signed as its Python `repr` (`[100, 101, 102]`, with a space after each comma). See [How values become text](/authentication#how-values-become-text).
+  Array of limit order IDs to cancel. Must contain at least one ID. Each ID is a positive integer. For HMAC, an array is signed as its Python `repr` (`[100, 101, 102]`, with a space after each comma). See [How values become text](/authentication#how-values-become-text).
 </ParamField>
 
 ## Response
@@ -43,7 +43,7 @@ Returns `200 OK` with a result item for each requested order ID, in the same ord
   Message when `success` is `false`. One of:
 
   - `Order is being processed.` — the order is `processing`. Retry shortly.
-  - `Order not found or not cancelable.` — the ID is not yours, does not exist, or the order is already `filled`, `partial_filled`, `partial_filled_cancelled`, or `canceled`.
+  - `Order not found or not cancelable.` — the ID is not yours, does not exist, or the order is already `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`.
 </ResponseField>
 
 ## Example

@@ -1,0 +1,124 @@
+---
+title: "Fees"
+description: "What you pay as a taker, what you earn as a maker, and which endpoints return the amounts."
+---
+
+Futuur charges one trading fee on the order book: the **taker fee**. Part of that fee goes to the maker as a **rebate**. This page describes what applies on `https://api.futuur.com` today.
+
+## Who pays
+
+Every fill has two orders:
+
+- The **maker** is the order that was resting on the book.
+- The **taker** is the order that arrived second and crossed it.
+
+Only the taker pays a fee. You do not choose a role per order: the same `gtc` order is a taker for the part that fills on arrival and a maker for the part that rests and fills later. To make sure an order never takes, send it with `post_only`. See [Orders](/concepts/orders).
+
+## Taker fee
+
+```
+taker fee = fee rate × shares × price × (1 − price)
+```
+
+`price` is the price of the fill on the taker's side. The fee is highest at a price of `0.50` and falls toward zero as the price approaches `0` or `1`.
+
+- A taker **bid** pays `shares × price + fee`.
+- A taker **ask** receives `shares × price − fee`.
+
+Each fill stores the rate it was charged at. A later rate change does not alter fills that already happened.
+
+### The fee rate
+
+There is one fee rate per currency mode: one for play money (`OOM`) and one for real money. The rates are platform settings that can change, so this page does not quote a number. Read the rate that applied, or applies now, from the API:
+
+| You want | Read |
+|---|---|
+| The rate charged on one of your fills | `fee_rate` on each row of `GET /orders/{id}/fills/` |
+| The fee to take liquidity right now | `total_fees` and `cumulative_fees` on each level of the [order book](/api-reference/markets/order-book). They are computed with the current rate for the `currency_mode` you request |
+| What you paid in total | `taker_fees_paid` from [`GET /wagers/rebates/`](/api-reference/wagers/rebates) |
+
+On the order book, `total_amount` of an ask level is the cost to buy the whole level, fee included. `total_amount` of a bid level is what you receive for selling into it, fee deducted.
+
+## Maker rebate
+
+When your resting order is filled, you can receive a share of the fee the taker paid.
+
+```
+maker rebate = taker fee × maker reward rate
+```
+
+The maker reward rate is also a platform setting per currency mode. Each fill stores the rate it used, in `maker_reward_rate`.
+
+<Note>
+  Not every maker fill earns a rebate. The rebate applies when your resting order is a **bid**: you pay `shares × price` minus the rebate. A resting **ask** that is filled receives `shares × price` with no rebate, and its `maker_reward_rate` is `0`. Read `rebate` on the fill instead of assuming an amount.
+</Note>
+
+## Read your fees and rebates
+
+### Totals
+
+[`GET /wagers/rebates/`](/api-reference/wagers/rebates) returns two totals per currency: the rebates you earned as a maker and the taker fees you paid. Amounts are decimal strings.
+
+```json
+{
+  "OOM": {"rebates_earned": "4.2", "taker_fees_paid": "1.37"},
+  "USDC": {"rebates_earned": "0", "taker_fees_paid": "0"}
+}
+```
+
+| Parameter | Description |
+|---|---|
+| `date` | Optional. One calendar day, `YYYY-MM-DD` |
+| `event` | Optional. One event ID |
+
+The response always has the `OOM` and `USDC` keys. Fees in other currencies are not reported. The endpoint requires HMAC authentication.
+
+### Per fill
+
+`GET /orders/{id}/fills/` returns one row per fill of one of your orders.
+
+| Field | Description |
+|---|---|
+| `liquidity_role` | `maker` or `taker`: your role in this fill |
+| `price`, `shares` | Price and size of the fill on your side |
+| `fee_rate` | Taker fee rate stored on the fill |
+| `maker_reward_rate` | Share of the taker fee that went to the maker on this fill |
+| `fee` | Fee you paid. `0` when you were the maker |
+| `rebate` | Rebate you earned. `0` when you were the taker |
+| `gross` | `shares × price` |
+| `net` | Your cash for the fill. A bid is negative (`−gross − fee + rebate`). An ask is positive (`gross − fee + rebate`) |
+
+The response also carries `order_id` and `currency`, and the rows are in `results`.
+
+### On the order
+
+`proceeds` on the [order object](/concepts/orders#the-order-object) is the net cash of the fills where the order was the taker, after the fee.
+
+## What `get_tax` returns
+
+[`GET /events/{id}/get_tax/`](/api-reference/events/get-tax) returns two numbers for an event:
+
+```json
+{
+  "tax_play_money": null,
+  "tax_real_money": null
+}
+```
+
+These are pricing parameters of the event's automated market maker, one per currency mode. Each is a number between `0` and `1`, or `null` when the event uses the default. The same two fields appear on the event object.
+
+<Warning>
+  `tax_play_money` and `tax_real_money` are **not** the fee you pay on order book fills. Do not use them to compute the cost of an order. Use the taker fee described on this page.
+</Warning>
+
+## Fees and cancelled events
+
+When an event or market is cancelled, you get back what you paid for the shares you still hold. See [Resolution](/concepts/resolution#cancelled).
+
+## On-chain order book
+
+<Note>
+  **Coming soon.** This section describes the on-chain order book. It is not live on `https://api.futuur.com`.
+</Note>
+
+On the on-chain order book the taker fee uses the same formula. The amount you authorize for a signed bid already includes the fee, so you do not compute it to sign an order. Fee rules for orders settled with conditional tokens can differ. See [On-chain trading](/concepts/on-chain-trading#fees) and [Conditional tokens](/concepts/conditional-tokens).

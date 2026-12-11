@@ -1,0 +1,230 @@
+---
+title: "Quickstart"
+description: "Sign a request, read an order book, and place, list, and cancel a play-money limit order in five minutes."
+---
+
+This quickstart takes you from API keys to a resting limit order. It uses play money (`OOM`), so nothing here risks real funds.
+
+You need Python 3 with `requests` installed, and a Futuur account with a confirmed email.
+
+<Steps>
+  <Step title="Get your API keys">
+    Create an HMAC public/private key pair in **Settings** → **API keys**. Copy the private key when it is shown: you cannot view it again. See [Get your API keys](/guides/get-api-keys).
+  </Step>
+
+  <Step title="List events">
+    Reading events needs no authentication. Ask for a few open play-money events.
+
+    <CodeGroup>
+
+    ```python python
+    import requests
+
+    BASE = "https://api.futuur.com/v2.0"
+
+    page = requests.get(
+        f"{BASE}/events/",
+        params={"currency_mode": "play_money", "ordering": "-volume", "limit": 5},
+    ).json()
+
+    for event in page["results"]:
+        print(event["id"], event["title"], event["is_wagerable"])
+        for market in event["markets"]:
+            print("   ", market["id"], market["title"], market["price"])
+    ```
+
+    ```bash curl
+    curl -G "https://api.futuur.com/v2.0/events/" \
+      --data-urlencode "currency_mode=play_money" \
+      --data-urlencode "ordering=-volume" \
+      --data-urlencode "limit=5"
+    ```
+
+    </CodeGroup>
+
+    Every list returns the same envelope: a `pagination` object and a `results` array. A market `price` is an object keyed by currency code.
+
+    ```json
+    {
+      "pagination": {
+        "total": 240,
+        "next": "https://api.futuur.com/v2.0/events/?currency_mode=play_money&limit=5&offset=5&ordering=-volume",
+        "previous": null,
+        "page_size": 5,
+        "offset": 0
+      },
+      "results": [
+        {
+          "id": 12345,
+          "title": "Will it rain in Lisbon tomorrow?",
+          "status": "open",
+          "is_wagerable": true,
+          "markets": [
+            {"id": 67890, "title": "Yes", "price": {"OOM": 0.52, "USDC": 0.5}, "status": "active"}
+          ]
+        }
+      ]
+    }
+    ```
+
+    The sample shows a few fields of each object. Pick an event with `is_wagerable: true` and note the `id` of one of its markets. See [Pagination and filtering](/guides/pagination-and-filtering) for the envelope and the filters.
+  </Step>
+
+  <Step title="Read the order book">
+    The order book is public too. `currency_mode` is required.
+
+    <CodeGroup>
+
+    ```python python
+    MARKET_ID = 67890  # a market id from the previous step
+
+    book = requests.get(
+        f"{BASE}/markets/{MARKET_ID}/book/",
+        params={"currency_mode": "play_money", "position": "long"},
+    ).json()
+
+    best_bid = book["bid"][0]["price"] if book["bid"] else None
+    best_ask = book["ask"][0]["price"] if book["ask"] else None
+    print("best bid", best_bid, "best ask", best_ask, "last", book["last_price"])
+    ```
+
+    ```bash curl
+    curl -G "https://api.futuur.com/v2.0/markets/67890/book/" \
+      --data-urlencode "currency_mode=play_money" \
+      --data-urlencode "position=long"
+    ```
+
+    </CodeGroup>
+
+    `bid` is sorted from the highest price down and `ask` from the lowest price up, so the first entry of each side is the best price. See [Order book](/api-reference/markets/order-book) for every field.
+  </Step>
+
+  <Step title="Sign a request">
+    Trading endpoints need three headers: `Key`, `Timestamp`, and `HMAC`. The server builds one string from your request parameters plus `Key` and `Timestamp`, sorted by name and URL-encoded, and compares its HMAC-SHA512 with your `HMAC` header.
+
+    ```python python
+    import hashlib
+    import hmac
+    import time
+    from urllib.parse import urlencode
+
+    PUBLIC_KEY = "your_public_key"
+    PRIVATE_KEY = "your_private_key"
+
+
+    def sign(params: dict) -> dict:
+        """Return the auth headers for a request with these parameters.
+
+        `params` is the query string of a GET, or the top-level body fields
+        of a POST or PATCH, with the same values you send.
+        """
+        timestamp = str(int(time.time()))
+        to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+        message = urlencode(sorted(to_sign.items()))
+        digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+        return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+    ```
+
+    The method and the path are not signed. A request with no parameters signs only `Key` and `Timestamp`. Build fresh headers for every request.
+
+    <Tip>
+      Send body values as strings (`"price": "0.05"`, `"shares": "10"`). The server signs the values it parsed, so a string is signed exactly as you sent it. See [Authentication](/authentication) for the full rules and a JavaScript example.
+    </Tip>
+  </Step>
+
+  <Step title="Place a small play-money limit order">
+    Place a bid for 10 shares at `0.05`. The order costs at most 0.50 OOM. `post_only` rejects the order if it would trade right away, so it can only rest on the book.
+
+    ```python python
+    order_body = {
+        "market": str(MARKET_ID),
+        "side": "bid",
+        "position": "long",
+        "price": "0.05",
+        "shares": "10",
+        "currency": "OOM",
+        "post_only": "true",
+    }
+
+    response = requests.post(f"{BASE}/orders/", json=order_body, headers=sign(order_body))
+    print(response.status_code)  # 201
+    order = response.json()
+    print(order["id"], order["status"], order["price"], order["shares"])
+    ```
+
+    A new `gtc` order starts in `processing`. Matching runs after the response, and the order then becomes `open`.
+
+    ```json 201 Created
+    {
+      "id": 5550123,
+      "side": "bid",
+      "position": "long",
+      "price": 0.05,
+      "shares": 10.0,
+      "shares_requested": 10.0,
+      "shares_filled": 0.0,
+      "currency": "OOM",
+      "time_in_force": "gtc",
+      "post_only": true,
+      "status": "processing"
+    }
+    ```
+
+    The sample leaves out the nested `event` and `market` objects and a few other fields. See [Create order](/api-reference/orders/create).
+
+    <Note>
+      If the best ask is `0.05` or lower, the order would cross the book and the API answers `403` with code `MakerOnlyOrder`. Use a lower price, or remove `post_only` to let the order trade.
+    </Note>
+  </Step>
+
+  <Step title="List your orders">
+    `GET /orders/` returns your own orders. Without a `status` filter it returns the orders that are `open` or `processing` on open events.
+
+    ```python python
+    query = {"market": str(MARKET_ID), "currency_mode": "play_money"}
+    orders = requests.get(f"{BASE}/orders/", params=query, headers=sign(query)).json()
+
+    for item in orders["results"]:
+        print(item["id"], item["status"], item["side"], item["price"], item["shares"])
+    ```
+  </Step>
+
+  <Step title="Cancel the order">
+    Cancel has no body, so you sign only `Key` and `Timestamp`. A successful cancel returns `204 No Content`.
+
+    ```python python
+    response = requests.patch(f"{BASE}/orders/{order['id']}/cancel/", headers=sign({}))
+    print(response.status_code)  # 204
+    ```
+
+    An order that is still `processing` cannot be canceled yet: the API answers `403` with code `LimitOrderBeingProcessing`. Wait a moment and send the cancel again.
+  </Step>
+</Steps>
+
+## When a request fails
+
+| Status | Code | Likely cause |
+|---|---|---|
+| `401` | `authentication_failed` | The signature does not match. Check that you signed exactly the parameters you sent |
+| `401` | `not_authenticated` | A header is missing |
+| `403` | `UserUnconfirmedEmail` | Confirm your account email first |
+| `429` | `throttled` | You exceeded a [rate limit](/rate-limits). Wait the number of seconds in `Retry-After` |
+
+See [Errors](/errors) for the response format and every code.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Orders" icon="list-check" href="/concepts/orders">
+    Order types, statuses, and the order object.
+  </Card>
+  <Card title="Fees" icon="percent" href="/concepts/fees">
+    What a taker pays and what a maker earns.
+  </Card>
+  <Card title="Pagination and filtering" icon="filter" href="/guides/pagination-and-filtering">
+    Page through events, orders, and wagers.
+  </Card>
+  <Card title="Market making" icon="scale-balanced" href="/guides/market-making">
+    Quote both sides with batch endpoints.
+  </Card>
+</CardGroup>

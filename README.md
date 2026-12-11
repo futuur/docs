@@ -1,55 +1,41 @@
-# Mintlify Starter Kit
+# Futuur API documentation
 
-Use the starter kit to get your docs deployed and ready to customize.
+Source for the Futuur API documentation site. The site is built with [Mintlify](https://mintlify.com).
 
-Click the green **Use this template** button at the top of this repo to copy the Mintlify starter kit. The starter kit contains examples with
+- Pages are MDX files with YAML frontmatter.
+- Navigation and site configuration live in `docs.json`.
+- Shared values and components live in `snippets/`.
 
-- Guide pages
-- Navigation
-- Customizations
-- API reference pages
-- Use of popular components
+## Preview locally
 
-**[Follow the full quickstart guide](https://starter.mintlify.com/quickstart)**
-
-## AI-assisted writing
-
-Set up your AI coding tool to work with Mintlify:
+Install the [Mintlify CLI](https://www.npmjs.com/package/mint):
 
 ```bash
-npx skills add https://mintlify.com/docs
-```
-
-This command installs Mintlify's documentation skill for your configured AI tools like Claude Code, Cursor, Windsurf, and others. The skill includes component reference, writing standards, and workflow guidance.
-
-See the [AI tools guides](/ai-tools) for tool-specific setup.
-
-## Development
-
-Install the [Mintlify CLI](https://www.npmjs.com/package/mint) to preview your documentation changes locally. To install, use the following command:
-
-```
 npm i -g mint
 ```
 
-Run the following command at the root of your documentation, where your `docs.json` is located:
+Run the preview from the repository root, where `docs.json` is located:
 
-```
+```bash
 mint dev
 ```
 
-View your local preview at `http://localhost:3000`.
+View the preview at `http://localhost:3000`.
 
-## Publishing changes
+## Check links
 
-Install our GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app) to propagate changes from your repo to your deployment. Changes are deployed to production automatically after pushing to the default branch.
+```bash
+mint broken-links
+```
 
-## Need help?
+Run it before you open a pull request.
 
-### Troubleshooting
+## Keep the docs in sync with the API
 
-- If your dev environment isn't running: Run `mint update` to ensure you have the most recent version of the CLI.
-- If a page loads as a 404: Make sure you are running in a folder with a valid `docs.json`.
+The production OpenAPI schema at `https://api.futuur.com/docs/schema/` is the source of truth for live endpoints. After a backend or API change, run the **sync-futuur-api-docs** skill in `.cursor/skills/sync-futuur-api-docs/` to align the MDX pages with the schema.
 
-### Resources
-- [Mintlify documentation](https://mintlify.com/docs)
+## Writing rules
+
+Read [`AGENTS.md`](AGENTS.md) before you edit. It defines the terminology (event and market), the style rules, the Coming soon rules for on-chain trading, and the content boundaries.
+
+Record notable changes in [`CHANGELOG.md`](CHANGELOG.md). See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to contribute.

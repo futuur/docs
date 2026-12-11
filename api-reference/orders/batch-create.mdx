@@ -5,9 +5,9 @@ description: "Submit between 1 and 20 limit orders in a single request."
 
 Create multiple limit orders in a single API call. Each item in the `orders` array is validated and matched independently — partial failures do not block successful orders in the same batch.
 
-<Warning>
-  **On-chain currencies (`OOM`, `USDC`) on the phase-one preview host.** An on-chain order is only accepted with its own signed `LimitOrderIntent`, and the per-Safe nonce allows one order per signature. An item without a valid intent fails. Hosts that do not read the intent fields on batch items reject every on-chain item. The supported way to quote is a loop over [`POST /orders/`](/api-reference/orders/create): signing context → sign → create, one order at a time. See [Quote with a per-order loop](#quote-with-a-per-order-loop).
-</Warning>
+<Note>
+  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Place an on-chain order](/guides/on-chain-first-order).
+</Note>
 
 <Warning>
   **This endpoint replaces your quotes.** Before the first item on a market is created, **every open order you have on that event, market, and currency is canceled**, whatever the value of `cancel_conflicting_orders`. Their IDs come back in `cancelled_existing_order_ids`. If that item then fails, its cancellations are rolled back. Later items on the same market in the same batch do not cancel again.
@@ -37,7 +37,7 @@ POST https://api.futuur.com/v2.0/orders/batch/
   An array of 1 to 20 order objects. Each entry follows the same shape as [Create order](/api-reference/orders/create).
   <Expandable title="order properties">
     <ResponseField name="market" type="integer" required>
-      Market (outcome) ID for this order.
+      Market ID for this order.
     </ResponseField>
     <ResponseField name="event" type="integer">
       Optional event ID. When set, the API verifies the market belongs to this event.
@@ -46,15 +46,18 @@ POST https://api.futuur.com/v2.0/orders/batch/
       Order side: `bid` (buy) or `ask` (sell).
     </ResponseField>
     <ResponseField name="position" type="string" required>
-      Position direction: `long` (in favor of the outcome) or `short` (against).
+      Position direction: `long` (the market resolves true) or `short` (against).
     </ResponseField>
-    <ResponseField name="price" type="number">
-      Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order, which is rejected for `OOM` and `USDC` on the preview host.
+    <ResponseField name="price" type="decimal">
+      Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order.
     </ResponseField>
-    <ResponseField name="shares" type="number" required>
-      Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares (optionally capped by `max_shares`).
+    <ResponseField name="shares" type="decimal | string" required>
+      Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares and requires a `price`.
     </ResponseField>
-    <ResponseField name="amount" type="number">
+    <ResponseField name="max_shares" type="decimal">
+      Optional cap, only valid with `shares: "max"`. The order sells the smaller of this value and the sellable amount.
+    </ResponseField>
+    <ResponseField name="amount" type="decimal">
       Optional total cost for validation against `shares` and `price`.
     </ResponseField>
     <ResponseField name="currency" type="string" required>
@@ -63,11 +66,14 @@ POST https://api.futuur.com/v2.0/orders/batch/
     <ResponseField name="time_in_force" type="string" default="gtc">
       `gtc` or `ioc`. `ioc` requires a price.
     </ResponseField>
+    <ResponseField name="post_only" type="boolean" default="false">
+      When `true`, a priced `gtc` order that would cross the book is rejected with `MakerOnlyOrder` instead of filling.
+    </ResponseField>
     <ResponseField name="expired_at" type="string">
       ISO 8601 datetime after which the order no longer matches. `null` for no expiration.
     </ResponseField>
     <ResponseField name="cancel_conflicting_orders" type="boolean" default="false">
-      When `true`, your open asks that reserve the shares an ask needs are canceled before it is placed. This is separate from the replace behaviour above, which always applies.
+      When `true`, your open orders that conflict with this one are canceled before it is placed: asks that reserve the shares an ask needs, or bids that reserve the balance a bid needs. This is separate from the replace behavior above, which always applies.
     </ResponseField>
   </Expandable>
 </ParamField>
@@ -89,7 +95,10 @@ Returns `200 OK` with one result per submitted order, plus the IDs of your exist
       Created limit order, in the shape described in [Create order](/api-reference/orders/create#response). Present when `success` is `true`.
     </ResponseField>
     <ResponseField name="errors" type="any">
-      The reason this order failed. Present when `success` is `false`. It is a message string, or an object keyed by field name. A failed signed-intent check is an object with `detail` and, when there is one, `code`.
+      The reason this order failed. Present when `success` is `false`. It is a message string, or an object keyed by field name.
+    </ResponseField>
+    <ResponseField name="code" type="string">
+      The error code of the failure, for example `UserNotEnoughBalance`. Present on a failed item when the failure has a single code. See [Errors](/errors).
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -158,11 +167,12 @@ curl --request POST \
         "status": "processing",
         "created": "2026-04-07T12:00:00Z",
         "time_in_force": "gtc",
+        "post_only": false,
         "average_price": null,
         "proceeds": null,
-        "settlement_mode": "onchain",
-        "settlement_status": "ready",
-        "chain_id": 84532
+        "settlement_mode": "",
+        "settlement_status": "",
+        "chain_id": null
       }
     },
     {
@@ -177,30 +187,6 @@ curl --request POST \
 }
 ```
 
-## Quote with a per-order loop
+## Rate limit
 
-For `OOM` and `USDC` on the preview host, place each quote with its own signed create. The nonce is sequential per Safe, so do not run these in parallel for one Safe.
-
-```python python
-# sign(), signing_context(), and sign_intent() are defined in the end-to-end example.
-quotes = [
-    {"market": "2231", "side": "bid", "position": "long", "price": "0.43", "shares": "13"},
-    {"market": "2231", "side": "bid", "position": "short", "price": "0.44", "shares": "13"},
-]
-
-for quote in quotes:
-    order = {**quote, "currency": "OOM"}
-    context = signing_context(order)              # POST /orders/signing-context/
-    body = {
-        **order,
-        "chain_id": str(context["chainId"]),
-        "order_intent_signature": sign_intent(context["eip712"]),
-        "order_intent_expiry": str(context["expiry"]),
-        "order_intent_nonce": str(context["nonce"]),
-        "max_usdc_raw": context["maxUsdcRaw"],
-    }
-    response = requests.post(f"{BASE}/orders/", json=body, headers=sign(body))
-    response.raise_for_status()                   # on an error, fetch a new context and sign again
-```
-
-Create requests are limited to 30 per minute per account. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).
+Each batch request counts as one create. Create, batch create, and batch update share a limit of 30 requests per minute per account. See [Rate limits](/rate-limits).

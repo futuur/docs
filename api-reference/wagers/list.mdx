@@ -3,7 +3,9 @@ title: 'List wagers'
 description: 'Retrieve a paginated list of wagers, with optional filters by user, event, activity status, and currency mode.'
 ---
 
-Retrieve a list of wagers. You can filter by active status, event, currency mode, or by bets placed by users you follow. Authenticated requests return your own wagers by default. Public wagers can also be accessed without authentication.
+Retrieve a list of wagers. Authenticated requests return your own wagers by default. Pass `user` to read another user's play-money wagers.
+
+There is one wager per market, position, and currency. Each fill adds to it instead of creating a new one. See [Wagers](/concepts/wagers).
 
 ## Endpoint
 
@@ -14,17 +16,17 @@ GET https://api.futuur.com/v2.0/wagers/
 ## Authentication
 
 <Note>
-  Authentication is optional for this endpoint. Unauthenticated requests can access public wager data. To access your own private wagers or filter by followed users, include the `Key`, `Timestamp`, and `HMAC` headers.
+  Include the `Key`, `Timestamp`, and `HMAC` headers to read your own wagers. See the [authentication guide](/authentication). A request without authentication must pass `user` and sees play-money wagers only. Without `user` it returns an empty list.
 </Note>
 
 ## Request
 
 <ParamField query="active" type="boolean">
-  When `true`, returns only active wagers with a status of `purchased`.
+  When `true`, returns only wagers with status `purchased`.
 </ParamField>
 
 <ParamField query="past_bets" type="boolean">
-  When `true`, returns only inactive wagers — those that are sold, won, lost, cancelled, or disabled.
+  When `true`, returns only wagers with status `won`, `lost`, `sold`, or `disabled`. Ignored when `active` is `true`.
 </ParamField>
 
 <ParamField query="event" type="integer">
@@ -32,28 +34,30 @@ GET https://api.futuur.com/v2.0/wagers/
 </ParamField>
 
 <ParamField query="user" type="integer">
-  Filter wagers by user ID.
+  Return the wagers of this user ID instead of your own. For any user other than yourself, only play-money wagers are returned, and `currency_mode=real_money` returns an empty list.
 </ParamField>
 
 <ParamField query="following" type="boolean">
-  When `true`, returns only wagers placed by users you follow.
+  Only applies together with `event`. When `true`, the wagers are returned only if their owner is a user you follow. Use it with `user`.
 </ParamField>
 
 <ParamField query="currency_mode" type="string">
-  Filter by currency mode: `play_money`, `real_money`, or an empty string to return all.
+  Filter by currency mode: `play_money` or `real_money`. Omit it to return both.
 </ParamField>
 
 <ParamField query="limit" type="integer">
-  Number of results to return per page.
+  Number of results to return per page. The default is 20 and the maximum is 500. A larger value returns 500 results.
 </ParamField>
 
 <ParamField query="offset" type="integer">
-  Pagination offset. Number of results to skip before returning results.
+  Pagination offset. Number of results to skip before returning results. The maximum is 10000; a larger value returns `400`.
 </ParamField>
+
+Without `active` or `past_bets`, the list returns wagers in every status. Results are sorted by `last_update`, newest first.
 
 ## Response
 
-Returns a paginated list of wager objects.
+Returns a paginated list of wager objects. Amounts are JSON numbers.
 
 <ResponseField name="pagination" type="object" required>
   Pagination metadata for the result set.
@@ -77,67 +81,70 @@ Returns a paginated list of wager objects.
 </ResponseField>
 
 <ResponseField name="results" type="object[]" required>
-  Array of `WagerList` objects.
+  Array of wager objects.
   <Expandable title="Wager properties">
     <ResponseField name="id" type="integer" required>
       Unique wager ID.
     </ResponseField>
     <ResponseField name="status" type="string" required>
-      Wager status: `purchased`, `sold`, `won`, `lost`, `cancelled`, or `disabled`.
+      Wager status: `purchased`, `sold`, `won`, `lost`, `cancelled`, `disabled`, or `converted`. See [Wager statuses](/concepts/wagers#wager-statuses).
     </ResponseField>
     <ResponseField name="status_display" type="string" required>
       Human-readable status label.
     </ResponseField>
-    <ResponseField name="user" type="string" required>
-      User resource reference (read-only).
+    <ResponseField name="user" type="object" required>
+      The wager's owner: `id`, `username`, `picture`, and `has_custom_picture`. For a real-money wager that is not yours, the user is anonymized.
     </ResponseField>
-    <ResponseField name="event" type="string" required>
-      Event resource reference (read-only).
+    <ResponseField name="event" type="object" required>
+      The event: `id`, `title`, `slug`, `status`, `is_wagerable`, `resolve_date`, `bet_end_date`, `order_book_enabled`, `resolution_mode`, and `markets_count`.
     </ResponseField>
-    <ResponseField name="market" type="string" required>
-      Market resource reference (read-only).
+    <ResponseField name="market" type="object" required>
+      The market, as a nested object: `id`, `title`, `title_verbose`, `price`, `long_label`, `short_label`, `status`, `resolution`, and volume, liquidity, and depth figures. It is not a bare ID: use `market.id` when you place an order.
     </ResponseField>
     <ResponseField name="position" type="string" required>
-      Position direction: `long` (in favor of the outcome) or `short` (against).
+      Position direction: `long` (the market resolves true) or `short` (against).
     </ResponseField>
     <ResponseField name="position_display" type="string" required>
       Human-readable position label.
     </ResponseField>
-    <ResponseField name="currency" type="string">
+    <ResponseField name="currency" type="string" required>
       Currency code for the wager (for example `OOM`, `USDC`).
     </ResponseField>
     <ResponseField name="shares" type="number" required>
-      Consolidated shares held in this wager.
+      Shares held in this wager.
     </ResponseField>
     <ResponseField name="shares_in_canonical" type="number" required>
-      Consolidated shares expressed in the event's canonical currency.
+      Shares expressed in the event's canonical currency.
     </ResponseField>
-    <ResponseField name="total_amount" type="string" required>
+    <ResponseField name="total_amount" type="number" required>
       Total amount associated with the wager.
     </ResponseField>
     <ResponseField name="purchases_amount" type="number">
       Cost basis of the open position, adjusted for partial sales.
     </ResponseField>
-    <ResponseField name="active_purchases_amount" type="string" required>
+    <ResponseField name="active_purchases_amount" type="number" required>
       Amount from active purchases on this wager.
     </ResponseField>
-    <ResponseField name="active_purchases">
-      Purchases from the last outcome bought in this event.
+    <ResponseField name="active_purchases" type="object[]">
+      The purchases that make up the open position.
     </ResponseField>
-    <ResponseField name="roi" type="string" required>
-      Return on investment for the wager.
+    <ResponseField name="roi" type="number">
+      Return on investment for the wager. `null` on order book events.
     </ResponseField>
-    <ResponseField name="earnings" type="string" required>
-      Earnings associated with the wager.
+    <ResponseField name="earnings" type="number">
+      Earnings associated with the wager. `null` on order book events.
     </ResponseField>
-    <ResponseField name="amount_on_win" type="string" required>
+    <ResponseField name="amount_on_win" type="number" required>
       Projected payout if the wager wins.
     </ResponseField>
-    <ResponseField name="amount_on_sell" type="string" required>
-      Amount available if the position is sold now.
+    <ResponseField name="amount_on_sell" type="number" required>
+      Amount you would receive if you sold the position now.
+    </ResponseField>
+    <ResponseField name="current_profit" type="number" required>
+      `amount_on_sell` minus `total_amount`. `0` when `amount_on_sell` is `0`.
     </ResponseField>
     <ResponseField name="last_profit" type="number">
-      Last profit when the event resolved or the wager was sold. `null` if not applicable.
+      Profit when the event resolved or the wager was sold. `null` if not applicable.
     </ResponseField>
     <ResponseField name="last_sell_amount" type="number">
       Last sale amount when the wager was sold. Always positive when set.
@@ -148,11 +155,14 @@ Returns a paginated list of wager objects.
     <ResponseField name="last_update" type="string" required>
       ISO 8601 datetime of the most recent wager update.
     </ResponseField>
-    <ResponseField name="last_action">
-      Serialized data about the most recent `WagerAction` on this wager.
+    <ResponseField name="last_action" type="object">
+      Data about the most recent action on this wager.
     </ResponseField>
     <ResponseField name="actions_count" type="integer">
-      Number of user-triggered actions (purchases, sales) on this wager.
+      Number of actions you triggered (purchases, sales) on this wager.
+    </ResponseField>
+    <ResponseField name="claim_status, payout_status, payout_tx_hash, payout_amount" type="mixed">
+      `null`. Reserved for [on-chain payouts](/concepts/on-chain-trading), which are coming soon.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -164,14 +174,14 @@ Returns a paginated list of wager objects.
 ```bash cURL
 curl --request GET \
   --url "https://api.futuur.com/v2.0/wagers/?active=true&currency_mode=real_money&limit=2" \
-  --header "Key: pk_live_abc123def456" \
+  --header "Key: YOUR_PUBLIC_KEY" \
   --header "Timestamp: 1712534400" \
-  --header "HMAC: 3a9f2c1b...sha512signature"
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
 ```
 
 </CodeGroup>
 
-```json Sample response
+```json Sample response, nested objects trimmed
 {
   "pagination": {
     "total": 12,
@@ -184,27 +194,48 @@ curl --request GET \
     {
       "id": 88201,
       "status": "purchased",
-      "status_display": "Purchased",
-      "user": "https://api.futuur.com/v2.0/users/5042/",
-      "event": "https://api.futuur.com/v2.0/events/901/",
-      "market": "https://api.futuur.com/v2.0/markets/3801/",
+      "status_display": "purchased",
+      "user": {
+        "id": 5042,
+        "username": "trader_jane",
+        "picture": null,
+        "has_custom_picture": false
+      },
+      "event": {
+        "id": 901,
+        "title": "Will it rain in Lisbon on Friday?",
+        "slug": "will-it-rain-in-lisbon-on-friday",
+        "status": "open",
+        "is_wagerable": true,
+        "order_book_enabled": true
+      },
+      "market": {
+        "id": 3801,
+        "title": "Yes",
+        "long_label": "Yes",
+        "short_label": "No"
+      },
       "position": "long",
-      "position_display": "Long",
+      "position_display": "Yes",
+      "claim_status": null,
+      "payout_status": null,
+      "payout_tx_hash": null,
+      "payout_amount": null,
       "currency": "USDC",
       "shares": 100.0,
       "shares_in_canonical": 100.0,
-      "total_amount": "65.00",
+      "total_amount": 65.0,
       "purchases_amount": 65.0,
-      "active_purchases_amount": "65.00",
-      "roi": "10.00",
-      "earnings": "6.50",
-      "amount_on_win": "100.00",
-      "amount_on_sell": "71.50",
+      "active_purchases_amount": 65.0,
+      "roi": null,
+      "earnings": null,
+      "amount_on_win": 100.0,
+      "amount_on_sell": 71.5,
+      "current_profit": 6.5,
       "last_profit": null,
       "last_sell_amount": null,
       "last_purchase": "2026-04-05T14:22:10Z",
       "last_update": "2026-04-07T08:15:44Z",
-      "last_action": null,
       "actions_count": 1
     }
   ]

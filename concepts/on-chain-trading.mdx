@@ -1,14 +1,14 @@
 ---
 title: "On-chain trading"
 description: "How Futuur's CLOB matches orders off-chain and moves collateral on-chain in phase one."
-tag: "Preview"
+tag: "Coming soon"
 ---
 
 <Note>
-  Phase one of on-chain trading is live on the **preview host** on Base Sepolia (chain ID `84532`). See [Environment](/environment) for the host, token, and pool addresses. Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement and does not accept the fields on this page.
+  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement. Nothing on this page is live there. Phase one runs on the **preview host** on Base Sepolia (chain ID `84532`) so you can prepare. See [Environment](/environment) for the host, token, and pool addresses.
 </Note>
 
-Futuur settles collateral on-chain. The book still matches off-chain. Collateral (OOM or USDC) moves on-chain at match. HMAC authenticates HTTP. A wallet signature authorizes every create.
+With on-chain trading, Futuur settles collateral on-chain. The book still matches off-chain. Collateral (OOM or USDC) moves on-chain at match. HMAC authenticates HTTP. A wallet signature authorizes every create.
 
 ## How a bot trade works
 
@@ -32,7 +32,7 @@ sequenceDiagram
 
 1. [Get HMAC keys](/guides/get-api-keys) from Settings or wallet derive.
 2. Register and deploy your [Safe](/api-reference/me/safe), then enable trading once per token (a standing `approve` of OOM or USDC to the pool).
-3. Ask the API for a signing context, sign `LimitOrderIntent` with the **owner EOA**, then create the order. Do this one order at a time: the nonce is sequential per Safe.
+3. Ask the API for a signing context, sign `LimitOrderIntent` with the **owner EOA**, then create the order. Do this one order at a time: by default the nonce is one counter per Safe. See [nonce reservation](/guides/on-chain-first-order#nonce-reservation) for the planned way to run several creates at once.
 4. The CLOB matches. Collateral transfers run on-chain, asynchronously, before share balances update.
 
 See [Place an on-chain order](/guides/on-chain-first-order) for the step-by-step request flow and [End-to-end Python bot](/guides/on-chain-bot-example) for runnable code.
@@ -94,16 +94,40 @@ The rates are platform settings and can change. `maxUsdcRaw` in the signing cont
 |---|---|
 | **Deposit** | Transfer the token to your Safe address on the active chain. There is no deposit endpoint for Safe balances; `POST /deposits/request/` belongs to the legacy payment-gateway flow. Read the result with `GET /me/safe-wallet/?refresh=1` or [`GET /me/balances/`](/api-reference/me/balances). On the preview host, see [Get test funds](/environment#get-test-funds). |
 | **Withdraw** | `USDC` only. Send a sponsored UserOperation from your Safe whose single call is `transfer(to, amount)` on the USDC token, through the relay: sponsor, sign, submit, then read the receipt. It needs a wallet sign-in session; an API key cannot withdraw. See [Withdraw from the Safe](/api-reference/me/safe#withdraw-from-the-safe). `OOM` cannot be withdrawn. `/withdrawals/` belongs to the legacy payment-gateway flow. |
-| **Resolution payout** | Automatic. When a market resolves, the pool pays each winning share 1 unit of collateral to your Safe. A canceled event refunds what you paid. A losing position pays nothing. There is no claim call. |
+| **Resolution payout** | Automatic in phase one. When a market resolves, the pool pays each winning share 1 unit of collateral to your Safe. A canceled event refunds what you paid. A losing position pays nothing. Phase one has no claim call. |
 
-**Legacy balances.** When you register a Safe, your old ledger balance is migrated to it as USDC. Coins other than USD-denominated ones are converted at the stored exchange rate. The old ledger balance is debited once the transfer confirms. From then on the legacy `/withdrawals/` flow rejects `USDC` and `USD` for your account (`403 WithdrawalBalanceMigratedToSafe`): withdraw from the Safe instead.
+**Legacy balances.** When you register a Safe, your old ledger balance moves to it as USDC. The old ledger balance is debited once the transfer confirms. From then on the legacy `/withdrawals/` flow rejects `USDC` and `USD` for your account (`403 WithdrawalBalanceMigratedToSafe`): withdraw from the Safe instead.
+
+**Other currencies.** What happens to balances that are not USDC depends on the host:
+
+- On production, the planned rule is that an account moves only once it holds **USDC only**. While you still hold balances, wagers, or orders in another currency, nothing is migrated. Registering the Safe returns `migration.reason: "conversion_required"`, the Safe wallet object reads `conversion_required: true`, and new real-money orders are refused with the code `conversion_required`. The move starts by itself once you hold only USDC.
+- On the preview host, that rule is off. Coins other than USD-denominated ones are converted at the stored exchange rate during the migration.
+
+**Move to USDC (coming soon).** A one-step conversion turns your other balances and positions into USDC: `GET /conversions/preview/` shows what it would do, `POST /conversions/convert_all/` runs it, and `GET /conversions/` lists what was converted. A conversion cannot be undone, so `convert_all` does not accept an API key. Run it signed in on the website. These endpoints are not enabled on `https://api.futuur.com` yet.
 
 ## What the API does not have
 
-- No endpoint returns **fills or trades**. Use the fill fields on the order (`shares_filled`, `average_price`, `proceeds`), the `order-update` websocket event, and [`GET /wagers/`](/api-reference/wagers/list) for positions.
 - No endpoint returns a **single order by ID**. Filter [`GET /orders/`](/api-reference/orders/list).
 - **Market orders** (`price: null`) cannot be used in on-chain currencies. Use `time_in_force: "ioc"` with a price. Send an explicit share count rather than `shares: "max"`: the signed `sharesRaw` must match the quantity that is sold.
 - `PATCH /wagers/{id}/` does not sell an on-chain position. It returns `onchain_sell_requires_limit_order`. Place a signed `ask`.
+
+## Reading fills
+
+`GET https://api.futuur.com/v2.0/orders/{id}/fills/` returns one row per fill of one of your own orders. It is not specific to on-chain orders and is live on production.
+
+| Field | Meaning |
+|---|---|
+| `order_id`, `currency` | The order and its currency |
+| `results[].fill_id` | Fill ID |
+| `results[].matched_at` | When the fill matched |
+| `results[].side`, `results[].position` | `bid` / `ask` and `long` / `short` of your order |
+| `results[].liquidity_role` | Whether your order was the maker or the taker of this fill |
+| `results[].price`, `results[].shares` | Fill price and size |
+| `results[].fee_rate`, `results[].maker_reward_rate` | The rates stored on the match |
+| `results[].fee`, `results[].rebate` | Taker fee paid and maker reward received |
+| `results[].gross`, `results[].net` | Cash before and after fee and rebate |
+
+An order that is not yours returns `404`. For a live feed, use the [`order-update`](/api-reference/websocket/channels-and-events#order-update) websocket event. For positions, use [`GET /wagers/`](/api-reference/wagers/list).
 
 ## Two-layer auth
 
@@ -126,6 +150,6 @@ These are not part of the phase-one order flow:
 
 - Splitting a complete set. It is [documented only](/guides/split-before-quoting). For merging, see [Merge a complete set](/guides/merge-complete-set) for its own status
 - [Conditional / outcome tokens](/concepts/conditional-tokens) (ERC-1155 Yes/No positions; binaries and exclusive N≥3)
-- A dedicated exchange contract (settlement uses the pool Safe; operator fills come later)
+- A dedicated exchange contract. Phase-one settlement uses the pool Safe
 - An official TypeScript or Python SDK
 - Base mainnet. Phase one runs on Base Sepolia only

@@ -1,9 +1,9 @@
 ---
-title: "Maker rebates"
-description: "Retrieve current rebated fees for the authenticated maker."
+title: "Rebates and fees"
+description: "Retrieve the maker rebates you earned and the taker fees you paid, per currency."
 ---
 
-Return the total rebated maker fees for your account, optionally filtered by date or event.
+Return the total maker rebates you earned and the total taker fees you paid, optionally filtered by date or event. The two totals are reported separately and are never netted.
 
 ## Endpoint
 
@@ -20,18 +20,34 @@ GET https://api.futuur.com/v2.0/wagers/rebates/
 ## Parameters
 
 <ParamField query="date" type="string">
-  Filter rebates to a specific calendar date (`YYYY-MM-DD`).
+  Count only fills made on this calendar date (`YYYY-MM-DD`).
 </ParamField>
 
 <ParamField query="event" type="integer">
-  Filter rebates to a specific event ID.
+  Count only fills on this event ID.
 </ParamField>
 
 ## Response
 
-<ResponseField name="rebated_fee_usd" type="number" required>
-  Total rebated fees in USD for the selected scope.
+Returns an object keyed by currency code. It always has the keys `OOM` and `USDC`; other currencies are not reported. Amounts are decimal **strings** in that currency, without trailing zeros.
+
+<ResponseField name="OOM" type="object" required>
+  Play-money totals.
+  <Expandable title="properties">
+    <ResponseField name="rebates_earned" type="string" required>
+      Maker rebates earned in the selected scope. `"0"` when there are none.
+    </ResponseField>
+    <ResponseField name="taker_fees_paid" type="string" required>
+      Taker fees paid in the selected scope. `"0"` when there are none.
+    </ResponseField>
+  </Expandable>
 </ResponseField>
+
+<ResponseField name="USDC" type="object" required>
+  USDC totals, with the same two properties.
+</ResponseField>
+
+For the fee and rebate of each fill, see [Order fills](/api-reference/orders/fills).
 
 ## Example
 
@@ -45,6 +61,13 @@ curl --request GET \
 
 ```json Sample response
 {
-  "rebated_fee_usd": 12.45
+  "OOM": {
+    "rebates_earned": "0",
+    "taker_fees_paid": "0"
+  },
+  "USDC": {
+    "rebates_earned": "12.45",
+    "taker_fees_paid": "3.1"
+  }
 }
 ```

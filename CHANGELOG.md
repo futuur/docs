@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-12-11 — Getting-started accuracy pass
+
+Checked the getting-started pages against the production backend code. On-chain trading, wallet derive, and the Safe endpoints stay Coming soon.
+
+### Fixed
+
+- `authentication.mdx` — not every request needs authentication: public reads work without it. The 300-second `Timestamp` window is now described as replay protection that is rolling out (Coming soon on production), not as current production behaviour. The failed-authentication block lasts 60 seconds from the first failure, returns `Retry-After: 60`, and also refuses correctly signed requests from the same IP address.
+- `rate-limits.mdx` — the cancel endpoints share one 2,000-per-minute bucket. A batch counts as one request against the order-creation limit. Idempotent responses are kept for 24 hours and error responses are not kept. Limits are per account, except two that are per IP address.
+- `errors.mdx` — `type` is not a reliable guide to the status, so match on `code`. `POST /pusher/auth/` answers `401` in the standard format. `LimitOrderBeingProcessing` carries `attr: "status"`.
+- `guides/get-api-keys.mdx` — **Real money trading** is on by default for API keys, and the identity-verification sentence is removed. The wallet-derive section (Coming soon) documents the version 2 `DeriveApiKey` message with `site`, keeps version 1 as legacy, and no longer promises that derive never rotates keys.
+- `environment.mdx` — removed two unresolved placeholder strings. Removed the claim that no fills endpoint exists: `GET /orders/{id}/fills/` returns the fills of your own order. `chain_id` wording no longer covers derive.
+- `introduction.mdx`, `index.mdx` — event and market terminology, sentence-case card titles, wager positions are for your account, and only `/v2.0/` is listed as callable.
+- `guides/mcp.mdx` — the `claude mcp add` command places `-e` before `--`. The scope tip and the project config path (`.mcp.json`) are corrected.
+
+### Added
+
+- `errors.mdx` — `site_maintenance` (503), `database_conflict` (503), `deprecated_api_version` (426), the `offset` limit of 10,000 on list endpoints, and four wallet-derive codes: `api_key_derive_disabled`, `api_key_derive_user_inactive`, `api_key_derive_site_required`, `api_key_derive_wrong_chain`.
+- `introduction.mdx` — API versions `/v1/` through `/v1.4/` return `426 Upgrade Required`.
+
+### Changed
+
+- `environment.mdx` — tagged Coming soon, with the opening Coming soon note.
+- `errors.mdx`, `rate-limits.mdx`, `authentication.mdx`, `index.mdx` — on-chain sections and rows on these live pages are labelled Coming soon. The on-chain rate limits moved to their own table.
+- `README.md` — replaced the Mintlify starter text with a README for this repository.
+
+### Notes
+
+- Earlier entries say `introduction.mdx` gained a realtime card, a "My balances" card, and conditional-token links. The page does not have them.
+
 ## 2026-11-03 — Phase-one accuracy pass
 
 Brought the docs in line with production, and the coming-soon on-chain pages in line with the phase-one build. On-chain trading stays tagged Coming soon.

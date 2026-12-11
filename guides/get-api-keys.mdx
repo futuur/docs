@@ -11,7 +11,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 | Owner wallet private key | Safe owner EOA | EIP-712 `DeriveApiKey` and `LimitOrderIntent` | Your wallet (MetaMask or an exported embedded wallet). Futuur never returns this. |
 
 <Note>
-  HMAC keys work on production and on the phase-one preview host. Wallet-signed derive and per-order EIP-712 signing are part of [on-chain trading](/concepts/on-chain-trading) and exist only on the preview host. Keys are per host: a pair created on `futuur.com` does not work on the preview host, and the reverse. See [Environment](/environment).
+  HMAC keys work on production and on the phase-one preview host. **Coming soon:** wallet-signed derive and per-order EIP-712 signing are part of [on-chain trading](/concepts/on-chain-trading). They run on the preview host and are not live on `https://api.futuur.com`. Keys are per host: a pair created on `futuur.com` does not work on the preview host, and the reverse. See [Environment](/environment).
 </Note>
 
 <Tabs>
@@ -28,7 +28,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         Click **Create API key** or **Generate keys**. If you already have a pair, creating a new one **replaces** it — requests signed with the old keys stop working immediately.
       </Step>
       <Step title="Choose what the key can trade">
-        Play money (OOM) is always included. Turn on **Real money trading** if you also need USDC, USDT, or USD. Real money requires identity verification.
+        Play money (OOM) is always included. **Real money trading** (USDC, USDT, USD) is on by default for API keys. Turn it off if the key should trade play money only. While it is off, real-money orders signed with the key return `403 RealMoneyBetNotAllowed`.
       </Step>
       <Step title="Copy both keys immediately">
         The modal shows **Public** and **Private**. Copy the private key now. You cannot view it again. If you lose it, generate another pair.
@@ -45,7 +45,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     ## From your wallet
 
     <Note>
-      `POST /v2.0/api-keys/derive/` is live on the phase-one preview host only. It is not live on `https://api.futuur.com`. This is the Polymarket-shaped bot path: prove you control the owner wallet, then receive HMAC credentials.
+      **Coming soon.** `POST /v2.0/api-keys/derive/` runs on the phase-one preview host. It is not live on `https://api.futuur.com`. With it you prove that you control the owner wallet, then receive HMAC credentials.
     </Note>
 
     Derive does **not** replace the owner wallet key. You still need that key to sign [on-chain orders](/guides/on-chain-first-order).
@@ -58,22 +58,24 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         Sign with the **owner EOA** — the same key that owns your Safe — not the Safe contract address.
       </Step>
       <Step title="POST the signature">
-        Send `address`, `timestamp`, `nonce`, `signature`, and optional `chain_id` to `POST /v2.0/api-keys/derive/`. The request is unauthenticated; the signature is the auth.
+        Send `address`, `timestamp`, `nonce`, and `signature` to `POST /v2.0/api-keys/derive/`. The request is unauthenticated; the signature is the auth.
       </Step>
       <Step title="Store the HMAC pair">
-        The response returns the existing active HMAC pair, or creates one. Derive does **not** rotate keys, so you can call it again to recover the pair. Replay of the same `timestamp` + `nonce` is rejected. The endpoint allows 30 requests per minute per IP address.
+        Store the pair you receive. Do not derive on every start. Depending on the environment, derive either returns your existing active pair (creating one if you have none), or issues a new pair on every call and disables the earlier ones. In the second case, a second process that derives disables the first one's key. Replay of the same `timestamp` + `nonce` is rejected. The endpoint allows 30 requests per minute per IP address.
       </Step>
     </Steps>
 
     ### EIP-712 typed data
 
-    Domain: `FutuurApiAuth` v1. `verifyingContract` is the zero address. `chainId` is the active chain, `84532` on the preview host. Timestamp must be within ±120 seconds of the server clock. Note that `timestamp` is a **string** in the typed data and an integer in the request body.
+    Sign the **version 2** message. Domain: `FutuurApiAuth`, version `2`. `verifyingContract` is the zero address. `chainId` is the chain the environment runs on, `84532` on the preview host. Timestamp must be within ±120 seconds of the server clock. Note that `timestamp` is a **string** in the typed data and an integer in the request body.
+
+    Version 2 adds a `site` field between `nonce` and `message`. It names the environment the credentials are for, so a signature made for one Futuur environment is of no use on another. `site` is the host of the Futuur website of the environment whose API you call, in lower case, without `https://`.
 
     ```json
     {
       "domain": {
         "name": "FutuurApiAuth",
-        "version": "1",
+        "version": "2",
         "chainId": 84532,
         "verifyingContract": "0x0000000000000000000000000000000000000000"
       },
@@ -82,6 +84,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
           { "name": "address", "type": "address" },
           { "name": "timestamp", "type": "string" },
           { "name": "nonce", "type": "uint256" },
+          { "name": "site", "type": "string" },
           { "name": "message", "type": "string" }
         ]
       },
@@ -90,10 +93,13 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         "address": "0xYourOwnerAddress",
         "timestamp": "1712500000",
         "nonce": 0,
+        "site": "WEBSITE_HOST_OF_THE_ENVIRONMENT",
         "message": "Derive Futuur API credentials"
       }
     }
     ```
+
+    **Version 1 (legacy)** is the same message without `site`, with domain version `1`. An environment can refuse it with `400 api_key_derive_site_required`. New clients sign version 2, which every environment that offers derive accepts.
 
     ### Request and response
 
@@ -107,7 +113,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     | `timestamp` | Unix seconds, valid ±120s |
     | `nonce` | Integer; change it if you retry in the same second |
     | `signature` | Hex EIP-712 signature |
-    | `chain_id` | Optional; defaults to the active chain. Must be the `chainId` you signed |
+    | `chain_id` | Optional. Leave it out. A version 2 message is always checked against the chain the environment runs on. An environment can reject another value with `400 api_key_derive_wrong_chain` |
 
     ```json
     {
@@ -118,7 +124,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     }
     ```
 
-    Failures return `400` with one of `api_key_derive_expired`, `api_key_derive_invalid_signature`, `api_key_derive_address_mismatch`, `api_key_derive_replay`, or `api_key_derive_signer_unknown`. See [Errors](/errors#wallet-derived-api-keys).
+    Failures return `400` or `403` with an `api_key_derive_*` code, or `403 public_api_access_blocked`. A signature that matches neither message version returns `400 api_key_derive_address_mismatch`. See [Errors](/errors#wallet-derived-api-keys) for the full list.
 
     ### Code examples
 
@@ -132,6 +138,8 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 
     OWNER_KEY = "0xYOUR_OWNER_PRIVATE_KEY"
     CHAIN_ID = 84532
+    # Host of the Futuur website of the environment you call, lower case, no scheme.
+    SITE = "WEBSITE_HOST_OF_THE_ENVIRONMENT"
 
     account = Account.from_key(OWNER_KEY)
     timestamp = int(time.time())
@@ -140,7 +148,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     typed = {
         "domain": {
             "name": "FutuurApiAuth",
-            "version": "1",
+            "version": "2",
             "chainId": CHAIN_ID,
             "verifyingContract": "0x0000000000000000000000000000000000000000",
         },
@@ -155,6 +163,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
                 {"name": "address", "type": "address"},
                 {"name": "timestamp", "type": "string"},
                 {"name": "nonce", "type": "uint256"},
+                {"name": "site", "type": "string"},
                 {"name": "message", "type": "string"},
             ],
         },
@@ -163,6 +172,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
             "address": account.address,
             "timestamp": str(timestamp),
             "nonce": nonce,
+            "site": SITE,
             "message": "Derive Futuur API credentials",
         },
     }
@@ -179,7 +189,6 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
             "timestamp": timestamp,
             "nonce": nonce,
             "signature": signature,
-            "chain_id": CHAIN_ID,
         },
     )
     print(response.json())
@@ -190,6 +199,8 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 
     const OWNER_KEY = "0xYOUR_OWNER_PRIVATE_KEY";
     const CHAIN_ID = 84532;
+    // Host of the Futuur website of the environment you call, lower case, no scheme.
+    const SITE = "WEBSITE_HOST_OF_THE_ENVIRONMENT";
 
     const account = privateKeyToAccount(OWNER_KEY);
     const timestamp = Math.floor(Date.now() / 1000);
@@ -198,7 +209,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     const signature = await account.signTypedData({
       domain: {
         name: "FutuurApiAuth",
-        version: "1",
+        version: "2",
         chainId: CHAIN_ID,
         verifyingContract: "0x0000000000000000000000000000000000000000",
       },
@@ -207,6 +218,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
           { name: "address", type: "address" },
           { name: "timestamp", type: "string" },
           { name: "nonce", type: "uint256" },
+          { name: "site", type: "string" },
           { name: "message", type: "string" },
         ],
       },
@@ -215,6 +227,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         address: account.address,
         timestamp: String(timestamp),
         nonce: BigInt(nonce),
+        site: SITE,
         message: "Derive Futuur API credentials",
       },
     });
@@ -227,7 +240,6 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         timestamp,
         nonce,
         signature,
-        chain_id: CHAIN_ID,
       }),
     });
 
@@ -235,7 +247,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     ```
 
     ```bash curl
-    # Sign DeriveApiKey with your owner key first, then:
+    # Sign the version 2 DeriveApiKey message with your owner key first, then:
 
     curl -X POST "https://web3-phase-01-preview.staging.cloud.futuur.com/v2.0/api-keys/derive/" \
       -H "Content-Type: application/json" \
@@ -243,8 +255,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         "address": "0xYourOwnerAddress",
         "timestamp": 1712500000,
         "nonce": 0,
-        "signature": "0x...",
-        "chain_id": 84532
+        "signature": "0x..."
       }'
     ```
 
@@ -254,7 +265,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 
 ## Two-layer auth
 
-On-chain trading (phase-one preview host) uses the same shape as Polymarket CLOB bots, with Futuur-specific details:
+On-chain trading (coming soon, phase-one preview host) uses two layers of authentication:
 
 | Layer | How it works | Purpose |
 |---|---|---|

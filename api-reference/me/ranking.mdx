@@ -1,9 +1,9 @@
 ---
 title: "My ranking"
-description: "Get your current leaderboard ranking."
+description: "Get your rank by net worth among all Futuur users."
 ---
 
-Returns your current position on the Futuur leaderboard. Use this endpoint to track your standing relative to other traders.
+Returns your rank by net worth among all Futuur users. A rank of `1` means no other user has a higher net worth. This number is not your position on the Futuur leaderboards, which are computed separately.
 
 ## Endpoint
 
@@ -27,8 +27,8 @@ This endpoint takes no parameters.
 
 ## Response
 
-<ResponseField name="ranking" type="string" required>
-  Your current leaderboard ranking as returned by the API.
+<ResponseField name="ranking" type="integer" required>
+  Your rank: one plus the number of users with a higher net worth than yours.
 </ResponseField>
 
 ## Example
@@ -43,6 +43,6 @@ curl --request GET \
 
 ```json
 {
-  "ranking": "127"
+  "ranking": 127
 }
 ```

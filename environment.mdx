@@ -73,7 +73,7 @@ Check what arrived with `GET /me/safe-wallet/?refresh=1` and `GET /me/balances/`
 | `POST /orders/` with a signed intent, `gtc` and `ioc` | Live |
 | Cancel, batch cancel, cancel all | Live |
 | Order book, events, markets, wagers, balances | Live |
-| `GET /orders/{id}/fills/` (one row per fill of your own order, with fee and rebate) | Live |
+| [`GET /orders/{id}/fills/`](/api-reference/orders/fills) (one row per fill of your own order, with fee and rebate) | Live |
 | Safe registration, relay, enable trading | Live |
 | Collateral settlement on-chain at match | Live, asynchronous |
 | Resolution payout Pool → Safe | Live, automatic |

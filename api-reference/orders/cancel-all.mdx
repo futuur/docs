@@ -3,7 +3,7 @@ title: "Cancel all orders"
 description: "Cancel every active limit order on your account, optionally scoped to a single event or market."
 ---
 
-Cancel all active limit orders for the authenticated user in one call. You can scope the cancellation to a specific event or market — useful when you want to retire a single ladder or quickly unwind your exposure on one outcome without touching the rest of your book.
+Cancel all active limit orders for the authenticated user in one call. You can scope the cancellation to a specific event or market — useful when you want to retire a single ladder or quickly pull your quotes on one market without touching the rest of your book.
 
 ## Endpoint
 
@@ -22,11 +22,11 @@ POST https://api.futuur.com/v2.0/orders/cancel-all/
 The request body is optional. If you submit an empty body, every active order on your account is canceled.
 
 <ParamField body="event" type="integer">
-  Limit the cancellation to orders on a specific event (question) ID.
+  Limit the cancellation to orders on a specific event ID.
 </ParamField>
 
 <ParamField body="market" type="integer">
-  Limit the cancellation to orders on a specific market (outcome) ID. Can be combined with `event` to scope further.
+  Limit the cancellation to orders on a specific market ID. Can be combined with `event` to scope further.
 </ParamField>
 
 ## Response

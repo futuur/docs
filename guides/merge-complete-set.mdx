@@ -5,7 +5,7 @@ tag: "Coming soon"
 ---
 
 <Note>
-  Complete-set merge is not live on `https://api.futuur.com` yet. The same handler will exist on `/v1.5/` and `/v2.0/`. Examples below use `https://api.futuur.com/v2.0`. Sign the request the same way as any other private call. See [Authentication](/authentication).
+  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement, and complete-set merge is not live there. The route already exists on `/v1.5/` and `/v2.0/`, but it answers `403` with code `not_enabled` on production today. Examples below use `https://api.futuur.com/v2.0`. Sign the request the same way as any other private call. See [Authentication](/authentication).
 </Note>
 
 When you already hold both long and short on one market, in one currency, merge the overlap back to collateral at **$1 per set**. A resolved market is redeemed, not merged. This call does not place an order and does not move the quote.
@@ -26,7 +26,7 @@ Quote first. The overlap is the shares that are free on both sides:
 - Open short shares, minus shares reserved by your own asks
 - `k = min(long, short)`
 
-Resting bids stay up. A pair is a complete set only on a binary, including a linked event with two markets. An exclusive event with three or more markets is not a long/short complete set, and neither is a NegRisk event. Those return `not_a_complete_set`.
+Resting bids stay up. A pair is a complete set only on a binary, including a linked event with two markets. An exclusive or linked event with three or more markets is not a long/short complete set in phase one. It returns `not_a_complete_set`.
 
 ## Quote the overlap
 
@@ -190,7 +190,8 @@ That account held 2 long and 6 short. The merge closed 2 of each, paid $2, and l
 
 | Code | HTTP | When |
 |---|---|---|
-| `not_enabled` | 403 | The flag is off, or the account is not the house market maker and not allowlisted. |
+| `not_enabled` | 403 | Merge is not enabled for your account. This is what every production caller gets today. |
+| `account_excluded_from_onchain` | 403 | The account is excluded from on-chain trading. |
 | `real_money_not_allowed` | 403 | An HMAC caller merges `USDC` without real-money API access. |
 | `invalid_amount` | 400 | `outcome` or `currency` is missing, or `amount` is not `max` or a positive size. |
 | `not_found` | 404 | That market id does not exist. |
@@ -198,7 +199,7 @@ That account held 2 long and 6 short. The merge closed 2 of each, paid $2, and l
 | `over_merge` | 400 | `amount` is larger than `k`. |
 | `resolved_market` | 400 | The event is resolved. Redeem the winner. Do not merge. |
 | `cancelled_market` | 400 | The event is cancelled. It is refunded, not merged. |
-| `not_a_complete_set` | 400 | Exclusive or linked events with three or more markets, or a NegRisk event. |
+| `not_a_complete_set` | 400 | An exclusive or linked event with three or more markets. |
 | `merge_in_progress` | 400 | This idempotency key is already running. |
 | `collateral_failed` | 400 | On-chain or tokenized payment failed. Shares stay where they were. |
 

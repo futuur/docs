@@ -65,10 +65,10 @@ Returns `200 OK`. The response is not paginated: `results` holds every fill, old
       Shares filled.
     </ResponseField>
     <ResponseField name="fee_rate" type="number" required>
-      Taker fee rate recorded on the match.
+      Taker fee rate recorded on the match, as a fraction (`0.02` is 2%).
     </ResponseField>
     <ResponseField name="maker_reward_rate" type="number" required>
-      Maker reward rate recorded on the match.
+      Share of the taker fee paid to the maker as a rebate, as a fraction, recorded on the match.
     </ResponseField>
     <ResponseField name="fee" type="number" required>
       Fee you paid on this fill. `0` when you paid none.
@@ -89,7 +89,7 @@ Returns `200 OK`. The response is not paginated: `results` holds every fill, old
 
 | Status | Code | Description |
 | --- | --- | --- |
-| 401 | `not_authenticated` | The HMAC headers are missing or invalid. |
+| 401 | `not_authenticated`, `authentication_failed` | The HMAC headers are missing or invalid. See [Errors](/errors). |
 | 404 | `not_found` | The order does not exist, is not yours, or is a market order. |
 
 ## Example

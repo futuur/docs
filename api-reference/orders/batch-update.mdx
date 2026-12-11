@@ -7,11 +7,11 @@ Update multiple open limit orders in a single API call. Each update cancels the 
 
 Partial failures do not block successful updates in the same batch. If the replacement cannot be created, the original order is left as it was.
 
-<Warning>
-  **On-chain currencies (`OOM`, `USDC`) on the phase-one preview host.** An on-chain order is only accepted with its own signed `LimitOrderIntent`, and the per-Safe nonce allows one order per signature. An item without a valid intent fails. Hosts that do not read the intent fields on batch items reject every on-chain item. The supported way to quote is a loop over [`POST /orders/`](/api-reference/orders/create): signing context → sign → create, one order at a time. See [Quote with a per-order loop](/api-reference/orders/batch-create#quote-with-a-per-order-loop).
-</Warning>
+Only `open` orders can be updated. An order that is `processing` returns `Order is being processed.` for that item. An order that is not yours or is already finished returns `Order not found or not updatable.`
 
-To requote an on-chain order, [cancel](/api-reference/orders/cancel) it and create a new signed order. Only `open` orders can be updated; an order that is `processing` returns `Order is being processed.` for that item.
+<Note>
+  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Place an on-chain order](/guides/on-chain-first-order).
+</Note>
 
 ## Endpoint
 
@@ -39,11 +39,14 @@ POST https://api.futuur.com/v2.0/orders/batch-update/
     <ResponseField name="id" type="integer" required>
       ID of the open limit order to update.
     </ResponseField>
-    <ResponseField name="shares" type="string">
-      Updated number of shares. Submitted as a decimal string.
+    <ResponseField name="shares" type="decimal | string">
+      Updated number of shares. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares.
     </ResponseField>
-    <ResponseField name="price" type="string">
-      Updated limit price between 0 and 1. Submitted as a decimal string.
+    <ResponseField name="max_shares" type="decimal">
+      Optional cap, only valid with `shares: "max"`.
+    </ResponseField>
+    <ResponseField name="price" type="decimal">
+      Updated limit price from `0.01` to `0.99`, with at most two decimals. Submitted as a decimal string.
     </ResponseField>
     <ResponseField name="expired_at" type="string | null">
       Updated ISO 8601 expiration datetime. Use `null` to remove expiration.
@@ -51,11 +54,25 @@ POST https://api.futuur.com/v2.0/orders/batch-update/
     <ResponseField name="time_in_force" type="string">
       `gtc` or `ioc`. When omitted the replacement keeps the existing value.
     </ResponseField>
+    <ResponseField name="post_only" type="boolean">
+      When omitted the replacement keeps the existing value. See [Create order](/api-reference/orders/create).
+    </ResponseField>
     <ResponseField name="market, side, position, currency" type="mixed">
-      Optional. The replacement keeps the existing value of any field you leave out. At least one field besides `id` is required.
+      Optional. The replacement keeps the existing value of any field you leave out.
+    </ResponseField>
+    <ResponseField name="cancel_conflicting_orders" type="boolean" default="false">
+      When `true`, your open orders that conflict with the replacement are canceled before it is placed. See [Create order](/api-reference/orders/create).
+    </ResponseField>
+    <ResponseField name="amount" type="decimal">
+      Optional total, used only as a cross-check.
+    </ResponseField>
+    <ResponseField name="event" type="integer">
+      Optional event ID. When you also send `market`, the API verifies the market belongs to this event.
     </ResponseField>
   </Expandable>
 </ParamField>
+
+Each update must change at least one of `market`, `price`, `shares`, `max_shares`, `currency`, `position`, `side`, `time_in_force`, `expired_at`, or `post_only`. An item with only `id`, `amount`, `event`, or `cancel_conflicting_orders` fails with `At least one field to update is required.`
 
 ## Response
 
@@ -78,7 +95,14 @@ Returns `200 OK` with one result per submitted update, in the same order as the 
 </ResponseField>
 
 <ResponseField name="errors" type="any">
-  Validation error for this update. Present when `success` is `false`. May be a string or an object describing field-level issues.
+  The reason this update failed. Present when `success` is `false`. It is a message string, or an object keyed by field name. Two fixed messages:
+
+  - `Order is being processed.` — the order is `processing`. Retry shortly.
+  - `Order not found or not updatable.` — the ID is not yours, does not exist, or the order is no longer `open`.
+</ResponseField>
+
+<ResponseField name="code" type="string">
+  The error code of the failure, for example `UserNotEnoughBalance`. Present on a failed item when the failure has a single code. See [Errors](/errors).
 </ResponseField>
 
 ## Example
@@ -132,11 +156,12 @@ curl --request POST \
       "status": "processing",
       "created": "2026-06-25T12:00:00Z",
       "time_in_force": "gtc",
+      "post_only": false,
       "average_price": null,
       "proceeds": null,
-      "settlement_mode": "onchain",
-      "settlement_status": "ready",
-      "chain_id": 84532
+      "settlement_mode": "",
+      "settlement_status": "",
+      "chain_id": null
     }
   },
   {
