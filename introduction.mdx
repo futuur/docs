@@ -55,9 +55,22 @@ A browser-like value is not required. Scripts and servers, including clients run
 
 The API supports two currency modes:
 
-- **Play money (OOM)** — use `currency_mode=play_money` to test your integration without financial risk.
+- **Play money (OOM)** — use `currency_mode=play_money` to test your integration without financial risk. Orders are signed with your wallet and settle on chain on Base.
 - **Real money (USDC, USDT, USD)** — live trading mode. Requires a funded account.
 
 <Note>
   Start with play money to verify your authentication and order flow before switching to real money.
+</Note>
+
+## Before your first play money order
+
+1. Sign in on [futuur.com](https://futuur.com) once. This registers and deploys your Safe, a smart wallet that your wallet owns. An API key cannot do it. Confirm your account email.
+2. Turn on trading for `OOM` once. Bids need it. Asks do not.
+3. [Get your API keys](/guides/get-api-keys).
+4. Sign each order with your wallet key. See [Place an on-chain order](/guides/on-chain-first-order) and the [Python bot example](/guides/on-chain-bot-example).
+
+New users get 10,000 OOM in their Safe. Accounts that signed up with email cannot sign orders from a script yet.
+
+<Note>
+  Coming soon: `USDC` on chain, on a date to be announced. Real money orders need HMAC only today.
 </Note>

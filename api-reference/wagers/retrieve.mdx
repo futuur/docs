@@ -3,7 +3,7 @@ title: 'Retrieve wager'
 description: 'Retrieve detailed information about a single wager by its ID.'
 ---
 
-Retrieve full details for a specific wager, including share count, cost basis, ROI, and resolution status. Public wagers are accessible without authentication.
+Retrieve full details for a specific wager, including share count, cost basis, action history, and payout status. Play money wagers are accessible without authentication. A real money wager is visible only to its owner.
 
 ## Endpoint
 
@@ -14,7 +14,7 @@ GET https://api.futuur.com/v2.0/wagers/{id}/
 ## Authentication
 
 <Note>
-  Authentication is optional for this endpoint. Unauthenticated requests can retrieve public wager data. To access private wagers, include the `Key`, `Timestamp`, and `HMAC` headers.
+  Authentication is optional for this endpoint. Unauthenticated requests can retrieve play money wagers. To read your real money wagers and your payout fields, include the `Key`, `Timestamp`, and `HMAC` headers.
 </Note>
 
 ## Request
@@ -25,30 +25,30 @@ GET https://api.futuur.com/v2.0/wagers/{id}/
 
 ## Response
 
-Returns a `WagerDetail` object. Fields match `WagerList` with the addition of `actions`.
+Returns a wager object. It has the fields of [List wagers](/api-reference/wagers/list) plus `actions`.
 
 <ResponseField name="id" type="integer" required>
   Unique wager ID.
 </ResponseField>
 
 <ResponseField name="status" type="string" required>
-  Wager status: `purchased`, `sold`, `won`, `lost`, `cancelled`, or `disabled`.
+  Wager status: `purchased`, `sold`, `won`, `lost`, `cancelled`, `disabled`, or `converted`.
 </ResponseField>
 
 <ResponseField name="status_display" type="string" required>
   Human-readable status label.
 </ResponseField>
 
-<ResponseField name="user" type="string" required>
-  User resource reference (read-only).
+<ResponseField name="user" type="object" required>
+  `id`, `username`, `picture`, and `has_custom_picture`.
 </ResponseField>
 
-<ResponseField name="event" type="string" required>
-  Event resource reference (read-only).
+<ResponseField name="event" type="object" required>
+  The event: `id`, `title`, `slug`, `status`, and more.
 </ResponseField>
 
-<ResponseField name="market" type="string" required>
-  Market resource reference (read-only).
+<ResponseField name="market" type="object" required>
+  The market: `id`, `title`, `price`, `status`, and more.
 </ResponseField>
 
 <ResponseField name="position" type="string" required>
@@ -71,7 +71,7 @@ Returns a `WagerDetail` object. Fields match `WagerList` with the addition of `a
   Consolidated shares expressed in the event's canonical currency.
 </ResponseField>
 
-<ResponseField name="total_amount" type="string" required>
+<ResponseField name="total_amount" type="number" required>
   Total amount associated with the wager.
 </ResponseField>
 
@@ -79,28 +79,32 @@ Returns a `WagerDetail` object. Fields match `WagerList` with the addition of `a
   Cost basis of the open position, adjusted for partial sales.
 </ResponseField>
 
-<ResponseField name="active_purchases_amount" type="string" required>
+<ResponseField name="active_purchases_amount" type="number" required>
   Amount from active purchases on this wager.
 </ResponseField>
 
-<ResponseField name="active_purchases">
-  Purchases from the last outcome bought in this event. This endpoint returns every active purchase. [List wagers](/api-reference/wagers/list#active-purchases-are-capped) returns only the 20 newest per wager.
+<ResponseField name="active_purchases" type="array">
+  Purchases that make up the open position. This endpoint returns every active purchase. [List wagers](/api-reference/wagers/list#active-purchases-are-capped) returns only the 20 newest per wager.
 </ResponseField>
 
-<ResponseField name="roi" type="string" required>
-  Return on investment for the wager.
+<ResponseField name="roi" type="number | null">
+  Return on investment. `null` on order book events.
 </ResponseField>
 
-<ResponseField name="earnings" type="string" required>
-  Earnings associated with the wager.
+<ResponseField name="earnings" type="number | null">
+  Earnings of the wager. `null` on order book events.
 </ResponseField>
 
-<ResponseField name="amount_on_win" type="string" required>
-  Projected payout if the wager wins.
+<ResponseField name="amount_on_win" type="number" required>
+  Payout if the wager wins.
 </ResponseField>
 
-<ResponseField name="amount_on_sell" type="string" required>
-  Amount available if the position is sold now.
+<ResponseField name="amount_on_sell" type="number" required>
+  Estimated amount if you sell the position now.
+</ResponseField>
+
+<ResponseField name="current_profit" type="number" required>
+  `amount_on_sell` minus `total_amount`. `0` when there is nothing to sell.
 </ResponseField>
 
 <ResponseField name="last_profit" type="number">
@@ -109,6 +113,18 @@ Returns a `WagerDetail` object. Fields match `WagerList` with the addition of `a
 
 <ResponseField name="last_sell_amount" type="number">
   Last sale amount when the wager was sold. Always positive when set.
+</ResponseField>
+
+<ResponseField name="payout_status" type="string | null">
+  Your own `won` or `cancelled` positions that are paid from the Pool to your Safe: `pending` (owed, sent automatically), `sending` (waiting for the chain), or `paid`. `null` otherwise. See [Resolution payouts](/api-reference/wagers/list#resolution-payouts).
+</ResponseField>
+
+<ResponseField name="payout_tx_hash" type="string | null">
+  Transaction of the payout, when `payout_status` is `sending` or `paid`.
+</ResponseField>
+
+<ResponseField name="payout_amount" type="number | null">
+  Amount the Pool owes or paid for this position. `null` when there is no Pool payout.
 </ResponseField>
 
 <ResponseField name="last_purchase" type="string" required>
@@ -120,16 +136,66 @@ Returns a `WagerDetail` object. Fields match `WagerList` with the addition of `a
 </ResponseField>
 
 <ResponseField name="last_action">
-  Serialized data about the most recent `WagerAction` on this wager.
+  Data about the most recent action on this wager.
 </ResponseField>
 
 <ResponseField name="actions_count" type="integer">
   Number of user-triggered actions (purchases, sales) on this wager.
 </ResponseField>
 
-<ResponseField name="actions" type="string" required>
-  Serialized wager action history (read-only).
+<ResponseField name="actions" type="array" required>
+  Action history of the wager, oldest first.
+  <Expandable title="Action properties">
+    <ResponseField name="id" type="integer" required>
+      Action ID.
+    </ResponseField>
+    <ResponseField name="action" type="string" required>
+      `purchase`, `sale`, `partial_sale`, `disable`, `win`, or `lose`.
+    </ResponseField>
+    <ResponseField name="price" type="number" required>
+      Price of the action. On a fill, this price includes the fee.
+    </ResponseField>
+    <ResponseField name="shares" type="number" required>
+      Shares, as a positive number.
+    </ResponseField>
+    <ResponseField name="amount" type="number" required>
+      Amount, as a positive number.
+    </ResponseField>
+    <ResponseField name="profit" type="number | null">
+      Profit of the action, when there is one.
+    </ResponseField>
+    <ResponseField name="created" type="string" required>
+      ISO 8601 datetime.
+    </ResponseField>
+    <ResponseField name="fill_id" type="integer | null">
+      ID of the order book fill.
+    </ResponseField>
+    <ResponseField name="order_id" type="integer | null">
+      Your order behind the fill.
+    </ResponseField>
+    <ResponseField name="side" type="string | null">
+      `bid` or `ask`.
+    </ResponseField>
+    <ResponseField name="liquidity_role" type="string | null">
+      `maker` or `taker`.
+    </ResponseField>
+    <ResponseField name="fee" type="number | null">
+      Taker fee of the fill.
+    </ResponseField>
+    <ResponseField name="rebate" type="number | null">
+      Maker rebate of the fill.
+    </ResponseField>
+    <ResponseField name="fee_rate" type="number | null">
+      Taker fee rate of the match.
+    </ResponseField>
+  </Expandable>
 </ResponseField>
+
+The fill fields (`fill_id` to `fee_rate`) are `null` when the action is not an order book fill.
+
+## Selling a position
+
+You cannot sell an on-chain `OOM` position with `PATCH /wagers/{id}/`. Place a signed order with `side` set to `ask` instead. See [Create order](/api-reference/orders/create).
 
 ## Example
 
@@ -138,9 +204,9 @@ Returns a `WagerDetail` object. Fields match `WagerList` with the addition of `a
 ```bash cURL
 curl --request GET \
   --url "https://api.futuur.com/v2.0/wagers/88201/" \
-  --header "Key: pk_live_abc123def456" \
+  --header "Key: YOUR_PUBLIC_KEY" \
   --header "Timestamp: 1712534400" \
-  --header "HMAC: 3a9f2c1b...sha512signature"
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
 ```
 
 </CodeGroup>
@@ -149,28 +215,41 @@ curl --request GET \
 {
   "id": 88201,
   "status": "purchased",
-  "status_display": "Purchased",
-  "user": "https://api.futuur.com/v2.0/users/5042/",
-  "event": "https://api.futuur.com/v2.0/events/901/",
-  "market": "https://api.futuur.com/v2.0/markets/3801/",
+  "status_display": "purchased",
+  "user": { "id": 5042, "username": "trader1", "picture": null, "has_custom_picture": false },
+  "event": { "id": 901, "title": "Will it rain tomorrow?", "slug": "will-it-rain-tomorrow", "status": "open" },
+  "market": { "id": 3801, "title": "Yes", "status": "open" },
   "position": "long",
-  "position_display": "Long",
-  "currency": "USDC",
+  "position_display": "long",
+  "currency": "OOM",
   "shares": 100.0,
-  "shares_in_canonical": 100.0,
-  "total_amount": "65.00",
+  "total_amount": 65.0,
   "purchases_amount": 65.0,
-  "active_purchases_amount": "65.00",
-  "roi": "10.00",
-  "earnings": "6.50",
-  "amount_on_win": "100.00",
-  "amount_on_sell": "71.50",
+  "active_purchases_amount": 65.0,
+  "roi": null,
+  "earnings": null,
+  "amount_on_win": 100.0,
+  "amount_on_sell": 71.5,
   "last_profit": null,
-  "last_sell_amount": null,
-  "last_purchase": "2026-04-05T14:22:10Z",
-  "last_update": "2026-04-07T08:15:44Z",
-  "last_action": null,
-  "actions_count": 1,
-  "actions": "https://api.futuur.com/v2.0/wagers/88201/actions/"
+  "payout_status": null,
+  "actions": [
+    {
+      "id": 510233,
+      "action": "purchase",
+      "price": 0.65,
+      "shares": 100.0,
+      "amount": 65.0,
+      "created": "2026-12-11T14:22:10Z",
+      "fill_id": 77120,
+      "order_id": 441502,
+      "side": "bid",
+      "liquidity_role": "taker",
+      "fee": 0.4,
+      "rebate": 0.0,
+      "fee_rate": 0.02
+    }
+  ]
 }
 ```
+
+The sample is shortened. Each object has more fields.

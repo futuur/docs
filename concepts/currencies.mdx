@@ -9,7 +9,7 @@ Futuur supports two trading modes: **play money** for risk-free testing and **re
 
 <CardGroup cols={2}>
   <Card title="OOM (play money)" icon="flask">
-    Virtual currency with no real-world value. Use OOM to explore the API, test your integration, and practice trading without any financial risk.
+    Play money with no real-world value. It is a token in your Safe on Base. New users get 10,000 OOM. You cannot withdraw it. Use it to build and test your integration without financial risk.
   </Card>
   <Card title="USDC, USDT, USD (real money)" icon="circle-dollar-sign">
     Real stablecoins and fiat currency for live prediction markets. Subject to country restrictions.
@@ -43,23 +43,30 @@ GET /events/?currency_mode=play_money
 
 When you create an order via `POST /orders/`, include the `currency` field to specify which currency to use.
 
+A play money order also needs a wallet signature, with the fields below. See [Place an on-chain order](/guides/on-chain-first-order) and the [Python bot example](/guides/on-chain-bot-example).
+
 ```json
 {
-  "market": 42,
+  "market": "42",
   "side": "bid",
   "position": "long",
   "shares": "100",
   "currency": "OOM",
   "price": "0.47",
-  "time_in_force": "ioc"
+  "time_in_force": "ioc",
+  "chain_id": "8453",
+  "order_intent_signature": "0x...",
+  "order_intent_expiry": "1799539200",
+  "order_intent_nonce": "17",
+  "max_usdc_raw": "48245500"
 }
 ```
 
-Use `USDC` or `USDT` for real money orders:
+Use `USDC`, `USDT`, or `USD` for real money orders. They need no signature:
 
 ```json
 {
-  "market": 42,
+  "market": "42",
   "side": "bid",
   "position": "long",
   "shares": "10",
@@ -70,8 +77,21 @@ Use `USDC` or `USDT` for real money orders:
 
 The `currency` value you supply must match the `currency_mode` of the event you are trading on. Mixing OOM with a real money event (or vice versa) will return an error.
 
+A real money order placed with an API key also needs **Real money trading** turned on for that key.
+
+## Play money in your Safe
+
+Play money settles on chain on Base mainnet (chain ID `8453`). Your `OOM` sits in your Safe, a smart wallet that your wallet owns. If you already had an `OOM` balance, Futuur mints it to your Safe once.
+
+Before your first `OOM` order:
+
+1. Sign in on [futuur.com](https://futuur.com) once. This registers and deploys your Safe. An API key cannot do it.
+2. Turn on trading for `OOM` once. This is a standing approval of the `OOM` token to the Pool. Bids need it. Asks do not.
+
+Accounts that signed up with email cannot sign orders from a script yet. They can trade `OOM` on the website.
+
 <Note>
-  Coming soon: with on-chain trading, `OOM` and `USDC` will sit in your Safe as ERC-20 tokens and move with `transferFrom` at match. Orders in those currencies will need a signed intent, and a `USDC` order placed with an API key will also need **Real money trading** turned on for that key. This is not yet available on `https://api.futuur.com`. See [On-chain trading](/concepts/on-chain-trading).
+  Coming soon: `USDC` on chain, on a date to be announced. Until then `USDC`, `USDT`, and `USD` settle on the Futuur ledger.
 </Note>
 
 ## Country restrictions

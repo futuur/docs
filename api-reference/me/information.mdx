@@ -5,7 +5,7 @@ description: "Retrieve your account details and wallet balances."
 
 Returns details about your authenticated account, including your username, email address, wallet balances, and account status.
 
-For ledger balances broken out by currency, use [`GET /me/balances/`](/api-reference/me/balances).
+For balances broken out by currency, use [`GET /me/balances/`](/api-reference/me/balances).
 
 ## Endpoint
 
@@ -39,12 +39,38 @@ Returns a `UserPrivate` object.
   Your account username.
 </ResponseField>
 
-<ResponseField name="email" type="string" required>
-  The email address associated with your account.
+<ResponseField name="email" type="string | null" required>
+  The email address associated with your account. `null` for a wallet sign-in account without a real email address.
 </ResponseField>
 
 <ResponseField name="wallet" type="object" required>
-  Dictionary of balances keyed by currency code (for example, `OOM`, `USDC`, `USDT`, `USD`). Values are decimal strings.
+  Dictionary of balances keyed by currency code (for example, `OOM`, `USDC`, `USDT`, `USD`). Values are numbers. `OOM` is the balance of your Safe on chain. The other currencies come from the Futuur ledger. See [My balances](/api-reference/me/balances).
+</ResponseField>
+
+<ResponseField name="onchain_allocation" type="array" required>
+  How much of your Safe balance your open buy orders reserve on each market. One entry per on-chain currency (today `OOM`). Empty when you have no Safe. It uses the last balance the API read from your Safe.
+  <Expandable title="properties">
+    <ResponseField name="currency" type="string">
+      Currency code.
+    </ResponseField>
+    <ResponseField name="chain_id" type="integer">
+      Chain ID of your Safe.
+    </ResponseField>
+    <ResponseField name="balance" type="number">
+      Safe balance.
+    </ResponseField>
+    <ResponseField name="markets" type="array">
+      Markets with open buy orders. Each has `outcome_id` (the market ID), `allocated`, and `available` (`balance` minus `allocated`). Orders on one market do not reduce `available` on another.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="safeAddress" type="string | null">
+  Address of your Safe, when you have one.
+</ResponseField>
+
+<ResponseField name="safeWallet" type="object | null">
+  State of your Safe, including `address`, `chain_id`, and `deploy_status`.
 </ResponseField>
 
 <ResponseField name="email_confirmed" type="boolean" required>
@@ -63,9 +89,9 @@ Returns a `UserPrivate` object.
   ISO 8601 timestamp of when you joined Futuur.
 </ResponseField>
 
-## Register a Safe address
+## Your Safe
 
-Coming soon: if you use a [Safe](https://safe.global) smart account, you will register it with Futuur by calling [`POST /me/safe/`](/api-reference/me/safe). This is not yet available on `https://api.futuur.com`. The request body requires both a `safe_address` and a `chain_id`. On success, the response is the same `UserPrivate` object returned by `GET /me/`.
+On-chain `OOM` lives in your [Safe](https://safe.global) smart account. You get one when you log in on the Futuur website once, which registers and deploys it. An API key cannot register a Safe: [`POST /me/safe/`](/api-reference/me/safe) returns `403`.
 
 ## Example
 
@@ -83,14 +109,24 @@ curl --request GET \
   "username": "trader_jane",
   "email": "jane@example.com",
   "wallet": {
-    "OOM": "5000.00",
-    "USDC": "100.00",
-    "USDT": "0.00",
-    "USD": "0.00"
+    "OOM": 10000.0,
+    "USDC": 100.0
   },
+  "onchain_allocation": [
+    {
+      "currency": "OOM",
+      "chain_id": 8453,
+      "balance": 10000.0,
+      "markets": [
+        { "outcome_id": 3801, "allocated": 65.0, "available": 9935.0 }
+      ]
+    }
+  ],
   "email_confirmed": true,
   "real_currency_enabled": true,
   "kyc_status": "approved",
   "date_joined": "2024-03-15T10:00:00Z"
 }
 ```
+
+The sample is shortened. The response has more fields.

@@ -3,7 +3,9 @@ title: 'Cancel order'
 description: 'Cancel an open limit order by its ID.'
 ---
 
-Cancel an open limit order. Only an order with status `open` can be canceled, including a `gtc` order that is partly filled (it stays `open`). Canceling stops the unfilled remainder; shares already filled stay filled. Canceling needs HMAC only, not a wallet signature.
+Cancel an open limit order. Only an order with status `open` can be canceled, including a `gtc` order that is partly filled (it stays `open`). Canceling stops the unfilled remainder; shares already filled stay filled. Canceling needs HMAC only, not a wallet signature, for `OOM` orders too.
+
+A canceled order keeps its fills: `shares_filled`, `average_price`, and [Order fills](/api-reference/orders/fills) still report them. If a fill is still settling when you cancel, the cancel removes only the unmatched remainder. The order can then end `partial_filled`.
 
 ## Endpoint
 
@@ -34,7 +36,7 @@ Otherwise:
 | Order | Response |
 | --- | --- |
 | `processing` (being matched or settling) | `403` with code `LimitOrderBeingProcessing`. Retry shortly. |
-| `filled`, `partial_filled`, `partial_filled_cancelled`, or `canceled` | `404` with code `not_found`. |
+| `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired` | `404` with code `not_found`. |
 | Not yours, or does not exist | `404` with code `not_found`. |
 | On an event that is no longer open | `404` with code `not_found`. |
 

@@ -321,7 +321,7 @@ The bot authenticates with its normal HMAC pair from **Settings** → **API keys
 List your live API trading keys:
 
 ```http
-GET /v2.0/me/session-delegations/?purpose=api&chain_id=84532&currency=OOM
+GET /v2.0/me/session-delegations/?purpose=api&chain_id=8453&currency=OOM
 ```
 
 | Query parameter | Notes |
@@ -345,7 +345,7 @@ export FUTUUR_HMAC_PUBLIC_KEY=...
 export FUTUUR_HMAC_PRIVATE_KEY=...
 export FUTUUR_OWNER_KEY=0x...           # owner EOA private key. Never commit it
 export FUTUUR_MARKET_ID=3801
-export FUTUUR_CHAIN_ID=...             # the active chain ID, published when on-chain trading launches
+export FUTUUR_CHAIN_ID=8453            # Base mainnet
 export FUTUUR_PRICE=0.45                # close to the market: the price guard rejects far prices
 python session_demo.py
 ```

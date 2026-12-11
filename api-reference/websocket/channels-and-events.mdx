@@ -169,7 +169,7 @@ Channel name pattern: `private-user-{user_id}`. Requires a token from `POST http
 
 ### balance-change
 
-Emitted when the user's balance changes. Carries no amount — refetch [GET /me/balances/](/api-reference/me/balances).
+Emitted when the user's balance changes. For on-chain `OOM`, this includes changes confirmed on chain, such as a mint, a settled fill, or a resolution payout. Carries no amount — refetch [GET /me/balances/](/api-reference/me/balances).
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -197,7 +197,7 @@ The `status` values here are not the REST [order statuses](/concepts/orders#orde
 | `partial_filled` | Part of a resting order filled; the rest is still on the book | `open` |
 | `filled` | The order is fully filled | `filled` |
 | `canceled` | The order was canceled | `canceled` |
-| `expired` | The order was canceled after its `expired_at` | `canceled` |
+| `expired` | The order ended at its `expired_at` | `expired` |
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -221,7 +221,7 @@ The `status` values here are not the REST [order statuses](/concepts/orders#orde
 
 ### position-update
 
-Emitted when a user's wager shares change. Use for inventory sync.
+Emitted when a user's wager shares change. Use for inventory sync. A sale lowers your shares only when it settles, a few seconds after the fill.
 
 | Field | Type | Description |
 |-------|------|-------------|

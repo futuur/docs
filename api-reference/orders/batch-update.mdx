@@ -8,10 +8,10 @@ Update multiple open limit orders in a single API call. Each update cancels the 
 Partial failures do not block successful updates in the same batch. If the replacement cannot be created, the original order is left as it was.
 
 <Warning>
-  **Coming soon: on-chain currencies (`OOM`, `USDC`).** When on-chain trading launches, an on-chain order will only be accepted with its own signed `LimitOrderIntent`, and the per-Safe nonce allows one order per signature. An item without a valid intent will fail. The supported way to quote will be a loop over [`POST /orders/`](/api-reference/orders/create): signing context → sign → create, one order at a time. This is not yet available on `https://api.futuur.com`. See [Quote with a per-order loop](/api-reference/orders/batch-create#quote-with-a-per-order-loop).
+  **Play money (`OOM`) updates need a signature.** An update places a new order, so each `OOM` item needs its own [signed intent fields](/api-reference/orders/create#signed-intent-fields), signed over the replacement's `market`, `side`, `position`, `price`, and `shares`. Send `price` and `shares` in the item so you know what you sign. This applies even when you change only `expired_at`. The nonce is one counter per Safe, so we recommend requoting `OOM` orders one at a time: [cancel](/api-reference/orders/cancel), then create a new signed order. `USDC`, `USDT`, and `USD` items need HMAC only.
 </Warning>
 
-To requote an on-chain order, [cancel](/api-reference/orders/cancel) it and create a new signed order. Only `open` orders can be updated; an order that is `processing` returns `Order is being processed.` for that item.
+Only `open` orders can be updated. An order that is `processing` returns `Order is being processed.` for that item.
 
 ## Endpoint
 
@@ -51,6 +51,12 @@ POST https://api.futuur.com/v2.0/orders/batch-update/
     <ResponseField name="time_in_force" type="string">
       `gtc` or `ioc`. When omitted the replacement keeps the existing value.
     </ResponseField>
+    <ResponseField name="post_only" type="boolean">
+      When omitted the replacement keeps the existing value. See [Post-only orders](/concepts/orders#post-only-orders).
+    </ResponseField>
+    <ResponseField name="order_intent_signature, order_intent_expiry, order_intent_nonce, max_usdc_raw, chain_id" type="mixed">
+      The signed intent fields for the replacement. Required for `OOM` orders.
+    </ResponseField>
     <ResponseField name="market, side, position, currency" type="mixed">
       Optional. The replacement keeps the existing value of any field you leave out. At least one field besides `id` is required.
     </ResponseField>
@@ -78,10 +84,12 @@ Returns `200 OK` with one result per submitted update, in the same order as the 
 </ResponseField>
 
 <ResponseField name="errors" type="any">
-  Validation error for this update. Present when `success` is `false`. May be a string or an object describing field-level issues.
+  The reason this update failed. Present when `success` is `false`. A string, or an object: field-level issues, or `detail` and `code` for a failed signed-intent check. A failed item sometimes also has a `code` next to `errors`.
 </ResponseField>
 
 ## Example
+
+Two play money updates. The first carries its signature. The second does not, so it fails and order `101` stays as it was.
 
 <CodeGroup>
 
@@ -89,7 +97,7 @@ Returns `200 OK` with one result per submitted update, in the same order as the 
 curl --request POST \
   --url "https://api.futuur.com/v2.0/orders/batch-update/" \
   --header "Key: YOUR_PUBLIC_KEY" \
-  --header "Timestamp: 1712500000" \
+  --header "Timestamp: 1796980000" \
   --header "HMAC: YOUR_HMAC_SIGNATURE" \
   --header "Idempotency-Key: 5b1f0c0a-0b9f-4d3a-9f8c-1d2b3a4e5f60" \
   --header "Content-Type: application/json" \
@@ -98,11 +106,16 @@ curl --request POST \
       {
         "id": 100,
         "shares": "12",
-        "price": "0.48"
+        "price": "0.48",
+        "chain_id": "8453",
+        "order_intent_signature": "0xYOUR_SIGNATURE",
+        "order_intent_expiry": "1799539200",
+        "order_intent_nonce": "18",
+        "max_usdc_raw": "5909760"
       },
       {
         "id": 101,
-        "expired_at": null
+        "price": "0.50"
       }
     ]
   }'
@@ -128,19 +141,26 @@ curl --request POST \
       "currency": "OOM",
       "side": "bid",
       "position": "long",
-      "expired_at": null,
+      "expired_at": "2027-01-10T00:00:00Z",
       "status": "processing",
-      "created": "2026-06-25T12:00:00Z",
+      "created": "2026-12-11T09:00:00Z",
       "time_in_force": "gtc",
+      "post_only": false,
       "average_price": null,
-      "proceeds": null
+      "proceeds": null,
+      "settlement_mode": "onchain",
+      "settlement_status": "ready",
+      "chain_id": 8453
     }
   },
   {
     "index": 1,
     "order_id": 101,
     "success": false,
-    "errors": "Order is being processed."
+    "errors": {
+      "detail": "order_intent_signature is required for on-chain limit orders.",
+      "code": "order_intent_signature_required"
+    }
   }
 ]
 ```

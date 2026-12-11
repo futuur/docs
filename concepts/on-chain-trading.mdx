@@ -1,49 +1,48 @@
 ---
 title: "On-chain trading"
-description: "How Futuur's CLOB will match orders off-chain and move collateral on-chain."
-tag: "Coming soon"
+description: "Play money (OOM) trades on chain on Base. Orders match off chain, collateral moves on chain, and your wallet signs every order."
 ---
 
-<Note>
-  **Coming soon.** On-chain trading is not yet available on `https://api.futuur.com`. Production still uses HMAC-only ledger settlement and does not accept the fields on this page. This page describes how on-chain trading will work.
-</Note>
+Play money (`OOM`) trades on chain on Base mainnet (chain ID `8453`) from 11 December 2026. The order book still matches off chain. `OOM` moves on chain when orders match. HMAC authenticates the HTTP request, and your wallet signature authorizes every create.
 
-Futuur will settle collateral on-chain. The book still matches off-chain. Collateral (OOM or USDC) moves on-chain at match. HMAC authenticates HTTP. A wallet signature authorizes every create.
+Real money (`USDC`) on chain is coming soon. The date will be announced. `USDC` orders settle on the Futuur ledger and need no signature today. A signed `USDC` order is also accepted: the API ignores the signature. The signing flow is the same for both currencies, so you can build your client once.
 
 ## How a bot trade works
 
 ```mermaid
 sequenceDiagram
-  participant Bot as API_bot
+  participant Bot as Your_bot
   participant API as Futuur_API
-  participant Chain as Safe_and_USDC
+  participant Chain as Safe_and_OOM
 
-  Bot->>API: POST_api_keys_derive
-  API-->>Bot: HMAC_public_and_private
-  Bot->>API: POST_enable_trading
-  API->>Chain: approve_pool_max
+  Note over Bot,Chain: Once, on the website: log in and turn on trading for OOM
   Bot->>API: POST_orders_signing_context
   API-->>Bot: eip712_payload
   Bot->>Bot: sign_LimitOrderIntent
-  Bot->>API: POST_orders_plus_intent
-  API->>API: match_CLOB
-  API->>Chain: transferFrom_at_match
+  Bot->>API: POST_orders_plus_signature
+  API->>API: match_order_book
+  API->>Chain: transfer_at_match
 ```
 
-1. [Get HMAC keys](/guides/get-api-keys) from Settings or wallet derive.
-2. Register and deploy your [Safe](/api-reference/me/safe), then enable trading once per token (a standing `approve` of OOM or USDC to the pool).
-3. Ask the API for a signing context, sign `LimitOrderIntent` with the **owner EOA**, then create the order. Do this one order at a time: the nonce is sequential per Safe.
-4. The CLOB matches. Collateral transfers run on-chain, asynchronously, before share balances update.
+1. Log in on [futuur.com](https://futuur.com) once. This registers and deploys your [Safe](/api-reference/me/safe), a smart wallet owned by your wallet.
+2. Turn on trading for `OOM` once. This is a standing `approve` of `OOM` to the pool.
+3. [Get HMAC keys](/guides/get-api-keys) from Settings, or derive them with your wallet.
+4. For each order: ask the API for a signing context, sign `LimitOrderIntent` with the **owner wallet key**, then create the order. Do this one order at a time, because the nonce is sequential per Safe.
+5. The order book matches. Collateral moves on chain asynchronously, before share balances update.
 
-See [Place an on-chain order](/guides/on-chain-first-order) for the step-by-step request flow and [End-to-end Python bot](/guides/on-chain-bot-example) for runnable code.
+See [Place an on-chain order](/guides/on-chain-first-order) for the step-by-step request flow and [End-to-end Python bot](/guides/on-chain-bot-example) for the code.
+
+<Warning>
+  Accounts that signed up with email cannot sign orders from a script yet. They cannot export the owner key, and API trading keys are not available. They can still trade `OOM` on the website, and `USDC` API orders work as before.
+</Warning>
 
 ## Matching
 
-The matching engine is a **CLOB** with **price, then time** priority. The best price fills first, whether it comes from another user or the platform AMM. At the same price, a resting user order fills before the AMM, and older orders fill before newer ones.
+The order book uses **price, then time** priority. The best price fills first, whether it comes from another user or the platform market maker (AMM). At the same price, a resting user order fills before the AMM, and older orders fill before newer ones.
 
 **Complementary both-buy** is a first-class match. If you bid long at 0.55 and someone else bids short at 0.45, the prices sum to 1 and the orders can match without an ask on the book.
 
-On a **binary** event, that is Yes vs No of the same event. On an **exclusive** event with three or more markets, it is Yes vs No of the **same** market — not Yes on one market vs Yes on another. See [Conditional tokens](/concepts/conditional-tokens).
+On a **binary** event, that is Yes vs No of the same event. On an **exclusive** event with three or more markets, it is Yes vs No of the **same** market, not Yes on one market vs Yes on another.
 
 | Rule | What it means |
 |---|---|
@@ -56,13 +55,13 @@ A filled on-chain order without a collateral `Transfer` is a failure. The API do
 
 ## Settlement at match
 
-The first release moves **collateral** (OOM or USDC) and keeps share balances in the Futuur database. A later cutover mints those positions as ERC-1155 outcome tokens. Matching stays the same CLOB either way.
+Collateral moves on chain. Share balances stay in the Futuur database.
 
-| Match type | Collateral (first release) | Outcome tokens (later) |
-|---|---|---|
-| Bid vs ask | Bidder Safe → asker Safe (via the pool) | Transfer the filled ERC-1155 |
-| Bid vs bid (both-buy) | Each user Safe → pool | Split a complete set; each trader receives their side |
-| Ask vs ask (both-sell) | Pool → each user Safe | Merge a complete set back to collateral |
+| Match type | Collateral movement |
+|---|---|
+| Bid vs ask | Bidder Safe → asker Safe (via the pool) |
+| Bid vs bid (both-buy) | Each user Safe → pool |
+| Ask vs ask (both-sell) | Pool → each user Safe |
 
 Settlement is **asynchronous**. Create returns before the transfers confirm, and an order can read `processing` while a match settles. Follow `settlement_status` on the order (`ready` → `settling` → `settled`) or the [`order-update`](/api-reference/websocket/channels-and-events#order-update) websocket event. See [Order lifecycle](/concepts/orders#order-lifecycle).
 
@@ -90,27 +89,35 @@ The rates are platform settings and can change. `maxUsdcRaw` in the signing cont
 
 ## Funding, withdrawals, and payouts
 
-| Action | How it will work |
+| Action | How it works for `OOM` |
 |---|---|
-| **Deposit** | Transfer the token to your Safe address on the active chain. There is no deposit endpoint for Safe balances; `POST /deposits/request/` belongs to the legacy payment-gateway flow. Read the result with `GET /me/safe-wallet/?refresh=1` or [`GET /me/balances/`](/api-reference/me/balances). |
-| **Withdraw** | `USDC` only. Send a sponsored UserOperation from your Safe whose single call is `transfer(to, amount)` on the USDC token, through the relay: sponsor, sign, submit, then read the receipt. It needs a wallet sign-in session; an API key cannot withdraw. See [Withdraw from the Safe](/api-reference/me/safe#withdraw-from-the-safe). `OOM` cannot be withdrawn. `/withdrawals/` belongs to the legacy payment-gateway flow. |
-| **Resolution payout** | Automatic. When a market resolves, the pool pays each winning share 1 unit of collateral to your Safe. A canceled event refunds what you paid. A losing position pays nothing. There is no claim call. |
+| **Funding** | A new account gets 10,000 `OOM` minted to its Safe. If you already had `OOM`, your balance is minted to your Safe once. Read it with [`GET /me/balances/`](/api-reference/me/balances). |
+| **Withdraw** | Not possible. `OOM` is play money. It has no value and cannot be withdrawn. |
+| **Resolution payout** | Automatic. When a market resolves, the pool pays each winning share 1 `OOM` to your Safe. A canceled event refunds what you paid. A losing position pays nothing. There is no claim call. |
 
-**Legacy balances.** When you register a Safe, your old ledger balance is migrated to it as USDC. Coins other than USD-denominated ones are converted at the stored exchange rate. The old ledger balance is debited once the transfer confirms. From then on the legacy `/withdrawals/` flow rejects `USDC` and `USD` for your account (`403 WithdrawalBalanceMigratedToSafe`): withdraw from the Safe instead.
+### Real money in your Safe (coming soon)
 
-## What the API does not have
+<Note>
+  **Coming soon.** You cannot yet deposit `USDC` to your Safe, withdraw it from your Safe, or migrate your existing real-money balance to your Safe. `USDC`, `USDT`, and `USD` settle on the Futuur ledger as before.
+</Note>
 
-- No endpoint returns **fills or trades**. Use the fill fields on the order (`shares_filled`, `average_price`, `proceeds`), the `order-update` websocket event, and [`GET /wagers/`](/api-reference/wagers/list) for positions.
-- No endpoint returns a **single order by ID**. Filter [`GET /orders/`](/api-reference/orders/list).
-- **Market orders** (`price: null`) cannot be used in on-chain currencies. Use `time_in_force: "ioc"` with a price. Send an explicit share count rather than `shares: "max"`: the signed `sharesRaw` must match the quantity that is sold.
+See [Withdraw from the Safe](/api-reference/me/safe#withdraw-from-the-safe) for how a Safe withdrawal will work.
+
+## Limits on on-chain orders
+
+These rules apply to `OOM` orders:
+
+- **Market orders** (`price: null`) are refused. Use `time_in_force: "ioc"` with a price.
+- Send an explicit share count, not `shares: "max"`. The signed `sharesRaw` must match the quantity that is sold.
 - `PATCH /wagers/{id}/` does not sell an on-chain position. It returns `onchain_sell_requires_limit_order`. Place a signed `ask`.
+- No endpoint returns a **single order by ID**. Filter [`GET /orders/`](/api-reference/orders/list). To read the fills of one order, use `GET /orders/{id}/fills/`.
 
 ## Two-layer auth
 
 | Layer | Mechanism | Who signs | Purpose |
 |---|---|---|---|
 | L2 (HTTP) | HMAC-SHA512 headers `Key`, `Timestamp`, `HMAC` | HMAC **private key** | Authenticate the REST call |
-| L1 (order) | EIP-712 `LimitOrderIntent` (`FutuurLimitOrder` v1) | Safe **owner EOA** | Authorize that create |
+| L1 (order) | EIP-712 `LimitOrderIntent` (`FutuurLimitOrder` v1) | Safe **owner wallet** | Authorize that create |
 
 HMAC never replaces the wallet signature. Get both credentials from [Get your API keys](/guides/get-api-keys). Canceling needs HMAC only.
 
@@ -124,14 +131,18 @@ Coming soon: if you log in with email or Magic, you cannot export the owner wall
 
 - Events, markets, and the existing [order](/concepts/orders) and [wager](/concepts/wagers) resources
 - Play money (`OOM`) and real money (`USDC`) as [currencies](/concepts/currencies)
-- HMAC signing for every authenticated request — see [Authentication](/authentication)
+- HMAC signing for every authenticated request. See [Authentication](/authentication)
 
-## Not in this release
+## Coming soon
 
-These are not part of the first release:
+<Note>
+  **Coming soon.** These are not available yet:
 
-- Splitting a complete set. It is [documented only](/guides/split-before-quoting). For merging, see [Merge a complete set](/guides/merge-complete-set) for its own status
-- [Conditional / outcome tokens](/concepts/conditional-tokens) (ERC-1155 Yes/No positions; binaries and exclusive N≥3)
-- A dedicated exchange contract (settlement uses the pool Safe; operator fills come later)
-- An official TypeScript or Python SDK
-- Chains other than the one Futuur publishes at launch
+  - Real money (`USDC`) on chain
+  - [Conditional / outcome tokens](/concepts/conditional-tokens), including [split](/guides/split-before-quoting), [merge](/guides/merge-complete-set), and redeem
+  - Inventory merge
+  - The Rust matching engine
+  - [Session keys](/concepts/session-keys) and API trading keys
+</Note>
+
+Futuur does not publish an official TypeScript or Python SDK.

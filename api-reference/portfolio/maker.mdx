@@ -1,0 +1,52 @@
+---
+title: "Maker stats"
+description: "Get your maker rebates and maker volume of the last 30 days."
+---
+
+Return your maker activity in one currency: whether you ever made a market, and your rebates and volume over the last 30 days.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/portfolio/maker/
+```
+
+## Authentication
+
+<Note>
+  This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers. See the [authentication guide](/authentication).
+</Note>
+
+## Parameters
+
+<ParamField query="currency" type="string" required>
+  Currency code, for example `OOM`. A request without it returns `400`.
+</ParamField>
+
+## Response
+
+<ResponseField name="is_maker" type="boolean" required>
+  `true` if you have ever filled as a maker in this currency.
+</ResponseField>
+
+<ResponseField name="rebates_30d" type="number" required>
+  Rebates of the last 30 days, today included.
+</ResponseField>
+
+<ResponseField name="rebates_daily" type="array" required>
+  30 numbers, one per UTC day, oldest first. The last one is today.
+</ResponseField>
+
+<ResponseField name="maker_volume_30d" type="number" required>
+  Amount you traded as a maker in the last 30 days.
+</ResponseField>
+
+## Example
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/portfolio/maker/?currency=OOM" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712500000" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```

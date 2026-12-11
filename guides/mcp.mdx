@@ -7,13 +7,17 @@ import { McpConfigBuilder } from "/snippets/mcp-config-builder.jsx";
 
 The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) lets Claude call external tools on your behalf. The Futuur MCP server exposes tools covering market discovery, order placement, position management, and account info — all accessible through natural language.
 
+<Note>
+  The MCP server cannot sign orders. Play money (`OOM`) orders now need a wallet signature, so `place_bet` and `sell_bet` do not work with `OOM`. Place and sell `OOM` positions on the website, or [sign orders with the REST API](/guides/on-chain-first-order). `USDC` orders, market data, account tools, and order cancels work as before.
+</Note>
+
 **Get connected in under a minute:** paste your API keys, copy the `claude mcp add` command, run it in your terminal, then start a new Claude session.
 
 **You can say things like:**
 - *"Show me the top 10 markets by volume"*
 - *"Simulate spending 200 OOM on Yes in the Bitcoin market"*
 - *"What are my open positions and how are they performing?"*
-- *"Sell 50 shares of my wager on the US election market"*
+- *"Estimate what 50 shares of my US election wager would sell for"*
 
 ---
 
@@ -137,26 +141,26 @@ You:    Show me the top 5 prediction markets right now
 Claude: [calls get_markets with ordering=-volume, limit=5]
         Here are the top markets by volume: ...
 
-You:    I want to bet 100 OOM that Trump wins. Show me the details first.
+You:    I want to bet 10 USDC that Trump wins. Show me the details first.
 
 Claude: [calls get_market_details for the event]
         The "Trump wins 2026" market is currently priced at 62% (0.62).
         Market ID: 8821, Event ID: 4401.
 
-You:    Simulate spending 100 OOM on the Yes outcome
+You:    Simulate spending 10 USDC on the Yes outcome
 
-Claude: [calls get_bet_simulation with market=8821, side=bid, position=long, currency=OOM, amount=100]
-        That buys about 161 shares at an average price of 0.62, for 100 OOM.
+Claude: [calls get_bet_simulation with market=8821, side=bid, position=long, currency=USDC, amount=10]
+        That buys about 16 shares at an average price of 0.62, for about 10 USDC.
         Shall I place the order?
 
 You:    Yes, go ahead
 
-Claude: [calls place_bet with market=8821, side=bid, position=long, currency=OOM, shares=161]
+Claude: [calls place_bet with market=8821, side=bid, position=long, currency=USDC, shares=16]
         Order placed. ID: 99231, status: filled.
 ```
 
 <Tip>
-  Trade with `currency: "OOM"` (play money) to practice before using real funds.
+  `USDC` is real money. Check the simulation before you confirm an order.
 </Tip>
 
 ---

@@ -1,0 +1,56 @@
+---
+title: "Profit and loss history"
+description: "Get your cumulative profit over time."
+---
+
+Return your cumulative realized profit in one currency over four periods. The last point of each period also includes your current unrealized profit. Earlier points show realized profit only.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/portfolio/pnl/
+```
+
+## Authentication
+
+<Note>
+  This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers. See the [authentication guide](/authentication).
+</Note>
+
+## Parameters
+
+<ParamField query="currency" type="string" required>
+  Currency code, for example `OOM`. A request without it returns `400`.
+</ParamField>
+
+## Response
+
+The response has four arrays: `1D` (hourly points), `1W` (6-hour points), `1M` (daily points), and `ALL` (daily or wider points). All four are empty when you have no data.
+
+Each point has:
+
+<ResponseField name="time" type="integer" required>
+  Unix time in seconds.
+</ResponseField>
+
+<ResponseField name="realized" type="number" required>
+  Cumulative realized profit.
+</ResponseField>
+
+<ResponseField name="unrealized" type="number" required>
+  Current unrealized profit on the last point, `0` on the others.
+</ResponseField>
+
+<ResponseField name="total" type="number" required>
+  `realized` plus `unrealized`.
+</ResponseField>
+
+## Example
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/portfolio/pnl/?currency=OOM" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712500000" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```

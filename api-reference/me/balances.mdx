@@ -1,9 +1,20 @@
 ---
 title: "My balances"
-description: "Retrieve ledger account balances for the authenticated user, one row per currency."
+description: "Retrieve your balances, one row per currency."
 ---
 
-Return ledger account balances for your authenticated account. Each object in the response represents one currency row with its current balance amount.
+Return the balances of your authenticated account. Each object in the response represents one currency with its current balance.
+
+## Where each balance comes from
+
+| Currency | Source |
+|---|---|
+| `OOM` | The `OOM` token balance of your Safe on chain. The API reads it again on each request. If the read fails, you get the last value it read. |
+| `USDC`, `USDT`, `USD` | The Futuur ledger |
+
+`OOM` is `0` when you have no Safe yet or no `OOM` was minted to it. Log in on the website once to register and deploy your Safe.
+
+The `OOM` amount is the whole Safe balance. Open orders are not subtracted. To see what your open buy orders reserve on each market, use `onchain_allocation` on [`GET /me/`](/api-reference/me/information).
 
 ## Endpoint
 
@@ -35,8 +46,8 @@ Returns an array of balance objects.
   Currency code for this balance row (for example, `OOM`, `USDC`, `USDT`, `USD`).
 </ResponseField>
 
-<ResponseField name="amount" type="string" required>
-  Current balance amount in this currency. Returned as a decimal string.
+<ResponseField name="amount" type="number" required>
+  Current balance amount in this currency.
 </ResponseField>
 
 <Tip>
@@ -55,10 +66,10 @@ curl --request GET \
 
 ```json Sample response
 [
-  { "currency": "OOM", "amount": "5000.00" },
-  { "currency": "USDC", "amount": "100.00" },
-  { "currency": "USDT", "amount": "0.00" },
-  { "currency": "USD", "amount": "0.00" }
+  { "currency": "OOM", "amount": 10000.0 },
+  { "currency": "USD", "amount": 0.0 },
+  { "currency": "USDC", "amount": 100.0 },
+  { "currency": "USDT", "amount": 0.0 }
 ]
 ```
 
@@ -72,6 +83,6 @@ curl --request GET \
 
 ```json Filtered response
 [
-  { "currency": "USDC", "amount": "100.00" }
+  { "currency": "USDC", "amount": 100.0 }
 ]
 ```

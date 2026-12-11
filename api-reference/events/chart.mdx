@@ -1,0 +1,94 @@
+---
+title: "Event chart"
+description: "Get the price of every market of an event on one shared time grid."
+---
+
+Return a price series for each market of an event, sampled on a regular time grid. Use it to draw a chart.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/events/{id}/chart/
+```
+
+## Authentication
+
+No authentication is required for this endpoint.
+
+## Parameters
+
+<ParamField path="id" type="integer" required>
+  The event ID.
+</ParamField>
+
+<ParamField query="currency_mode" type="string" required>
+  `play_money` or `real_money`.
+</ParamField>
+
+<ParamField query="range" type="string" default="all">
+  How far back the chart reaches: `1h`, `6h`, `1d`, `1w`, `1m`, `3m`, `1y`, or `all`. The range ends now, or where trading ended for an event that is over.
+</ParamField>
+
+## Response
+
+<ResponseField name="range" type="string" required>
+  The range this chart covers.
+</ResponseField>
+
+<ResponseField name="ranges" type="array" required>
+  Ranges that the event is old enough for, shortest first. The last one is `all`.
+</ResponseField>
+
+<ResponseField name="start" type="integer" required>
+  Unix time (seconds) of the first tick.
+</ResponseField>
+
+<ResponseField name="end" type="integer" required>
+  Unix time (seconds) of the last tick.
+</ResponseField>
+
+<ResponseField name="step" type="integer" required>
+  Seconds between ticks. Tick `i` is at `min(start + i * step, end)`.
+</ResponseField>
+
+<ResponseField name="live" type="boolean" required>
+  `false` once the event is resolved, cancelled, or reversed.
+</ResponseField>
+
+<ResponseField name="series" type="array" required>
+  One entry per market.
+  <Expandable title="Series properties">
+    <ResponseField name="outcome_id" type="integer" required>
+      Market ID.
+    </ResponseField>
+    <ResponseField name="name" type="string" required>
+      Market title.
+    </ResponseField>
+    <ResponseField name="prices" type="array" required>
+      One price per tick, as a percentage with one decimal. `null` where the market had no price yet.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Example
+
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/events/12345/chart/" \
+  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "range=1d"
+```
+
+```json Sample response
+{
+  "range": "1d",
+  "ranges": ["1h", "6h", "1d", "all"],
+  "start": 1796860800,
+  "end": 1796861400,
+  "step": 300,
+  "live": true,
+  "series": [
+    { "outcome_id": 67890, "name": "Yes", "prices": [55.0, 55.0, 56.5] },
+    { "outcome_id": 67891, "name": "No", "prices": [45.0, 45.0, 43.5] }
+  ]
+}
+```

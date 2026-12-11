@@ -23,6 +23,14 @@ GET https://api.futuur.com/v2.0/events/{id}/
   A unique integer value identifying this event.
 </ParamField>
 
+<ParamField query="currency_mode" type="string" default="play_money">
+  `play_money` or `real_money`.
+</ParamField>
+
+<ParamField query="include_mine" type="boolean" default="false">
+  HMAC requests only. Set to `1` to add your own data, such as `wagers` and `is_following`. Without it, you get the public data.
+</ParamField>
+
 ## Response
 
 Returns the full event object with all markets and metadata.
@@ -44,7 +52,7 @@ Returns the full event object with all markets and metadata.
 </ResponseField>
 
 <ResponseField name="markets" type="object[]" required>
-  Array of market (outcome) objects for this event.
+  Array of market (outcome) objects for this event. A market's `price` is an object keyed by currency.
 </ResponseField>
 
 <ResponseField name="markets_correlation" type="string" required>
@@ -53,6 +61,10 @@ Returns the full event object with all markets and metadata.
 
 <ResponseField name="description" type="string">
   Full question details and resolution criteria.
+</ResponseField>
+
+<ResponseField name="bet_start_date" type="string">
+  ISO 8601 datetime when betting opens.
 </ResponseField>
 
 <ResponseField name="bet_end_date" type="string">
@@ -102,18 +114,19 @@ for market in event["markets"]:
   "status": "open",
   "markets_correlation": "linked_prices",
   "description": "This market resolves based on...",
+  "bet_start_date": "2024-01-15T12:00:00Z",
   "bet_end_date": "2024-11-05T00:00:00Z",
   "resolve_date": null,
   "markets": [
     {
       "id": 67890,
       "title": "Candidate A",
-      "price": 0.55
+      "price": { "OOM": 0.55, "USDC": 0.54 }
     },
     {
       "id": 67891,
       "title": "Candidate B",
-      "price": 0.42
+      "price": { "OOM": 0.42, "USDC": 0.43 }
     }
   ]
 }

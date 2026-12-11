@@ -1,0 +1,141 @@
+---
+title: "Trade history"
+description: "List your purchases and sales, newest first."
+---
+
+Return your own purchases and sales across all events, newest first. For the fills of one order, see [Order fills](/api-reference/orders/fills).
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/portfolio/fills/
+```
+
+## Authentication
+
+<Note>
+  This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers. See the [authentication guide](/authentication).
+</Note>
+
+## Parameters
+
+<ParamField query="currency" type="string">
+  Currency code, for example `OOM`.
+</ParamField>
+
+<ParamField query="side" type="string">
+  `buy` or `sell`.
+</ParamField>
+
+<ParamField query="role" type="string">
+  `maker` (rows with a rebate) or `taker` (rows with a fee).
+</ParamField>
+
+<ParamField query="search" type="string">
+  Matches event and market titles.
+</ParamField>
+
+<ParamField query="limit" type="integer">
+  Results per page. Default 20, maximum 500.
+</ParamField>
+
+<ParamField query="offset" type="integer">
+  Results to skip.
+</ParamField>
+
+An unknown `currency`, `side`, or `role` returns `400`.
+
+## Response
+
+Returns `pagination` and `results`. Each result has:
+
+<ResponseField name="id" type="integer" required>
+  ID of the trade.
+</ResponseField>
+
+<ResponseField name="created" type="string" required>
+  ISO 8601 datetime.
+</ResponseField>
+
+<ResponseField name="side" type="string" required>
+  `buy` or `sell`.
+</ResponseField>
+
+<ResponseField name="role" type="string | null">
+  `maker` or `taker`. `null` when there is no fee or rebate.
+</ResponseField>
+
+<ResponseField name="price" type="number" required>
+  Price per share. On a fill, it includes the fee.
+</ResponseField>
+
+<ResponseField name="shares" type="number" required>
+  Shares traded.
+</ResponseField>
+
+<ResponseField name="total" type="number" required>
+  Total amount of the trade.
+</ResponseField>
+
+<ResponseField name="fee" type="number | null">
+  Fee paid. A negative value is a maker rebate.
+</ResponseField>
+
+<ResponseField name="currency" type="string" required>
+  Currency code.
+</ResponseField>
+
+<ResponseField name="position" type="string" required>
+  `long` or `short`.
+</ResponseField>
+
+<ResponseField name="event" type="object" required>
+  `id`, `title`, and `slug`.
+</ResponseField>
+
+<ResponseField name="market" type="object" required>
+  `id`, `title`, and `thumbnail`.
+</ResponseField>
+
+<ResponseField name="category" type="object | null">
+  `id`, `title`, and `slug`.
+</ResponseField>
+
+## Example
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/portfolio/fills/?currency=OOM&limit=1" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712500000" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```json Sample response
+{
+  "pagination": {
+    "total": 12,
+    "next": "https://api.futuur.com/v2.0/portfolio/fills/?currency=OOM&limit=1&offset=1",
+    "previous": null,
+    "page_size": 1,
+    "offset": 0
+  },
+  "results": [
+    {
+      "id": 510233,
+      "created": "2026-12-11T14:22:10Z",
+      "side": "buy",
+      "role": "taker",
+      "price": 0.65,
+      "shares": 100.0,
+      "total": 65.0,
+      "fee": 0.4,
+      "currency": "OOM",
+      "position": "long",
+      "event": { "id": 901, "title": "Will it rain tomorrow?", "slug": "will-it-rain-tomorrow" },
+      "market": { "id": 3801, "title": "Yes", "thumbnail": null },
+      "category": { "id": 12, "title": "Weather", "slug": "weather" }
+    }
+  ]
+}
+```

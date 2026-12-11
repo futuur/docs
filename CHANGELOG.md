@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-11 — Play money trades on-chain
+
+Play money (`OOM`) orders are now signed by your wallet and settle on-chain on Base (chain ID 8453). Real money (`USDC`) works as before.
+
+### Changed
+
+- Every `OOM` limit order needs an EIP-712 order intent: call `POST /orders/signing-context/`, sign, then create the order. An unsigned order returns `400` with `order_intent_signature_required`.
+- Selling `OOM` is a signed sell order.
+- Before your first order, log in on the website once to get your Safe and turn on trading.
+- `GET /wagers/rebates/` returns `rebates_earned` and `taker_fees_paid` for `OOM` and `USDC`.
+- On-chain trading pages are no longer marked Coming soon.
+
+### Added
+
+- A signed order example in Python.
+- Order fills: `GET /orders/{id}/fills/`.
+- Portfolio endpoints and the event chart endpoint.
+- Post-only orders and the `expired` order status.
+
+### Still coming soon
+
+- Real money on-chain, conditional tokens (split, merge, redeem), the Rust matching engine, and session keys, including API trading keys.
+
 ## 2026-11-19 — API trading keys (coming soon)
 
 Documented API trading keys: a session key made for a bot. Users who cannot export their wallet key (email or Magic login), or who do not want the owner key on a server, sign one delegation and run a bot with the trading key. They are coming soon and are not on `https://api.futuur.com`, so they are documented in the existing session key pages and not in API Reference.

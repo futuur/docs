@@ -3,7 +3,7 @@ title: "Batch cancel orders"
 description: "Cancel multiple open limit orders by ID in a single request."
 ---
 
-Cancel a list of open limit orders in one API call. Each order is canceled independently — a failure on one order does not block the others. Use this to wind down a quoting ladder or unwind a set of stale orders quickly.
+Cancel a list of open limit orders in one API call. Each order is canceled independently — a failure on one order does not block the others. Use this to wind down a quoting ladder or unwind a set of stale orders quickly. Canceling needs HMAC only, not a wallet signature, for `OOM` orders too.
 
 ## Endpoint
 
@@ -43,7 +43,7 @@ Returns `200 OK` with a result item for each requested order ID, in the same ord
   Message when `success` is `false`. One of:
 
   - `Order is being processed.` — the order is `processing`. Retry shortly.
-  - `Order not found or not cancelable.` — the ID is not yours, does not exist, or the order is already `filled`, `partial_filled`, `partial_filled_cancelled`, or `canceled`.
+  - `Order not found or not cancelable.` — the ID is not yours, does not exist, or the order is already `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`.
 </ResponseField>
 
 ## Example

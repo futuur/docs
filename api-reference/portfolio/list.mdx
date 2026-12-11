@@ -1,0 +1,88 @@
+---
+title: "List positions"
+description: "List your own positions, with sellable shares and category."
+---
+
+Return your own positions (wagers) with filters. Each item has the fields of a [wager](/api-reference/wagers/list), plus `sellable_shares` and `category`.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/portfolio/
+```
+
+Use `GET https://api.futuur.com/v2.0/portfolio/{id}/` to read one of your positions.
+
+## Authentication
+
+<Note>
+  This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers. See the [authentication guide](/authentication).
+</Note>
+
+## Parameters
+
+<ParamField query="currency_mode" type="string">
+  `play_money` or `real_money`.
+</ParamField>
+
+<ParamField query="currencies" type="string">
+  Comma-separated currency codes, for example `OOM,USDC`.
+</ParamField>
+
+<ParamField query="event" type="integer">
+  Positions of one event.
+</ParamField>
+
+<ParamField query="status_group" type="string">
+  `active` (open positions on open or paused events) or `resolved_and_sold`. Send one value.
+</ParamField>
+
+<ParamField query="status" type="string">
+  `active`, `pending`, `won`, `lost`, or `sold`. You can combine `won`, `lost`, and `sold` with commas. Send `active` or `pending` alone.
+</ParamField>
+
+<ParamField query="categories" type="string">
+  Comma-separated category IDs. A category includes its descendants.
+</ParamField>
+
+<ParamField query="search" type="string">
+  Matches event and market titles. Maximum 100 characters.
+</ParamField>
+
+<ParamField query="live" type="boolean">
+  When `true`, positions on open events that are live or start within 24 hours.
+</ParamField>
+
+<ParamField query="ordering" type="string">
+  `created_on`, `last_purchase`, `last_update`, `bet_end_date`, `question`, `shares`, `amount_on_win`, `active_purchases_amount`, or `last_sell_amount`. Prefix with `-` for descending order. Newest purchase comes first by default.
+</ParamField>
+
+<ParamField query="limit" type="integer">
+  Results per page. Default 20, maximum 500.
+</ParamField>
+
+<ParamField query="offset" type="integer">
+  Results to skip.
+</ParamField>
+
+## Response
+
+Returns `pagination` and `results`. In addition to the [wager fields](/api-reference/wagers/list), each result has:
+
+<ResponseField name="sellable_shares" type="number" required>
+  Shares you can sell now. It is the shares you hold, minus shares in your open or processing asks, minus sold shares whose match has not settled yet. `shares` only drops when a sale settles, a few seconds after the fill.
+</ResponseField>
+
+<ResponseField name="category" type="object" required>
+  Category of the event: `id`, `title`, and `slug`.
+</ResponseField>
+
+## Example
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/portfolio/?status_group=active&currencies=OOM" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712500000" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```

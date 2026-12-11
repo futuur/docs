@@ -1,0 +1,80 @@
+---
+title: "Portfolio summary"
+description: "Get totals of your open positions per currency."
+---
+
+Return one summary per currency of your account. The position totals cover your open positions. `realized_profit` covers your whole history.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/portfolio/summary/
+```
+
+## Authentication
+
+<Note>
+  This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers. See the [authentication guide](/authentication).
+</Note>
+
+## Parameters
+
+<ParamField query="currency_mode" type="string">
+  `play_money` or `real_money`. Omit it to get every currency.
+</ParamField>
+
+## Response
+
+Returns an array. Each element has:
+
+<ResponseField name="currency" type="string" required>
+  Currency code.
+</ResponseField>
+
+<ResponseField name="bets_count" type="integer" required>
+  Number of open positions.
+</ResponseField>
+
+<ResponseField name="bets_amount" type="number" required>
+  Amount you paid for the open positions.
+</ResponseField>
+
+<ResponseField name="bets_value" type="number" required>
+  Amount you would get by selling them now.
+</ResponseField>
+
+<ResponseField name="profit" type="number" required>
+  `bets_value` minus `bets_amount`.
+</ResponseField>
+
+<ResponseField name="roi" type="number" required>
+  `profit` divided by `bets_amount`, as a ratio.
+</ResponseField>
+
+<ResponseField name="realized_profit" type="number" required>
+  Profit you have already booked.
+</ResponseField>
+
+## Example
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/portfolio/summary/?currency_mode=play_money" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712500000" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```json Sample response
+[
+  {
+    "currency": "OOM",
+    "bets_count": 3,
+    "bets_amount": 120.0,
+    "bets_value": 132.0,
+    "profit": 12.0,
+    "roi": 0.1,
+    "realized_profit": 45.5
+  }
+]
+```
