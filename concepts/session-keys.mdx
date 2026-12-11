@@ -45,7 +45,7 @@ sequenceDiagram
 
 The order request is unchanged. It is the same `POST /orders/` body, with the signature coming from the session key.
 
-Verification happens off-chain, in the Futuur backend. No on-chain registry is involved, and a session key costs no gas.
+The Futuur backend checks the session off-chain. A session key costs no gas to place an order on today's events.
 
 ## What a session key can do
 
@@ -128,8 +128,8 @@ Use one when your program cannot sign with the owner wallet key. This is the cas
 | `purpose` | `browser` (the default) | `api` |
 | Who holds the key | The user's browser | Your bot |
 | Lifetime | About 30 days | 180 days by default. The `expiry` field is authoritative |
-| Live keys per Safe | Several | Up to 5, counted separately from browser sessions |
-| Past the limit | The oldest browser session is revoked | Registering a sixth fails with `api_trading_key_limit`. Revoke one first |
+| Live keys per Safe | Several | A limit, currently 5, that can change. Counted separately from browser sessions |
+| Past the limit | The oldest browser session is revoked | Registering past the limit fails with `api_trading_key_limit`. Revoke one first |
 | Revoked by new browser sessions | Yes, the oldest | Never |
 
 An API trading key has the same limits as a browser session: any market, no withdrawals, the per-order cap, the rolling 24-hour budget, and the price guard. It returns the same `session_*` order error codes. You can give a key a `label` of up to 64 characters to tell keys apart.

@@ -3,7 +3,7 @@ title: "Cancel all orders"
 description: "Cancel every active limit order on your account, optionally scoped to a single event or market."
 ---
 
-Cancel all active limit orders for the authenticated user in one call. You can scope the cancellation to a specific event or market — useful when you want to retire a single ladder or quickly unwind your exposure on one outcome without touching the rest of your book. Canceling needs HMAC only, not a wallet signature, for `OOM` orders too.
+Cancel all active limit orders for the authenticated user in one call. You can scope the cancellation to a specific event or market. This is useful to retire a single ladder or quickly unwind your exposure on one market without touching the rest of your book. Canceling needs HMAC only, not a wallet signature, for `OOM` orders too.
 
 ## Endpoint
 
@@ -22,11 +22,11 @@ POST https://api.futuur.com/v2.0/orders/cancel-all/
 The request body is optional. If you submit an empty body, every active order on your account is canceled.
 
 <ParamField body="event" type="integer">
-  Limit the cancellation to orders on a specific event (question) ID.
+  Limit the cancellation to orders on a specific event ID.
 </ParamField>
 
 <ParamField body="market" type="integer">
-  Limit the cancellation to orders on a specific market (outcome) ID. Can be combined with `event` to scope further.
+  Limit the cancellation to orders on a specific market ID. Can be combined with `event` to scope further.
 </ParamField>
 
 ## Response
@@ -34,18 +34,32 @@ The request body is optional. If you submit an empty body, every active order on
 Returns `200 OK` with two arrays of order IDs.
 
 <ResponseField name="canceled_order_ids" type="integer[]" required>
-  IDs of orders that were successfully canceled. Only `open` orders are canceled.
+  IDs of orders that were successfully canceled. Only `open` orders are canceled. An order that is already finished is not listed.
 </ResponseField>
 
 <ResponseField name="processing_order_ids" type="integer[]" required>
   IDs of orders that could not be canceled immediately because they were already being processed (for example, mid-fill). Retry these IDs with [Batch cancel](/api-reference/orders/batch-cancel) after a short delay if you need them removed.
 </ResponseField>
 
+## Notes
+
+- Cancels are not blocked by a trading halt.
+- Orders on an event that is stopped or paused are canceled too, so this is the way to clear them when [Cancel order](/api-reference/orders/cancel) returns `404`.
+- Cancels have their own, higher limit (2000 a minute today). See [Rate limits](/rate-limits).
+
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `invalid` | `event` or `market` is not an integer. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 429 | `throttled` | Too many cancel requests. |
+
 ## Example
 
 <CodeGroup>
 
-```bash cURL — cancel everything
+```bash cURL, cancel everything
 curl --request POST \
   --url "https://api.futuur.com/v2.0/orders/cancel-all/" \
   --header "Key: YOUR_PUBLIC_KEY" \
@@ -55,7 +69,7 @@ curl --request POST \
   --data '{}'
 ```
 
-```bash cURL — scope to a market
+```bash cURL, scope to a market
 curl --request POST \
   --url "https://api.futuur.com/v2.0/orders/cancel-all/" \
   --header "Key: YOUR_PUBLIC_KEY" \

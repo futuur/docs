@@ -11,9 +11,10 @@ There is one API host: **production**. Every request in this documentation goes 
 |---|---|
 | API base URL | `https://api.futuur.com/v2.0` |
 | OpenAPI schema | `https://api.futuur.com/docs/schema/` |
+| Interactive docs | `https://api.futuur.com/docs/` and `https://api.futuur.com/docs/swagger-ui/` |
 | Trading halt flag | `GET /v2.0/trading-status/` (no auth) returns `trading_halted` |
 
-Include the version in every request path. Paths end with a trailing slash, for example `POST /v2.0/orders/`.
+Include the version in every request path. Paths end with a trailing slash, for example `POST /v2.0/orders/`. Requests to a retired version (`/v1/` to `/v1.4/`) get `426`. See [API conventions](/api-conventions#versioning).
 
 ## Chain
 
@@ -53,4 +54,6 @@ Do not hard-code token or pool addresses. Read them from the API: `poolAddress` 
 - [Get your API keys](/guides/get-api-keys)
 - [Place an on-chain order](/guides/on-chain-first-order)
 - [Authentication](/authentication)
+- [API conventions](/api-conventions)
+- [Rate limits](/rate-limits)
 - [Errors](/errors)

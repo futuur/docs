@@ -20,7 +20,7 @@ GET https://api.futuur.com/v2.0/wagers/
 ## Request
 
 <ParamField query="active" type="boolean">
-  When `true`, returns only wagers with a status of `purchased`.
+  When `true`, returns only wagers with a status of `purchased`. Without `active` and `past_bets`, the list holds wagers of every status, including `cancelled` and `converted`.
 </ParamField>
 
 <ParamField query="past_bets" type="boolean">
@@ -43,12 +43,12 @@ GET https://api.futuur.com/v2.0/wagers/
   Filter by currency mode: `play_money` or `real_money`. Omit it to get both on your own wagers.
 </ParamField>
 
-<ParamField query="limit" type="integer">
-  Number of results to return per page. Default 20, maximum 500.
+<ParamField query="limit" type="integer" default="20">
+  Number of results to return per page. The maximum is 500. A larger value is lowered to 500, and `pagination.page_size` shows the size that was used.
 </ParamField>
 
-<ParamField query="offset" type="integer">
-  Pagination offset. Number of results to skip before returning results.
+<ParamField query="offset" type="integer" default="0">
+  Number of results to skip. The maximum is 10000. A larger value returns `400` with a message that names `offset`. Narrow the query with `event`, `active`, or `past_bets` instead of paging deeper.
 </ParamField>
 
 ## Response
@@ -56,7 +56,7 @@ GET https://api.futuur.com/v2.0/wagers/
 Returns a paginated list of wager objects.
 
 <ResponseField name="pagination" type="object" required>
-  Page details: `total`, `next`, `previous`, `page_size`, and `offset`. `next` and `previous` are URLs or `null`.
+  Page details: `total`, `next`, `previous`, `page_size`, and `offset`. `next` and `previous` are URLs or `null`. Page until `next` is `null`.
 </ResponseField>
 
 <ResponseField name="results" type="array" required>
@@ -81,7 +81,7 @@ Returns a paginated list of wager objects.
       The market: `id`, `title`, `price`, `status`, and more.
     </ResponseField>
     <ResponseField name="position" type="string" required>
-      Position direction: `long` (in favor of the outcome) or `short` (against).
+      Position direction: `long` (in favor of the market) or `short` (against).
     </ResponseField>
     <ResponseField name="position_display" type="string" required>
       Human-readable position label.
@@ -91,6 +91,42 @@ Returns a paginated list of wager objects.
     </ResponseField>
     <ResponseField name="shares" type="number" required>
       Consolidated shares held in this wager.
+    </ResponseField>
+    <ResponseField name="shares_in_canonical" type="number">
+      Consolidated shares expressed in the event's canonical currency.
+    </ResponseField>
+    <ResponseField name="total_amount" type="number">
+      Net amount paid for the wager: purchases minus what sales returned. Negative if you have taken out more than you paid.
+    </ResponseField>
+    <ResponseField name="roi" type="number | null">
+      Return on investment, as a percentage. `null` on order book events.
+    </ResponseField>
+    <ResponseField name="earnings" type="number | null">
+      Earnings of the wager once it is settled. `null` on order book events.
+    </ResponseField>
+    <ResponseField name="current_profit" type="number">
+      `amount_on_sell` minus `total_amount`. `0` when there is nothing to sell.
+    </ResponseField>
+    <ResponseField name="last_profit" type="number | null">
+      Profit of the last sale or of the resolution. `null` if neither happened.
+    </ResponseField>
+    <ResponseField name="last_sell_amount" type="number | null">
+      Amount of the last sale. Always positive when set.
+    </ResponseField>
+    <ResponseField name="last_purchase" type="string">
+      ISO 8601 datetime of the most recent purchase.
+    </ResponseField>
+    <ResponseField name="last_update" type="string">
+      ISO 8601 datetime of the most recent change to the wager.
+    </ResponseField>
+    <ResponseField name="last_action" type="object">
+      The most recent action on the wager: `action`, `shares`, `price`, `amount`, `currency`, and `created`.
+    </ResponseField>
+    <ResponseField name="actions_count" type="integer | null">
+      Number of actions you triggered on this wager (purchases and sales).
+    </ResponseField>
+    <ResponseField name="claim_status" type="string | null">
+      Reserved for token-based settlement, which is not live. `null` today.
     </ResponseField>
     <ResponseField name="active_purchases" type="array">
       The purchases that make up the open position, oldest first. Each entry has `action`, `shares`, `price`, `amount`, `currency`, and `created`. This list is capped. See [Active purchases are capped](#active-purchases-are-capped).
@@ -119,11 +155,19 @@ Returns a paginated list of wager objects.
   </Expandable>
 </ResponseField>
 
-On order book events, `roi` and `earnings` are `null`.
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `invalid`, `invalid_choice` | A parameter is malformed, or `offset` is above 10000. |
+| 401 | `authentication_failed` | The `Key`, `Timestamp`, or `HMAC` header is present but wrong. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
+
+A request without authentication and without `user` returns an empty list, not an error. `currency_mode=real_money` with another user's `user` ID also returns an empty list.
 
 ## Active purchases are capped
 
-In this list, `active_purchases` holds at most 20 entries per wager: the 20 newest purchases, still oldest first. A position built from many small purchases has more than that, and the rest are left out of the list response.
+In this list, `active_purchases` holds a limited number of entries per wager, 20 today (a platform setting that can change): the newest purchases, still oldest first. A position built from many small purchases can have more than that, and the rest are left out of the list response.
 
 - The cap applies to each wager in `results`, on every request to this endpoint, whatever filters you send.
 - It applies to the `active_purchases` array only. Wagers themselves are not capped, and `limit` and `offset` page through wagers, not through purchases. Paging does not return the older purchases.

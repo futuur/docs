@@ -45,6 +45,14 @@ Each point has:
   `realized` plus `unrealized`.
 </ResponseField>
 
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `Currency is required.`, `Unknown currency.` | `currency` is missing or is not a currency code. The body is `{"currency": "..."}`. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
+
 ## Example
 
 ```bash cURL
@@ -53,4 +61,22 @@ curl --request GET \
   --header "Key: YOUR_PUBLIC_KEY" \
   --header "Timestamp: 1712500000" \
   --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```json Sample response (shortened)
+{
+  "1D": [
+    { "time": 1796976000, "realized": 45.5, "unrealized": 0, "total": 45.5 },
+    { "time": 1796979600, "realized": 45.5, "unrealized": 3.2, "total": 48.7 }
+  ],
+  "1W": [
+    { "time": 1796979600, "realized": 45.5, "unrealized": 3.2, "total": 48.7 }
+  ],
+  "1M": [
+    { "time": 1796979600, "realized": 45.5, "unrealized": 3.2, "total": 48.7 }
+  ],
+  "ALL": [
+    { "time": 1796979600, "realized": 45.5, "unrealized": 3.2, "total": 48.7 }
+  ]
+}
 ```

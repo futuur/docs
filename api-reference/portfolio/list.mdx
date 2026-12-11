@@ -54,15 +54,15 @@ Use `GET https://api.futuur.com/v2.0/portfolio/{id}/` to read one of your positi
 </ParamField>
 
 <ParamField query="ordering" type="string">
-  `created_on`, `last_purchase`, `last_update`, `bet_end_date`, `question`, `shares`, `amount_on_win`, `active_purchases_amount`, or `last_sell_amount`. Prefix with `-` for descending order. Newest purchase comes first by default.
+  `created_on`, `last_purchase`, `recently_bet`, `last_update`, `bet_end_date`, `question` (event title), `profit`, `shares`, `amount_on_win`, `active_purchases_amount`, or `last_sell_amount`. `recently_bet` is the same as `last_purchase`. `profit` sorts by `shares_in_canonical`, the size of the position, not by profit made. Prefix with `-` for descending order. Newest purchase comes first by default.
 </ParamField>
 
-<ParamField query="limit" type="integer">
-  Results per page. Default 20, maximum 500.
+<ParamField query="limit" type="integer" default="20">
+  Results per page. The maximum is 500. A larger value is lowered to 500.
 </ParamField>
 
-<ParamField query="offset" type="integer">
-  Results to skip.
+<ParamField query="offset" type="integer" default="0">
+  Results to skip. The maximum is 10000. A larger value returns `400`. Narrow the query with `event`, `status_group`, or `status` instead of paging deeper.
 </ParamField>
 
 ## Response
@@ -77,6 +77,14 @@ Returns `pagination` and `results`. In addition to the [wager fields](/api-refer
   Category of the event: `id`, `title`, and `slug`.
 </ResponseField>
 
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `invalid`, `invalid_choice` | A parameter is malformed, or `offset` is above 10000. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
+
 ## Example
 
 ```bash cURL
@@ -86,3 +94,26 @@ curl --request GET \
   --header "Timestamp: 1712500000" \
   --header "HMAC: YOUR_HMAC_SIGNATURE"
 ```
+
+```json Sample response (shortened)
+{
+  "pagination": { "total": 1, "next": null, "previous": null, "page_size": 20, "offset": 0 },
+  "results": [
+    {
+      "id": 88201,
+      "status": "purchased",
+      "event": { "id": 901, "title": "Will it rain tomorrow?", "status": "open" },
+      "market": { "id": 3801, "title": "Yes", "status": "open" },
+      "position": "long",
+      "currency": "OOM",
+      "shares": 100.0,
+      "sellable_shares": 60.0,
+      "purchases_amount": 65.0,
+      "amount_on_sell": 71.5,
+      "category": { "id": 12, "title": "Weather", "slug": "weather" }
+    }
+  ]
+}
+```
+
+Here `sellable_shares` is lower than `shares` because 40 shares are in an open ask.

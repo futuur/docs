@@ -35,15 +35,21 @@ GET https://api.futuur.com/v2.0/portfolio/fills/
   Matches event and market titles.
 </ParamField>
 
-<ParamField query="limit" type="integer">
-  Results per page. Default 20, maximum 500.
+<ParamField query="limit" type="integer" default="20">
+  Results per page. The maximum is 500. A larger value is lowered to 500.
 </ParamField>
 
-<ParamField query="offset" type="integer">
-  Results to skip.
+<ParamField query="offset" type="integer" default="0">
+  Results to skip. The maximum is 10000. A larger value returns `400`.
 </ParamField>
 
-An unknown `currency`, `side`, or `role` returns `400`.
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `invalid`, `invalid_choice` | `currency`, `side`, or `role` is unknown, or `offset` is above 10000. The body names the field, for example `{"currency": "Unknown currency."}`. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
 
 ## Response
 
@@ -62,7 +68,7 @@ Returns `pagination` and `results`. Each result has:
 </ResponseField>
 
 <ResponseField name="role" type="string | null">
-  `maker` or `taker`. `null` when there is no fee or rebate.
+  `maker` when the fill earned a rebate, `taker` when it paid a fee. `null` when the fill had neither, for example a maker ask, which earns no rebate.
 </ResponseField>
 
 <ResponseField name="price" type="number" required>
@@ -78,7 +84,7 @@ Returns `pagination` and `results`. Each result has:
 </ResponseField>
 
 <ResponseField name="fee" type="number | null">
-  Fee paid. A negative value is a maker rebate.
+  Fee paid. A negative value is a maker rebate. `null` when the fill had no fee or rebate.
 </ResponseField>
 
 <ResponseField name="currency" type="string" required>
@@ -126,10 +132,10 @@ curl --request GET \
       "created": "2026-12-11T14:22:10Z",
       "side": "buy",
       "role": "taker",
-      "price": 0.65,
+      "price": 0.5125,
       "shares": 100.0,
-      "total": 65.0,
-      "fee": 0.4,
+      "total": 51.25,
+      "fee": 1.25,
       "currency": "OOM",
       "position": "long",
       "event": { "id": 901, "title": "Will it rain tomorrow?", "slug": "will-it-rain-tomorrow" },

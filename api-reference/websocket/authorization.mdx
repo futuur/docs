@@ -19,7 +19,7 @@ POST https://api.futuur.com/v2.0/realtime/auth/
 
 ## Request a token with HMAC
 
-Send the `channel` as a form field and sign it with your HMAC key, like any other request. The string to sign is every parameter — `Key`, `Timestamp`, and `channel` — sorted by name in **case-sensitive code-point order**, so the capitalized `Key` and `Timestamp` come first, then hashed with HMAC-SHA512 using your private key. For `private-user-9` the signed string is exactly:
+Send the `channel` as a form field and sign it with your HMAC key, like any other request. The string to sign is every parameter (`Key`, `Timestamp`, and `channel`) sorted by name in **case-sensitive code-point order**, so the capitalized `Key` and `Timestamp` come first, then hashed with HMAC-SHA512 using your private key. For `private-user-9` the signed string is exactly:
 
 ```
 Key={{your_public_key}}&Timestamp={{current_timestamp}}&channel=private-user-9
@@ -106,21 +106,32 @@ async function getRealtimeToken(channel) {
 
 A JSON body `{"channel":"private-user-9"}` works for session and JWT clients.
 
+| Field | Type | Description |
+|-------|------|-------------|
+| `channel` | string, required | Your own channel, `private-user-{user_id}`. Nothing else is accepted |
+
 The response is:
 
 ```json
 {"token":"<payload>.<signature>"}
 ```
 
-Treat the token as opaque. These errors are plain `{"detail": "..."}` bodies:
+| Field | Type | Description |
+|-------|------|-------------|
+| `token` | string | A signed token for that one channel and your user. It is valid for 5 minutes (300 seconds) and is checked only when you subscribe. Treat it as opaque |
 
-| Status | Meaning |
-|--------|---------|
-| `200` | Token issued |
-| `400` | `channel` is missing |
-| `401` | Not authenticated |
-| `403` | Not your `private-user-{id}` channel, or any other channel |
-| `429` | Throttled (30 requests per minute per user) |
+Errors are plain `{"detail": "..."}` bodies:
+
+| Status | `detail` | Meaning |
+|--------|----------|---------|
+| `200` | | Token issued |
+| `400` | `channel is required` | `channel` is missing or is not a string |
+| `401` | `Authentication credentials were not provided.` | Not authenticated. A request with a bad HMAC signature gets `authentication_failed`: see [Authentication](/authentication) |
+| `403` | `You are not allowed to authorize this channel.` | The channel is not a `private-user-{id}` name, or it is another user's channel |
+| `429` | | Throttled: 30 requests per minute per user |
+| `503` | `Realtime is not configured` | The service cannot sign tokens at the moment. Retry later |
+
+Ask for a token once per connection, right before you subscribe. A token is not reusable across channels, and you do not need a new one to resubscribe on a connection that already holds the subscription.
 
 ## Use the token
 
@@ -238,7 +249,7 @@ API bots call Futuur's channel authorization endpoint:
 POST https://api.futuur.com/v2.0/pusher/auth/
 ```
 
-`POST https://api.futuur.com/v2.0/pusher/user-auth/` is also available and unchanged. Authenticate with HMAC headers (`Key`, `Timestamp`, `HMAC`). The string to sign is every parameter — `Key`, `Timestamp`, `channel_name`, and `socket_id` — sorted by name in **case-sensitive code-point order**, so the capitalized `Key` and `Timestamp` come first:
+`POST https://api.futuur.com/v2.0/pusher/user-auth/` is also available and unchanged (see the end of this section). Authenticate with HMAC headers (`Key`, `Timestamp`, `HMAC`). The string to sign is every parameter (`Key`, `Timestamp`, `channel_name`, and `socket_id`) sorted by name in **case-sensitive code-point order**, so the capitalized `Key` and `Timestamp` come first:
 
 ```
 Key={{your_public_key}}&Timestamp={{current_timestamp}}&channel_name={{channel_name}}&socket_id={{socket_id}}
@@ -322,10 +333,12 @@ const channel = pusher.subscribe("private-user-1");
 
 A user may only subscribe to their own `private-user-{user_id}` channel; any other private or presence channel returns `403`. Your user ID is the `id` in [`GET /me/`](/api-reference/me/information). Public channels (`event` and `event-{event_id}`) do not require authorization.
 
-The endpoint returns `{"auth": "..."}` on success. Its errors are plain `{"detail": "..."}` bodies: `400` when `channel_name` or `socket_id` is missing, `401` when the HMAC check fails, `403` for a channel that is not yours.
+The endpoint returns `{"auth": "..."}` on success. Two of its errors are plain `{"detail": "..."}` bodies: `400` when `channel_name` or `socket_id` is missing, and `403` for a channel that is not yours. A `401` uses the [standard error format](/errors), with code `not_authenticated` when credentials are missing or `authentication_failed` when the HMAC check fails.
+
+`POST https://api.futuur.com/v2.0/pusher/user-auth/` is a different call. It is Pusher user sign-in, not channel authorization: it takes `socket_id` (or `socketId`) and returns the Pusher user-authentication payload for your account. It returns `400` without a `socket_id`, `401` when you are not authenticated, and `503` with `Pusher is not configured` when the service has no Pusher credentials. You do not call it to authorize `private-user-{user_id}`.
 
 ## Related
 
-- [Overview](/api-reference/websocket/overview) — the WebSocket gateway
-- [Channels and events](/api-reference/websocket/channels-and-events) — private user channel events
-- [Authentication](/authentication) — HMAC signing details
+- [Overview](/api-reference/websocket/overview): the WebSocket gateway
+- [Channels and events](/api-reference/websocket/channels-and-events): private user channel events
+- [Authentication](/authentication): HMAC signing details

@@ -1,9 +1,9 @@
 ---
 title: 'Event actions'
-description: 'List all actions (trades) for a specific event.'
+description: 'List the public trading activity of an event: purchases, sales, and settlements, newest first.'
 ---
 
-Retrieve a list of all trading actions that have occurred on a specific event. Real money actions have user information anonymized.
+Retrieve the trading actions on an event, newest first. Use it for an activity feed or to audit fills. Real-money actions are anonymized, and bots and Futuur's own liquidity accounts are left out.
 
 ## Endpoint
 
@@ -14,120 +14,110 @@ GET https://api.futuur.com/v2.0/events/{id}/actions/
 ## Authentication
 
 <Note>
-  This endpoint supports HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers for user-specific filters. See the [authentication guide](/authentication) for signing instructions.
+  No authentication is required. HMAC headers are needed only for `following` and `my_bets`, which are ignored on an unsigned request. See the [authentication guide](/authentication) for signing instructions.
 </Note>
 
 ## Request
 
 <ParamField path="id" type="integer" required>
-  A unique integer value identifying this event.
-</ParamField>
-
-<ParamField query="aggregate_by_orders" type="boolean" default="true">
-  When `true`, groups actions by order. A grouped row is not one fill, so its fill fields are `null`. Set to `false` to get them.
+  The numeric event ID.
 </ParamField>
 
 <ParamField query="currency_mode" type="string">
-  Filter by currency mode. One of `play_money` or `real_money`.
+  `play_money` or `real_money`. Leave it out, or send an empty value, to get both.
+</ParamField>
+
+<ParamField query="aggregate_by_orders" type="boolean" default="true">
+  When `true`, the fills of one order are merged into one row, with summed `shares`, `amount`, and `profit`, the average `price` of the fills, and the time of the last fill. A merged row is not a single fill, so its fill fields (`fill_id` to `fee_rate`) are `null`. Send `false` to get one row per fill, with those fields filled in.
 </ParamField>
 
 <ParamField query="following" type="boolean" default="false">
-  When `true`, returns only actions from users you follow.
+  Signed requests only. When `true`, return only actions of users you follow. This forces play money.
 </ParamField>
 
 <ParamField query="my_bets" type="boolean" default="false">
-  When `true`, returns only your own actions.
+  Signed requests only. When `true`, return only your own actions. Your own list also includes the `conversion` and `conversion_out` rows described below.
 </ParamField>
 
 <ParamField query="search" type="string">
-  Matches a market title, or the username of a play money action. Between 1 and 100 characters.
+  Matches a market title, or the username on a play-money action. 1 to 100 characters. Real-money actions are anonymous, so they match on the market title only.
 </ParamField>
 
-<ParamField query="limit" type="integer">
-  Number of results to return per page. Default 20, maximum 500.
+<ParamField query="limit" type="integer" default="20">
+  Page size. Maximum 500.
 </ParamField>
 
-<ParamField query="offset" type="integer">
-  Number of results to skip.
+<ParamField query="offset" type="integer" default="0">
+  Number of rows to skip. Maximum 10000.
 </ParamField>
+
+The generated schema also lists an `ordering` parameter. It has no effect here: rows are always newest first.
 
 ## Response
 
-Returns `pagination` and `results`, newest first. Each element of `results` is an action:
+A paginated response, newest action first (by `created`, then `id`).
 
-<ResponseField name="id" type="integer" required>
-  Action ID.
+<ResponseField name="pagination" type="object" required>
+  `total`, `next`, `previous`, `page_size`, and `offset`, as on [List events](/api-reference/events/list#response). `total` counts rows after aggregation, and on a long feed it can stop counting at 1,000.
 </ResponseField>
 
-<ResponseField name="action" type="string" required>
-  What happened, for example `purchase`, `sale`, `partial_sale`, `win`, or `lose`. `action_display` is the readable label.
+<ResponseField name="results" type="array" required>
+  Array of action objects.
 </ResponseField>
 
-<ResponseField name="user" type="object" required>
-  The user. Anonymized on real money actions.
-</ResponseField>
+### Action object
 
-<ResponseField name="event" type="object" required>
-  The event.
-</ResponseField>
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Action ID |
+| `action` | string | What happened. See the table below |
+| `action_display` | string | Readable label of `action` |
+| `created` | string | When it happened, ISO 8601 |
+| `user` | object | `{ "id", "username", "picture", "has_custom_picture" }`. On real-money actions `id`, `username`, and `picture` are `null` |
+| `event` | object | The event: `id`, `title`, `slug`, `status`, `is_wagerable`, `resolve_date`, `bet_end_date`, `order_book_enabled`, `resolution_mode`, and `markets_count` (all markets of the event, which can be more than `markets` shows elsewhere) |
+| `market` | object | The market, in the shape of the [market object](/api-reference/events/list#market-object), without `volume_24h_*` and `last_trade_at_*` |
+| `wager` | integer | ID of the position the action belongs to |
+| `position` | string | `long` or `short` |
+| `currency` | string | Currency of the action, such as `OOM` or `USDC` |
+| `shares` | number | Shares of the action. Always positive, except on `conversion` and `conversion_out` rows |
+| `price` | number | Price per share. On a fill it includes the fee. On `win` and `lose` it is the price of the purchase being settled |
+| `amount` | number | Amount of the action. Always positive, except on `conversion` and `conversion_out` rows |
+| `profit` | number or null | The user's profit on this action compared with the active purchases of the position (the latest purchases after any sale), in `currency`. `null` when it has none |
+| `maker_rebate` | number | Rebate the resting order earned on this fill, in `currency`. `0` when none |
+| `fill_id` | integer or null | ID of the fill |
+| `order_id` | integer or null | The order behind the fill |
+| `side` | string or null | `bid` or `ask` |
+| `liquidity_role` | string or null | `maker` for the resting order, `taker` for the order that crossed it |
+| `fee` | number or null | Taker fee of the fill |
+| `rebate` | number or null | Maker rebate of the fill |
+| `fee_rate` | number or null | Taker fee rate of the match, as a fraction |
 
-<ResponseField name="market" type="object" required>
-  The market.
-</ResponseField>
+The fill fields (`fill_id`, `order_id`, `side`, `liquidity_role`, `fee`, `rebate`, `fee_rate`) are `null` on merged rows, and on rows that are not an order book fill, such as `win` and `lose`.
 
-<ResponseField name="position" type="string" required>
-  `long` or `short`.
-</ResponseField>
+### Action types
 
-<ResponseField name="price" type="number" required>
-  Price of the action. On a fill, this price includes the fee.
-</ResponseField>
+| `action` | Meaning |
+|---|---|
+| `purchase` | Shares bought |
+| `sale` | The whole position sold |
+| `partial_sale` | Part of the position sold |
+| `win` | The market resolved in favor of the position and it was paid |
+| `lose` | The market resolved against the position |
+| `cancel` | The event or market was cancelled and the stake refunded |
+| `reverse` | A resolution was reversed |
+| `sale_reverse` | A sale was reversed |
+| `merge` | Coming soon. Shares closed by merging opposite positions of a complete set. See [Merge a complete set](/guides/merge-complete-set) |
+| `conversion`, `conversion_out` | A position moved to another currency. Only in your own `my_bets` list. On these rows `shares`, `amount`, and `price` are signed: they show what the row adds to or takes from the position |
+| `disable` | Never listed |
 
-<ResponseField name="shares" type="number" required>
-  Shares of the action.
-</ResponseField>
+## Errors
 
-<ResponseField name="amount" type="number" required>
-  Amount of the action.
-</ResponseField>
-
-<ResponseField name="currency" type="string" required>
-  Currency code.
-</ResponseField>
-
-<ResponseField name="created" type="string" required>
-  ISO 8601 datetime.
-</ResponseField>
-
-<ResponseField name="fill_id" type="integer | null">
-  ID of the order book fill.
-</ResponseField>
-
-<ResponseField name="order_id" type="integer | null">
-  The order behind the fill.
-</ResponseField>
-
-<ResponseField name="side" type="string | null">
-  `bid` or `ask`.
-</ResponseField>
-
-<ResponseField name="liquidity_role" type="string | null">
-  `maker` or `taker`.
-</ResponseField>
-
-<ResponseField name="fee" type="number | null">
-  Taker fee of the fill.
-</ResponseField>
-
-<ResponseField name="rebate" type="number | null">
-  Maker rebate of the fill.
-</ResponseField>
-
-<ResponseField name="fee_rate" type="number | null">
-  Taker fee rate of the match.
-</ResponseField>
-
-The fill fields (`fill_id` to `fee_rate`) are `null` when the row is not one order book fill.
+| Status | Code | Cause |
+|---|---|---|
+| 400 | `invalid_choice` | `currency_mode` is not `play_money`, `real_money`, or empty |
+| 400 | `max_length` | `search` is longer than 100 characters |
+| 400 | `invalid` | `offset` is above 10000 |
+| 404 | `not_found` | No event has this ID |
 
 ## Example
 
@@ -137,9 +127,7 @@ The fill fields (`fill_id` to `fee_rate`) are `null` when the row is not one ord
 curl -G "https://api.futuur.com/v2.0/events/12345/actions/" \
   --data-urlencode "currency_mode=play_money" \
   --data-urlencode "aggregate_by_orders=false" \
-  -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1712500000" \
-  -H "HMAC: YOUR_HMAC_SIGNATURE"
+  --data-urlencode "limit=2"
 ```
 
 ```python Python
@@ -147,17 +135,62 @@ import requests
 
 response = requests.get(
     "https://api.futuur.com/v2.0/events/12345/actions/",
-    params={"currency_mode": "play_money", "aggregate_by_orders": "false"},
-    headers={
-        "Key": "YOUR_PUBLIC_KEY",
-        "Timestamp": "1712500000",
-        "HMAC": "YOUR_HMAC_SIGNATURE",
-    },
+    params={"currency_mode": "play_money", "aggregate_by_orders": "false", "limit": 2},
 )
 
-actions = response.json()["results"]
-for action in actions:
-    print(action)
+for action in response.json()["results"]:
+    print(action["created"], action["action"], action["shares"], "@", action["price"])
 ```
 
 </CodeGroup>
+
+```json Sample response (200 OK)
+{
+  "pagination": {
+    "total": 361,
+    "next": "https://api.futuur.com/v2.0/events/12345/actions/?aggregate_by_orders=false&currency_mode=play_money&limit=2&offset=2",
+    "previous": null,
+    "page_size": 2,
+    "offset": 0
+  },
+  "results": [
+    {
+      "id": 90211,
+      "market": { "id": 67890, "title": "Yes", "status": "active", "price": { "OOM": 0.55 } },
+      "event": {
+        "id": 12345,
+        "title": "Will the Fed cut rates in December?",
+        "slug": "will-the-fed-cut-rates-in-december",
+        "status": "open",
+        "is_wagerable": true,
+        "resolve_date": null,
+        "bet_end_date": "2026-12-17T19:00:00Z",
+        "order_book_enabled": true,
+        "resolution_mode": "exclusive",
+        "markets_count": 2
+      },
+      "user": { "id": 4410, "username": "trader1", "picture": null, "has_custom_picture": false },
+      "action": "purchase",
+      "price": 0.5125,
+      "shares": 100.0,
+      "created": "2026-12-11T09:30:00Z",
+      "action_display": "purchase",
+      "wager": 77120,
+      "amount": 51.25,
+      "profit": null,
+      "currency": "OOM",
+      "position": "long",
+      "maker_rebate": 0,
+      "fill_id": 5521,
+      "order_id": 33010,
+      "side": "bid",
+      "liquidity_role": "taker",
+      "fee": 1.25,
+      "rebate": 0,
+      "fee_rate": 0.05
+    }
+  ]
+}
+```
+
+The sample is shortened. `market` has all the fields of a market object.

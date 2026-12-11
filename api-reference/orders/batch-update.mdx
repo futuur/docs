@@ -11,7 +11,7 @@ Partial failures do not block successful updates in the same batch. If the repla
   **Play money (`OOM`) updates need a signature.** An update places a new order, so each `OOM` item needs its own [signed intent fields](/api-reference/orders/create#signed-intent-fields), signed over the replacement's `market`, `side`, `position`, `price`, and `shares`. Send `price` and `shares` in the item so you know what you sign. This applies even when you change only `expired_at`. The nonce is one counter per Safe, so we recommend requoting `OOM` orders one at a time: [cancel](/api-reference/orders/cancel), then create a new signed order. `USDC`, `USDT`, and `USD` items need HMAC only.
 </Warning>
 
-Only `open` orders can be updated. An order that is `processing` returns `Order is being processed.` for that item.
+Only your own orders that are still working can be updated. An order that is still being processed can fail with `Order is being processed.` An order that is not yours, is already finished, or cannot be updated for any other reason fails with `Order not found or not updatable.` The same limits as [Create order](/api-reference/orders/create#limits-and-validation) apply to the replacement.
 
 ## Endpoint
 
@@ -28,28 +28,31 @@ POST https://api.futuur.com/v2.0/orders/batch-update/
 ## Headers
 
 <ParamField header="Idempotency-Key" type="string">
-  Optional. A unique value chosen by the client for a logical operation. Replaying the same `POST` with the same key and the same JSON body returns the stored response without applying duplicate updates. A different body produces a new fingerprint, so requoting is not blocked.
+  Optional. A unique value chosen by the client for a logical operation. Replaying the same `POST` with the same key and the same JSON body within 24 hours returns the stored response without applying duplicate updates. A replay while the first request is running returns `409` `idempotency_key_in_progress`. Only `2xx` responses are stored. A different body produces a new fingerprint, so requoting is not blocked. See [Create order](/api-reference/orders/create#headers) for the full rules.
 </ParamField>
 
 ## Request
 
 <ParamField body="orders" type="object[]" required>
-  An array of 1 to 20 update objects. Each entry must include the `id` of an open order plus the fields to change.
+  An array of 1 to 20 update objects. An empty array or more than 20 entries returns `400` for the whole request. Each entry must include the `id` of an open order plus at least one field to change.
   <Expandable title="update properties">
     <ResponseField name="id" type="integer" required>
       ID of the open limit order to update.
     </ResponseField>
     <ResponseField name="shares" type="string">
-      Updated number of shares. Submitted as a decimal string.
+      Updated number of shares, greater than `0.02`. Submitted as a decimal string. When omitted the replacement keeps the shares still remaining on the order. On an ask, `"max"` sells your sellable shares, with `max_shares` as an optional cap.
+    </ResponseField>
+    <ResponseField name="max_shares" type="string">
+      Optional cap on the shares sold when `shares` is `"max"`.
     </ResponseField>
     <ResponseField name="price" type="string">
-      Updated limit price between 0 and 1. Submitted as a decimal string.
+      Updated limit price from `0.01` to `0.99`, with at most two decimals. Submitted as a decimal string. When omitted the replacement keeps the old price.
     </ResponseField>
     <ResponseField name="expired_at" type="string | null">
-      Updated ISO 8601 expiration datetime. Use `null` to remove expiration.
+      Updated ISO 8601 expiration datetime. Use `null` to remove expiration. When the key is left out the replacement keeps the old value.
     </ResponseField>
     <ResponseField name="time_in_force" type="string">
-      `gtc` or `ioc`. When omitted the replacement keeps the existing value.
+      `gtc` or `ioc`, not case sensitive. When omitted the replacement keeps the existing value.
     </ResponseField>
     <ResponseField name="post_only" type="boolean">
       When omitted the replacement keeps the existing value. See [Post-only orders](/concepts/orders#post-only-orders).
@@ -57,8 +60,11 @@ POST https://api.futuur.com/v2.0/orders/batch-update/
     <ResponseField name="order_intent_signature, order_intent_expiry, order_intent_nonce, max_usdc_raw, chain_id" type="mixed">
       The signed intent fields for the replacement. Required for `OOM` orders.
     </ResponseField>
+    <ResponseField name="cancel_conflicting_orders" type="boolean" default="false">
+      When `true`, your other open orders that conflict with the replacement are canceled before it is placed.
+    </ResponseField>
     <ResponseField name="market, side, position, currency" type="mixed">
-      Optional. The replacement keeps the existing value of any field you leave out. At least one field besides `id` is required.
+      Optional. The replacement keeps the existing value of any field you leave out. An item needs at least one field to change: `market`, `price`, `shares`, `max_shares`, `currency`, `position`, `side`, `time_in_force`, `expired_at`, or `post_only`. Otherwise it fails with `At least one field to update is required.` An `event` that does not match the market fails the item. While new `USDT` and `USD` orders are closed, an update whose result is a `USDT` or `USD` order fails with `order_currency_closed` under `currency`.
     </ResponseField>
   </Expandable>
 </ParamField>
@@ -84,8 +90,23 @@ Returns `200 OK` with one result per submitted update, in the same order as the 
 </ResponseField>
 
 <ResponseField name="errors" type="any">
-  The reason this update failed. Present when `success` is `false`. A string, or an object: field-level issues, or `detail` and `code` for a failed signed-intent check. A failed item sometimes also has a `code` next to `errors`.
+  The reason this update failed. Present when `success` is `false`. A string, or an object: field-level issues, or `detail` and `code` for a failed signed-intent check. A failed item sometimes also has a `code` next to `errors`: the error code, when the failure has exactly one (for example `order_currency_closed`).
 </ResponseField>
+
+## Errors
+
+A failed item is reported inside the array with status `200`. The request as a whole fails with:
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `required`, `not_a_list`, `min_length`, `max_length` | `orders` is missing, empty, or has more than 20 entries. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 403 | `UserUnconfirmedEmail` | The account email is not confirmed. |
+| 409 | `idempotency_key_in_progress` | An earlier request with the same `Idempotency-Key` is still running. |
+| 429 | `throttled` | The create limit was reached (30 a minute today, shared with create and batch create). A batch counts as one request. |
+| 503 | `trading_halted` | Trading is halted. Cancels still work. |
+
+For a failed item, `errors` carries the same errors as [Create order](/api-reference/orders/create#error-codes).
 
 ## Example
 

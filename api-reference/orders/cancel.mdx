@@ -38,11 +38,22 @@ Otherwise:
 | `processing` (being matched or settling) | `403` with code `LimitOrderBeingProcessing`. Retry shortly. |
 | `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired` | `404` with code `not_found`. |
 | Not yours, or does not exist | `404` with code `not_found`. |
-| On an event that is no longer open | `404` with code `not_found`. |
+| On an event that is no longer open (for example stopped or paused) | `404` with code `not_found`. Use [Batch cancel](/api-reference/orders/batch-cancel) or [Cancel all orders](/api-reference/orders/cancel-all) for these. |
 
 <Warning>
   A `404` does not tell you whether the order filled or was canceled. Read its final state from [List orders](/api-reference/orders/list) with the matching `status` filter.
 </Warning>
+
+Cancels are not blocked by a trading halt, and they have their own, higher limit (2000 a minute today). A cancel never needs a signature.
+
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 403 | `LimitOrderBeingProcessing` | The order is `processing`. Retry shortly. |
+| 404 | `not_found` | The order does not exist, is not yours, is not open, or is on an event that is no longer open. |
+| 429 | `throttled` | Too many cancel requests. |
 
 ## Example
 

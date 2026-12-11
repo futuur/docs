@@ -1,9 +1,9 @@
 ---
 title: 'Price history'
-description: 'Get historical price data for an event.'
+description: 'Get the price history of every market of an event as timestamped points.'
 ---
 
-Retrieve historical price data for all markets within a specific event.
+Retrieve the recorded price of every market of an event, one series per market. Use it for a history table or a custom chart. To draw a chart on an even time grid, use [Event chart](/api-reference/events/chart).
 
 ## Endpoint
 
@@ -13,23 +13,66 @@ GET https://api.futuur.com/v2.0/events/{id}/price_history/
 
 ## Authentication
 
-<Note>
-  This endpoint supports optional HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers for authenticated requests. See the [authentication guide](/authentication) for signing instructions.
-</Note>
+No authentication is required for this endpoint. HMAC headers are ignored.
 
-## Request
+## Parameters
 
 <ParamField path="id" type="integer" required>
-  A unique integer value identifying this event.
+  The numeric event ID.
 </ParamField>
 
-<ParamField query="currency_mode" type="string" default="play_money">
-  Currency mode for price history. One of `play_money` or `real_money`.
+<ParamField query="currency_mode" type="string" required>
+  `play_money` or `real_money`. It picks which price history is returned. Omitting it returns `400` with code `required`.
+</ParamField>
+
+<ParamField query="time_interval" type="string" default="all_time">
+  How far back to go from now. Any other value returns `400` with code `invalid_choice`.
+
+  | Value | Window |
+  |---|---|
+  | `day` | Last 1 day |
+  | `week` | Last 7 days |
+  | `month` | Last 31 days |
+  | `year` | Last 365 days |
+  | `all_time` | Since the event was created |
+
+  The `time_interval` object on [Retrieve event](/api-reference/events/retrieve) says which intervals are worth requesting for a young event.
 </ParamField>
 
 ## Response
 
-Returns historical price data points for each market in the event.
+A bare JSON array with one object per market that is not disabled. It is not paginated.
+
+<ResponseField name="name" type="string" required>
+  Market title.
+</ResponseField>
+
+<ResponseField name="data" type="array" required>
+  Price points of the market, oldest first. Empty when the event has no recorded prices in the window.
+  <Expandable title="Point properties">
+    <ResponseField name="x" type="string" required>
+      Time of the snapshot in UTC, formatted `YYYY-MM-DDTHH:MM:SS.0` with no timezone suffix.
+    </ResponseField>
+    <ResponseField name="y" type="integer" required>
+      Price as a whole-number percentage. A price of 0.557 is `55`: the value is cut, not rounded.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+Notes on the data:
+
+- Points are snapshots of the event's prices, so they are not evenly spaced.
+- If the window holds more than 1000 snapshots, the response keeps only the last snapshot of each day.
+- Markets follow the order of the event: highest price first, or the editor's custom order when the event uses one.
+- Each snapshot adds one point to every market it contains, so series usually share the same `x` values. A market added later starts later.
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 400 | `required` | `currency_mode` is missing |
+| 400 | `invalid_choice` | `currency_mode` or `time_interval` has an unknown value |
+| 404 | `not_found` | No event has this ID, or you cannot see it |
 
 ## Example
 
@@ -37,7 +80,8 @@ Returns historical price data points for each market in the event.
 
 ```bash cURL
 curl -G "https://api.futuur.com/v2.0/events/12345/price_history/" \
-  --data-urlencode "currency_mode=play_money"
+  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "time_interval=week"
 ```
 
 ```python Python
@@ -45,11 +89,31 @@ import requests
 
 response = requests.get(
     "https://api.futuur.com/v2.0/events/12345/price_history/",
-    params={"currency_mode": "play_money"},
+    params={"currency_mode": "play_money", "time_interval": "week"},
 )
 
-history = response.json()
-print(history)
+for series in response.json():
+    last = series["data"][-1] if series["data"] else None
+    print(series["name"], last)
 ```
 
 </CodeGroup>
+
+```json Sample response
+[
+  {
+    "name": "Yes",
+    "data": [
+      { "x": "2026-12-10T21:26:05.0", "y": 52 },
+      { "x": "2026-12-11T05:21:29.0", "y": 55 }
+    ]
+  },
+  {
+    "name": "No",
+    "data": [
+      { "x": "2026-12-10T21:26:05.0", "y": 47 },
+      { "x": "2026-12-11T05:21:29.0", "y": 44 }
+    ]
+  }
+]
+```

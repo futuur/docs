@@ -30,7 +30,7 @@ response = requests.get(f"{BASE}/wagers/", params=query, headers=sign(query))
 wagers = response.json()["results"]
 for wager in wagers:
     print(
-        f"Wager {wager['id']} — Market: {wager['market']['id']}, "
+        f"Wager {wager['id']}, Market: {wager['market']['id']}, "
         f"Shares: {wager['shares']}, Position: {wager['position']}"
     )
 ```
@@ -54,10 +54,10 @@ The response includes each wager's `market`, the number of `shares` you hold, an
 
 Identify the wager you want to sell. Note the following fields from the wager response:
 
-- **`market.id`** — the market ID you'll use in the sell order
-- **`shares`** — the total number of shares you hold (your maximum sell quantity)
-- **`position`** — `long` if you bet the outcome happens, `short` if you bet against it
-- **`currency`** — the currency the wager was placed in
+- **`market.id`**: the market ID you'll use in the sell order
+- **`shares`**: the total number of shares you hold. Shares in your open asks, and shares you sold whose fill has not settled, are not free to sell. [`GET /portfolio/`](/api-reference/portfolio/list) shows the free amount in `sellable_shares`
+- **`position`**: `long` if you bet the market resolves true, `short` if you bet against it
+- **`currency`**: the currency the wager was placed in
 
 Send an explicit share count with at most two decimals. Round down, so you never ask for more than you hold. Do not use `shares: "max"` in `OOM`.
 
@@ -87,7 +87,7 @@ print(f"Selling {shares_held} shares on market {market_id} ({position} position)
 
 <Step title="Place an ask (sell) order">
 
-To sell, create an order with `side="ask"`. Match the `position` field to the position type you hold — `long` for long shares, `short` for short shares.
+To sell, create an order with `side="ask"`. Match the `position` field to the position type you hold: `long` for long shares, `short` for short shares.
 
 Send `time_in_force="ioc"` with the lowest `price` you accept to sell immediately, or leave the default (`gtc`) to rest a limit sell on the book. `OOM` has no market sell (`price=null`).
 
@@ -147,7 +147,9 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
   }'
 ```
 
-Your open asks reserve shares. If a new ask needs reserved shares, the API returns `OrderBookConflictingOrders`. Cancel the old ask, or add `cancel_conflicting_orders: true`.
+Your open asks reserve shares. If a new ask needs reserved shares, the API returns `OrderBookConflictingOrders`. Cancel the old ask, or add `cancel_conflicting_orders: true`. If you ask for more than you hold, minus shares you already sold that have not settled, the API returns `OrderBookNotEnoughSharesForAsk`. A sell on a market where you hold nothing on that position returns `OrderBookNotWagerForAsk`.
+
+A resting ask does not match your own bids when you send it as `ioc`. A `gtc` ask can match your own resting bid. See [Matching your own orders](/concepts/orders#matching-your-own-orders).
 
 </Step>
 
@@ -216,14 +218,18 @@ order = place_order({
 
 | Position | What it means | How to sell |
 |---|---|---|
-| Long (`"long"`) | You bet the outcome **happens** | Place `side="ask"`, `position="long"` |
-| Short (`"short"`) | You bet the outcome **does not happen** | Place `side="ask"`, `position="short"` |
+| Long (`"long"`) | You bet the market resolves true | Place `side="ask"`, `position="long"` |
+| Short (`"short"`) | You bet the market does not resolve true | Place `side="ask"`, `position="short"` |
 
 Always match the `position` field in your sell order to the position type you hold. An ask without a position on that side returns `OrderBookNotWagerForAsk`.
 
 ## Real money positions
 
 `USDC`, `USDT`, and `USD` positions are also sold with an `ask` order on `POST /orders/`. They need HMAC only, with no signature. `USDC` on chain is coming soon.
+
+In a real money currency, `shares` can be the string `"max"` on an ask. It sells everything you can sell now (your `sellable_shares`), and `max_shares` caps it. `"max"` needs a `price`. If nothing is sellable, the API returns `NoSellableShares`. Use an explicit share count in `OOM`.
+
+While new `USDT` and `USD` orders are closed, an ask in those currencies returns `order_currency_closed`. See [Create order](/api-reference/orders/create#request).
 
 ## Cancelling an unfilled limit sell
 

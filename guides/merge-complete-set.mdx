@@ -190,7 +190,8 @@ That account held 2 long and 6 short. The merge closed 2 of each, paid $2, and l
 
 | Code | HTTP | When |
 |---|---|---|
-| `not_enabled` | 403 | The flag is off, or the account is not the house market maker and not allowlisted. |
+| `not_enabled` | 403 | Merge is not enabled for the account. Only the house market maker and allowlisted accounts can call it. |
+| `account_excluded_from_onchain` | 403 | The account is excluded from on-chain money, so its shares cannot be merged out of the Pool. |
 | `real_money_not_allowed` | 403 | An HMAC caller merges `USDC` without real-money API access. |
 | `invalid_amount` | 400 | `outcome` or `currency` is missing, or `amount` is not `max` or a positive size. |
 | `not_found` | 404 | That market id does not exist. |
@@ -202,4 +203,4 @@ That account held 2 long and 6 short. The merge closed 2 of each, paid $2, and l
 | `merge_in_progress` | 400 | This idempotency key is already running. |
 | `collateral_failed` | 400 | On-chain or tokenized payment failed. Shares stay where they were. |
 
-Error bodies are `{ "code", "detail" }`.
+Error bodies are `{ "code", "detail" }`. The quote (`GET`) returns the same `not_enabled`, `real_money_not_allowed`, `invalid_amount`, and `not_found` errors. An `idempotency_key` you omit is generated for you, so a retry without a key is a new merge.

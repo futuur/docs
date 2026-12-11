@@ -1,9 +1,9 @@
 ---
 title: "Events & Markets"
-description: "Understand events, binary markets, and long/short positions in Futuur."
+description: "Understand events, markets, prices per currency, statuses, resolution modes, and long/short positions in Futuur."
 ---
 
-An **event** is a prediction question that you can bet on — for example, "Who will win the 2024 US Presidential Election?" or "Will Bitcoin exceed $100,000 by end of year?" Each event has one or more **markets**, which are the outcomes you can trade.
+An **event** is a prediction question that you can bet on, for example "Who will win the 2024 US Presidential Election?" or "Will Bitcoin exceed $100,000 by end of year?" Each event has one or more **markets**, which are the outcomes you can trade. You read events from the [events endpoints](/api-reference/events/list) and trade on their markets through [orders](/concepts/orders).
 
 <Note>
   The API uses the term `markets` for what were previously called "Outcomes" in older versions of the API. Events were previously called "Questions."
@@ -11,95 +11,168 @@ An **event** is a prediction question that you can bet on — for example, "Who 
 
 ## Events
 
-An event defines the question, the resolution criteria, and the timeframe. Key fields on an event object include:
+An event defines the question, the resolution criteria, and the timeframe. These are the fields you use most. The [event reference](/api-reference/events/list#event-object) lists all of them.
 
 | Field | Description |
 |---|---|
-| `id` | Unique identifier |
+| `id` | Unique identifier. Use it in every path under `/events/{id}/` |
 | `title` | The prediction question |
-| `slug` | URL-friendly identifier |
+| `slug` | URL-friendly identifier. It is not accepted in paths |
 | `status` | Current state: `open`, `stopped`, `resolved`, `cancelled`, `paused`, or `reversed` |
-| `category` | Array of category objects the event belongs to |
-| `markets` | Array of outcome markets |
+| `is_wagerable` | `true` when you can place orders now. Check this instead of reading dates yourself |
+| `category` | The category path of the event, from the root category down to its own category. For example Finance, then Crypto, then Bitcoin |
+| `tags` | Tags of the event, each with a `name` and a `slug` |
+| `markets` | Array of the event's markets |
 | `bet_start_date` | When betting opens |
-| `bet_end_date` | When betting closes |
+| `bet_end_date` | When betting closes. `null` for events with no close time |
+| `event_start_date`, `event_end_date` | When the underlying real-world event starts and ends, for live events such as matches |
 | `resolve_date` | When the event was resolved |
+| `resolution_mode` | Whether one market wins or several (see below) |
+| `resolution` | ID of the winning market on a resolved `exclusive` event |
 | `markets_correlation` | How markets relate to each other (see below) |
-| `description` | Full question details and resolution criteria |
-| `event_start_date` | When the underlying event starts (for live events) |
+| `available_currencies` | Currencies you can trade on the event. `OOM` is play money |
+| `canonical_currency` | The currency that all real-money bets on the event settle in |
+| `real_currency_available` | `true` when the event accepts real money |
+| `order_book_enabled` | `true` when the event trades through the order book. Orders on an event where it is `false` are refused with `403` `OrderBookNotEnabled` |
+| `description` | Full question details and resolution criteria. HTML, on [Retrieve event](/api-reference/events/retrieve) only |
 
 ### Event statuses
 
 <AccordionGroup>
   <Accordion title="open">
-    The event is active and accepting bets. You can place, modify, and cancel orders.
+    The event is active. You can place orders while `is_wagerable` is `true`, that is after `bet_start_date` and before `bet_end_date`. An event past its `bet_end_date` keeps the status `open` with `is_wagerable` set to `false` until it is resolved.
   </Accordion>
   <Accordion title="stopped">
-    Trading has stopped — `bet_end_date` has passed — but the event has not yet resolved. No new orders are accepted.
+    Futuur halted the event, and it has not resolved. No new orders are accepted. This is not set automatically when `bet_end_date` passes. Stopped events are not in [List events](/api-reference/events/list), but you can read them by ID.
   </Accordion>
   <Accordion title="resolved">
     The outcome has been determined. Winning wagers are paid out and losing wagers are settled. The event is read-only.
   </Accordion>
   <Accordion title="cancelled">
-    The event was cancelled and will not resolve normally.
+    The event was cancelled and will not resolve normally. Open positions are refunded. Cancelled events are not in [List events](/api-reference/events/list), but you can read them by ID, with a `cancellation_reason`.
   </Accordion>
   <Accordion title="paused">
-    Trading is temporarily paused on this event.
+    Trading is temporarily paused on this event. Existing positions stay valid.
   </Accordion>
   <Accordion title="reversed">
-    A previous resolution was reversed.
+    A previous resolution was reversed. The event waits for a new resolution.
   </Accordion>
 </AccordionGroup>
 
+### Event timeline
+
+The dates decide whether you can trade. Take an event with `bet_start_date` 1 Nov 2026 12:00 UTC and `bet_end_date` 17 Dec 2026 19:00 UTC:
+
+| Moment | `status` | `is_wagerable` | In the default list |
+|---|---|---|---|
+| 31 Oct 2026 | `open` | `false` | No, betting has not started |
+| 1 Dec 2026 | `open` | `true` | Yes |
+| 17 Dec 2026, 19:30 UTC | `open` | `false` | Yes, for 90 minutes after `bet_end_date` |
+| 17 Dec 2026, 21:00 UTC | `open` | `false` | No. Find it with `pending_resolution=true` |
+| After an editor resolves it | `resolved` | `false` | No. Find it with `resolved_only=true` |
+
+## Resolution mode
+
+`resolution_mode` says how the markets of an event resolve. Read it before you build anything that depends on settlement.
+
+| Value | Meaning | Example |
+|---|---|---|
+| `exclusive` | Exactly one market resolves to long. When the event resolves, `resolution` holds the ID of the winner and every other market resolves to short | "Who will win the election?" |
+| `non_exclusive` | Several markets can resolve to long. Each market has its own rules and resolves on its own, so read `resolution` on each market. The event's own `resolution` stays `null` | "Which prices will Bitcoin hit in 2026?" with markets 100,000, 120,000, and 140,000 |
+
+## Markets correlation
+
+The `markets_correlation` field describes whether the markets of an event are related. It is a label for the event, not a pricing rule: read each market's `price` and order book instead of inferring prices from it.
+
+<CardGroup cols={2}>
+  <Card title="Independent" icon="unlink">
+    Each market is separate from the others. This is the default.
+  </Card>
+  <Card title="Linked" icon="link">
+    The markets are correlated and influence each other, such as the outcomes of one match. A linked event must have `resolution_mode` set to `exclusive`.
+  </Card>
+</CardGroup>
+
+Do not assume that prices of an event sum to 1 because it is linked. Read each market's `price`.
+
 ## Markets
 
-Each market represents a possible outcome within an event. For a binary event like "Will X happen?", there are typically two markets: Yes and No. For multi-outcome events, there can be many markets.
+Each market represents a possible outcome within an event. For a binary event like "Will X happen?", there are typically two markets: Yes and No. For multi-outcome events, there can be many markets. A market has a **long** side (it happens) and a **short** side (it does not).
 
 Key fields on a market object include:
 
 | Field | Description |
 |---|---|
-| `id` | Unique identifier |
+| `id` | Unique identifier. Use it for the [order book](/api-reference/markets/order-book) and for orders |
 | `title` | The outcome name |
-| `price` | Current price (probability) between 0 and 1, as an object keyed by currency, for example `{"OOM": 0.55, "USDC": 0.54}` |
+| `title_verbose` | The full name, `Event title - Market title` |
+| `status` | `active`, `paused`, or `resolved` |
+| `price` | Current price (probability) of the long position, between 0 and 1. It is an object keyed by currency, for example `{"OOM": 0.55, "USDC": 0.54}` |
+| `long_label`, `short_label` | The names of the two positions, such as `Yes` and `No`, or `Up` and `Down` |
+| `position_labels` | Which label pair the market uses: `yesno`, `updown`, or `custom` |
+| `resolution` | The label of the winning position once resolved, such as `Yes`. `-` before that |
+| `volume_play_money`, `volume_real_money` | Total traded volume |
+| `volume_24h_play_money`, `volume_24h_real_money` | Volume over the last 24 hours |
+| `last_trade_at_play_money`, `last_trade_at_real_money` | Time of the latest trade |
 | `liquidity_play_money` | Sum of shares in open orders (play money) |
 | `liquidity_real_money` | Sum of shares in open orders (real money) |
-| `depth_play_money` | Shares in orders priced 0.45–0.55 (play money) |
-| `depth_real_money` | Shares in orders priced 0.45–0.55 (real money) |
+| `depth_play_money` | Shares in orders priced 0.45 to 0.55 (play money) |
+| `depth_real_money` | Shares in orders priced 0.45 to 0.55 (real money) |
 
-## Markets correlation
+### Prices per currency
 
-The `markets_correlation` field on an event defines how the markets within it relate to each other:
+Play money and real money have separate order books, so a market has one price per currency. `price` is keyed by `OOM` (play money) and by the event's `canonical_currency` (real money), limited to the event's `available_currencies`. On a play-money-only event it has the `OOM` key only. Always read the key of the currency you trade. A price of `0.55` means the market sees a 55% chance that the event happens.
 
-<CardGroup cols={2}>
-  <Card title="Linked prices" icon="link">
-    Markets are correlated. The sum of all market prices equals 1, and placing a bet on one market automatically affects the prices of other markets in the same event. This is the default correlation type.
-  </Card>
-  <Card title="Independent" icon="unlink">
-    Markets operate independently. Each market's price is calculated separately, and betting on one market does not affect others.
-  </Card>
-</CardGroup>
+### Market statuses
 
-The correlation type determines how prices are calculated and how bets impact market dynamics within an event.
+| Status | Meaning |
+|---|---|
+| `active` | Orders are accepted |
+| `paused` | No new orders. Existing positions stay valid |
+| `resolved` | The market has its result. `resolution` holds the winning label |
+| `stopped`, `cancelled`, `reversed` | Exist in the system but are never returned by the API |
+
+### Reading markets
+
+There is no endpoint to list markets or to fetch one by ID. You get markets inside their event, from [List events](/api-reference/events/list) or [Retrieve event](/api-reference/events/retrieve). To see resting orders of one market, call [`GET /markets/{id}/book/`](/api-reference/markets/order-book).
+
+The event list returns only the markets that Futuur shows in lists. Retrieve event returns every visible market. Active markets come first. The rest are ordered by price, or by an editor's custom order.
 
 ## Positions: Long and Short
 
 When you place an order, you take a **position** on a market outcome:
 
-- **Long** — You believe this outcome will happen. You profit if the market resolves in favor of this outcome.
-- **Short** — You believe this outcome will not happen. You profit if the market resolves against this outcome.
+- **Long**: You believe this outcome will happen. You profit if the market resolves in favor of this outcome.
+- **Short**: You believe this outcome will not happen. You profit if the market resolves against this outcome.
 
-## Hourly Up/Down crypto events
+## Crypto Up or Down events
 
-Hourly Up/Down crypto events are listed with Crypto Prices. Use the `category_slug` parameter to filter them:
+Futuur runs automated Up or Down series for Bitcoin, Ethereum, and Solana against USDT. Each series has its own category, under the root category `crypto-prices`. Use the `category_slug` parameter of [List events](/api-reference/events/list) to filter them.
 
-- `category_slug=bitcoin-hourly,ethereum-hourly,solana-hourly` returns those three series
-- `category_slug=crypto-prices` returns them together with the other Crypto Prices events
+| Window | Bitcoin | Ethereum | Solana |
+|---|---|---|---|
+| 5 minutes | `bitcoin-5min` | `ethereum-5min` | `solana-5min` |
+| 15 minutes | `bitcoin-15min` | `ethereum-15min` | `solana-15min` |
+| 1 hour | `bitcoin-hourly` | `ethereum-hourly` | `solana-hourly` |
+| 1 day | `bitcoin-daily` | `ethereum-daily` | `solana-daily` |
 
-The list includes unresolved events for up to 90 minutes after `bet_end_date`, so a series can return the hour that just closed and the current hour. Keep rows whose `bet_end_date` is still in the future to take only the hour that is still taking bets.
+The event title carries the price to beat, for example "Bitcoin Up or Down: Price to beat $97,250.00 - 1 hr". An event resolves from Binance prices only:
+
+- 5-minute, 15-minute, and hourly events resolve to **Up** if the close of the window's own candle is at or above its open, and to **Down** otherwise.
+- Daily events run from noon to noon New York time. They resolve to **Up** if the 1-minute close at the end is at or above the 1-minute close at the start, and to **Down** otherwise.
+
+The rules text of each event is in its `description`. For window timing, the `event_extra_data` keys, and a code sample, see [Crypto Up/Down series](/concepts/crypto-up-down).
+
+Examples:
+
+- `category_slug=bitcoin-hourly,ethereum-hourly,solana-hourly` returns the three hourly series
+- `category_slug=crypto-prices` returns all of them together with the other Crypto Prices events
+
+The list includes unresolved events for up to 90 minutes after `bet_end_date`, so a series can return the hour that just closed and the current hour. Keep rows whose `bet_end_date` is still in the future to take only the window that is still taking bets.
 
 ## Next steps
 
-- [Orders](/concepts/orders) — Learn how to place bids and asks
-- [Wagers](/concepts/wagers) — Understand your positions after orders fill
-- [List Events](/api-reference/events/list) — Browse available prediction markets
+- [Orders](/concepts/orders): Learn how to place bids and asks
+- [Wagers](/concepts/wagers): Understand your positions after orders fill
+- [List events](/api-reference/events/list): Browse available prediction markets
+- [Reading the order book](/guides/reading-the-order-book): Price a trade from the book

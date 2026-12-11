@@ -3,16 +3,16 @@ title: "Introduction"
 description: "Get started with the Futuur API to build prediction market applications."
 ---
 
-Futuur is a prediction market platform where users trade on the outcomes of real-world events. The Futuur API gives you programmatic access to that same platform — letting you build applications that browse markets, place orders, and track positions.
+Futuur is a prediction market platform where users trade on the outcomes of real-world events. The Futuur API gives you programmatic access to that same platform, letting you build applications that browse markets, place orders, and track positions.
 
 ## What you can do
 
-- **Browse events and markets** — list open prediction markets, filter by category or tag, and retrieve price history.
-- **Place limit orders** — submit bids and asks on event outcomes in both play money and real money modes.
-- **Manage wagers** — retrieve active and settled wager positions for any account.
-- **Read the order book** — access the full depth of bids and asks for any market.
-- **Subscribe to realtime updates** — receive price, order-book, and account events over the Futuur WebSocket gateway.
-- **Check balances** — fetch per-currency ledger balances for your account.
+- **Browse events and markets**: list open prediction markets, filter by category or tag, and retrieve price history.
+- **Place limit orders**: submit bids and asks on event outcomes in both play money and real money modes.
+- **Manage wagers**: retrieve active and settled wager positions for any account.
+- **Read the order book**: access the full depth of bids and asks for any market.
+- **Subscribe to realtime updates**: receive price, order-book, and account events over the Futuur WebSocket gateway.
+- **Check balances**: fetch per-currency balances for your account.
 
 ## Base URL
 
@@ -22,7 +22,7 @@ All API requests go to:
 https://api.futuur.com/v2.0
 ```
 
-That is `https://api.futuur.com` + `/v2.0`. Include the version in every request path.
+That is `https://api.futuur.com` + `/v2.0`. Include the version in every request path. Older versions are retired and answer `426`. For pagination, idempotency keys, retries after a timeout, CORS, and number and date formats, see [API conventions](/api-conventions).
 
 <Note>
   For reference, the deprecated v1.0 documentation is available at: [https://api.futuur.com/v1.0/docs](https://api.futuur.com/v1.0/docs)
@@ -34,9 +34,9 @@ That is `https://api.futuur.com` + `/v2.0`. Include the version in every request
 
 ## User-Agent header
 
-Send a non-empty `User-Agent` header that identifies your client, for example `MyApp/1.0` or the default value sent by your HTTP library (`python-requests/2.32.0`). This applies to public reads as well as authenticated calls.
+Send a `User-Agent` header that identifies your client, for example `MyApp/1.0` or the default value sent by your HTTP library (`python-requests/2.32.0`). It helps support trace a problem, on public reads as well as authenticated calls.
 
-A browser-like value is not required. Scripts and servers, including clients running on cloud hosts, can call `/v2.0/`, `/v1.5/`, and `/api/`.
+A browser-like value is not required. Scripts and servers, including clients running on cloud hosts, can call `/v2.0/`.
 
 <Warning>
   `User-Agent` is not part of the HMAC signature. Send it alongside `Key`, `Timestamp`, and `HMAC`; do not include it in the string you sign.
@@ -55,8 +55,8 @@ A browser-like value is not required. Scripts and servers, including clients run
 
 The API supports two currency modes:
 
-- **Play money (OOM)** — use `currency_mode=play_money` to test your integration without financial risk. Orders are signed with your wallet and settle on chain on Base.
-- **Real money (USDC, USDT, USD)** — live trading mode. Requires a funded account.
+- **Play money (OOM)**: use `currency_mode=play_money` to test your integration without financial risk. Orders are signed with your wallet and settle on chain on Base.
+- **Real money (USDC, USDT, USD)**: live trading mode. Requires a funded account.
 
 <Note>
   Start with play money to verify your authentication and order flow before switching to real money.

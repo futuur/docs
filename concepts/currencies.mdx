@@ -12,7 +12,7 @@ Futuur supports two trading modes: **play money** for risk-free testing and **re
     Play money with no real-world value. It is a token in your Safe on Base. New users get 10,000 OOM. You cannot withdraw it. Use it to build and test your integration without financial risk.
   </Card>
   <Card title="USDC, USDT, USD (real money)" icon="circle-dollar-sign">
-    Real stablecoins and fiat currency for live prediction markets. Subject to country restrictions.
+    Real stablecoins and fiat currency for live prediction markets. `USDC` is the main real money currency. Subject to country restrictions.
   </Card>
 </CardGroup>
 
@@ -36,7 +36,7 @@ GET /events/?currency_mode=play_money
 ```
 
 <Tip>
-  Start with `currency_mode=play_money` during development. It lets you test the full order lifecycle — placing, filling, and canceling orders — without real funds.
+  Start with `currency_mode=play_money` during development. It lets you test the full order lifecycle, placing, filling, and canceling orders, without real funds.
 </Tip>
 
 ## Specifying currency when placing orders
@@ -77,7 +77,13 @@ Use `USDC`, `USDT`, or `USD` for real money orders. They need no signature:
 
 The `currency` value you supply must match the `currency_mode` of the event you are trading on. Mixing OOM with a real money event (or vice versa) will return an error.
 
-A real money order placed with an API key also needs **Real money trading** turned on for that key.
+A real money order placed with an API key also needs real money trading by API key turned on for your account. It is an account preference, on by default, that `GET /me/` reports as `public_api_real_money_enabled`. When it is off, the order is refused with `RealMoneyBetNotAllowed`.
+
+<Note>
+  Futuur is moving real money to `USDC`. After Futuur closes the other currencies for new orders, an order in `USDT` or `USD` is refused with `order_currency_closed` (`400`, on `currency`), and so is a signing-context request for one. Cancel an existing `USDT` or `USD` order at any time. Check [Errors](/errors) for the code and use `USDC` for new orders.
+</Note>
+
+Balances in an older currency can still appear in [`GET /me/balances/`](/api-reference/me/balances) and in the `wallet` object of [`GET /me/`](/api-reference/me/information) while your account holds them.
 
 ## Play money in your Safe
 

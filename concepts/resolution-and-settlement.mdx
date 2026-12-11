@@ -1,0 +1,155 @@
+---
+title: "Resolution and settlement"
+description: "How events and markets move through their statuses, what you can do in each one, and how resolution, cancellation, and reversal pay out."
+---
+
+An event ends in one of three ways: it **resolves** to a result, it is **cancelled**, or a result is **reversed** and decided again. This page tells you what your orders and positions do in each case and how to follow it from the API.
+
+## Statuses at a glance
+
+Every event has a `status` and every market inside it has its own `status`. Read `is_wagerable` on the event for a single yes or no on whether orders are accepted right now.
+
+<Info>
+  `is_wagerable` is `true` only when the event is `open` and the current time is between `bet_start_date` and `bet_end_date`. An event past its `bet_end_date` can still read `open` until it is resolved, so check `is_wagerable`, not only `status`. An event with no `bet_end_date` has no closing time. List the events that are past their end and not resolved yet with `pending_resolution=true` on [`GET /events/`](/api-reference/events/list).
+</Info>
+
+## Event statuses
+
+| Status | What triggers it | What you can do | Resting orders | Positions |
+|---|---|---|---|---|
+| `open` | The event is published. An event imported from a data source opens a few days before it starts. A paused, stopped, or reversed event is reopened | Place orders while `is_wagerable` is `true`: buy, sell, cancel | Match normally | Held. You can sell them |
+| `paused` | Futuur pauses trading on the event | Read only. New orders are refused with `403` `MarketClosed` | Stay on the book and cannot match. Use [batch cancel](/api-reference/orders/batch-cancel) or [cancel all](/api-reference/orders/cancel-all) to pull them. `PATCH /orders/{id}/cancel/` returns `404` once the event is not `open` | Held. You cannot sell them until trading resumes |
+| `stopped` | Futuur closes betting on the event. An imported event also waits in `stopped` until it opens | Read only. New orders are refused with `403` `MarketClosed` | Same as `paused` | Held. You cannot sell them |
+| `resolved` | A result is set. See [Resolution](#resolution) | Read only | Futuur cancels them right after the market resolves | Settled: each position becomes `won` or `lost` |
+| `cancelled` | The event is called off. Final: it never changes again. See [Cancelled events](#cancelled-events) | Read only | Futuur cancels them right after the market is cancelled | Refunded: each position becomes `cancelled` |
+| `reversed` | A resolved event had its result withdrawn. See [Reversal](#reversal) | Read only | None. They were cancelled at the first resolution | Won and lost positions return to `purchased` |
+
+Allowed moves between event statuses:
+
+| From | To |
+|---|---|
+| `open` | `stopped`, `paused`, `resolved`, `cancelled` |
+| `stopped` | `open`, `paused`, `resolved`, `cancelled` |
+| `paused` | `open`, `stopped`, `resolved`, `cancelled` |
+| `resolved` | `reversed` only |
+| `reversed` | `open`, `paused`, `resolved`, `cancelled` |
+| `cancelled` | None |
+
+## Market statuses
+
+A market has its own `status`. The event payload returns only the markets with status `active`, `paused`, or `resolved`. A `stopped`, `cancelled`, or `reversed` market is not listed.
+
+| Market status | Meaning |
+|---|---|
+| `active` | Open for orders, subject to the event being wagerable |
+| `paused` | New orders are refused with `403` `MarketClosed`. Existing positions stay valid |
+| `stopped` | New orders are refused with `403` `MarketClosed`. Existing positions stay valid |
+| `resolved` | The market has its result, in `resolution` |
+| `cancelled` | The market is called off and its positions are refunded |
+| `reversed` | The result of this market was withdrawn. It behaves like `stopped` until Futuur decides it again |
+
+How the two levels relate depends on `resolution_mode`:
+
+| `resolution_mode` | How it works |
+|---|---|
+| `exclusive` | One market wins. Futuur resolves the whole event once, and every market resolves with it: the winning market resolves `long`, all others `short` |
+| `non_exclusive` | Several markets can resolve `long`. Each market resolves or cancels on its own. The event turns `resolved` when every market is resolved or cancelled, and `cancelled` when every market is cancelled |
+
+## Resolution
+
+Futuur resolves events. Events that come from a data source resolve from that source, for example the [crypto Up/Down series](/concepts/crypto-up-down) resolve from exchange candle prices. Other events resolve when Futuur confirms the result. Futuur does not publish a fixed deadline for a result: read `resolve_date` and `status` on the event, or subscribe to [`market-status-change`](/api-reference/websocket/channels-and-events#market-status-change).
+
+Event detail also carries the optional fields `proposed_resolution` and `oracle`. They describe a result that waits out a challenge window. Treat them as optional and do not build on them yet: see [Resolution proposals and challenge windows](/coming-soon#resolution-proposals-and-challenge-windows).
+
+When a market resolves:
+
+1. The market gets its result in `resolution`: `long` or `short`.
+2. Futuur cancels every order still resting on the market, which releases the collateral they reserved.
+3. A background job settles each position. Every share on the winning side pays **1** unit of the position's currency. Every share on the losing side pays **0**.
+
+| Position | Result of the market | Position status | Payout |
+|---|---|---|---|
+| `long` | `long` | `won` | `shares x 1` |
+| `long` | `short` | `lost` | 0 |
+| `short` | `short` | `won` | `shares x 1` |
+| `short` | `long` | `lost` | 0 |
+
+On an `exclusive` event, a `short` position on a market that did not win is a winning position, and a `long` position on that market is a losing one.
+
+You do not call a claim endpoint. Read the amount you will receive in `amount_on_win` on the position before the event resolves. See [Wagers](/concepts/wagers) for the position fields.
+
+### How the payout reaches you
+
+| Currency | Where the payout lands | How to follow it |
+|---|---|---|
+| `OOM` (play money) | The Pool pays your Safe on chain | `payout_status` moves from `pending` to `sending` to `paid`. `payout_tx_hash` and `payout_amount` fill in as it goes. See [Play money payouts](/concepts/wagers#play-money-payouts) |
+| `USDC`, `USDT`, `USD` (real money) | Your Futuur balance | Read [`GET /me/balances/`](/api-reference/me/balances) or listen for `balance-change` |
+
+Settlement is asynchronous. The event reads `resolved` first. The job that settles positions starts about ten seconds later, and an event with many positions takes longer. Do not assume a position is `won` in the same second as the event resolves. Poll [`GET /wagers/`](/api-reference/wagers/list) or subscribe to `position-update` and `balance-change` on your private channel.
+
+If you sold a position before the event resolved, it is `sold` and the result does not change it. See [Selling a position](/guides/selling-a-position).
+
+### Worked example
+
+You buy 100 `long` shares of a market at `0.40` as a taker, in `OOM`. The fee at the current rate is `0.05 x 100 x 0.40 x 0.60 = 1.20`, so you pay `40 + 1.20 = 41.20`. See [Fees and maker rebates](/concepts/fees).
+
+| What happens to the event | Position status | You receive | Profit or loss |
+|---|---|---|---|
+| Market resolves `long` | `won` | 100.00 | +58.80 |
+| Market resolves `short` | `lost` | 0.00 | -41.20 |
+| Event is cancelled | `cancelled` | 41.20 | 0.00 |
+| You sold all 100 shares first at `0.55` as a maker | `sold` | 55.00 at the sale | +13.80 |
+
+If you had bought as a maker with a resting bid, you would have paid `40` minus your rebate, with no fee.
+
+## Cancelled events
+
+Futuur cancels an event or a market that cannot be resolved. The `cancellation_reason` field on the event holds the explanation.
+
+- Each position on the cancelled market becomes `cancelled` and is refunded the amount it paid. The refund includes the taker fees you paid. If you earned a rebate on the way in, the refund reflects the lower amount you paid.
+- A resting order on a cancelled market is cancelled by Futuur.
+- Only positions you still hold are cancelled. A position you sold before the cancellation keeps its `sold` status, and the sale stands.
+- A cancelled event is final. A cancelled market inside a `non_exclusive` event does not affect the other markets.
+- `OOM` refunds are paid to your Safe like a win, and show the same `payout_status`, `payout_tx_hash`, and `payout_amount` on the position.
+
+## Reversal
+
+Futuur can reverse a resolved event. The event moves to `reversed`.
+
+| Step | What happens |
+|---|---|
+| 1 | The event status becomes `reversed`, and its result and `resolve_date` are cleared |
+| 2 | Futuur takes back the winnings it paid. Every `won` and `lost` position returns to `purchased`. The debit goes through even if you already spent or withdrew the winnings, so your balance can go below zero |
+| 3 | Futuur decides the event again: it resolves with a new result, is reopened, or is cancelled |
+| 4 | Positions settle again from the new result |
+
+Your wager keeps its history. The wager actions show a `reverse` action when the first result was withdrawn. A reversed event is not wagerable. Treat `reversed` like `stopped` and wait for `market-status-change` to report the next status.
+
+<Warning>
+  A market cannot be reversed automatically once its winners were paid from the Pool on chain. If a play money market has already paid its winners, the original result stands.
+</Warning>
+
+## What to build
+
+<Steps>
+  <Step title="Gate quoting on is_wagerable">
+    Quote only while `is_wagerable` is `true`. A `403` `MarketClosed` or `OutcomeDisabled` means stop.
+  </Step>
+  <Step title="Subscribe to market-status-change">
+    Use it to pause quoting the moment an event or market leaves `open` or `active`. It also tells you when a result is set.
+  </Step>
+  <Step title="Pull resting orders when an event pauses">
+    A pause or stop does not cancel your orders, and they cannot be hit (a fill already in flight on chain still completes). Cancel them with batch cancel or cancel all, not with the single cancel call.
+  </Step>
+  <Step title="Reconcile after resolution">
+    After a `resolved` or `cancelled` event, read the position status and, for `OOM`, `payout_status`. Expect a reversal to move a position back to `purchased`.
+  </Step>
+</Steps>
+
+## Next steps
+
+- [Events and markets](/concepts/events-and-markets): fields, correlation, and the full event object
+- [Wagers](/concepts/wagers): position statuses and payout fields
+- [Fees and maker rebates](/concepts/fees): what a fill costs
+- [Orders](/concepts/orders): order statuses and cancel rules
+- [WebSocket channels and events](/api-reference/websocket/channels-and-events): `market-status-change`, `position-update`, `balance-change`

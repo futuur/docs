@@ -43,7 +43,7 @@ Terminology: **event** = a `Question`, **market** = an `Outcome`.
 The legacy refetch ping (`{ endpoint, question, currency }`) is **removed**.
 `order-book-update` on `event-{event_id}` now carries absolute **top-N** bid/ask
 levels for the affected market (one message per market). The separate
-`order-book-delta` event name was dropped — use `order-book-update` only.
+`order-book-delta` event name was dropped, use `order-book-update` only.
 
 ```diff
   channel.bind("order-book-update", function (data) {
@@ -75,13 +75,13 @@ top-N, call the REST order-book API.
 
 #### Additive (no action required unless you want them)
 
-1. **`best-prices-change` also on `event-{event_id}`** — same payload as the
+1. **`best-prices-change` also on `event-{event_id}`**: same payload as the
    global `event` channel (BBO = best bid / best ask).
-2. **`market-status-change`** on `event` and `event-{event_id}` — tradability
+2. **`market-status-change`** on `event` and `event-{event_id}`: tradability
    flips (`status`, bet window, market `disabled`).
-3. **`order-update` create / open acks** — `pending` / `open` on create and
+3. **`order-update` create / open acks**: `pending` / `open` on create and
    PROCESSING → OPEN, in addition to fill / cancel / expire.
-4. **`position-update`** on `private-user-{id}` — inventory when wager shares
+4. **`position-update`** on `private-user-{id}`: inventory when wager shares
    change.
 
 ### Migration checklist
@@ -104,7 +104,7 @@ top-N, call the REST order-book API.
 | `event`                  | `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, `new-comment`    |
 | `event-{event_id}`       | `order-book-update` (top-N per market), `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, `new-comment` |
 | `private-user-{user_id}` | `balance-change`, `deposit-success`, `order-update`, `position-update`                                           |
-| `test-channel`           | `test-event`                                                                                                     |
+| `test-channel`           | Nothing is published. You can subscribe to it to test a connection                                               |
 
 
 ## Previous: event-centric rename
@@ -121,7 +121,8 @@ channel is now per-event. **Private user channels are unchanged.**
 
 All public broadcasts now publish to the `event` channel instead of `market`.
 The event names are unchanged: `best-prices-change`, `price-change`,
-`new-market`, `live-data-update`, `market-comment`. Their payloads are unchanged.
+`new-market`, `live-data-update`, `new-comment`. Their payloads are unchanged, except `price-change` (see
+#3 below).
 
 ```diff
 - var channel = pusher.subscribe("market");
@@ -145,22 +146,39 @@ event (question) id. Subscribe once per event.
 See **Unreleased** above for the current `order-book-update` payload (top-N
 per market). The old ping and full-depth streams are gone.
 
+#### 3. `price-change` payload slimmed and field renames
+
+The `price-change` event name and channel are unchanged, but the payload shape
+was reduced and some fields were renamed for clarity:
+
+- `outcomes` → `markets` (visible markets on the event, still ordered by
+  `currency_mode`)
+- `wagers_count` → `wagers_count_play_money`
+- `wagers_count_canonical` → `wagers_count_real_money`
+- Removed top-level fields: `status_display`, `last_wager_play_money`,
+  `last_wager_real_money`, `action`, `affected_orders`
+- Removed per-market field: `shares`
+
+See [Channels and events](/api-reference/websocket/channels-and-events#price-change)
+for the current payload.
+
 ### Removed (action required)
 
 
 
 #### Full-depth order-book streaming / refetch ping
 
-- Per-side depth deltas on the old `market` channel — removed.
-- `order-book-snapshot` (full-book payload) — **not** emitted (size limits).
-- Refetch-only ping `{ endpoint, question, currency }` — **removed**; replaced
+- Per-side depth deltas on the old `market` channel: removed.
+- `order-book-snapshot` (full-book payload): **not** emitted (size limits).
+- Refetch-only ping `{ endpoint, question, currency }`: **removed**; replaced
   by top-N `order-book-update` (see Unreleased).
 
 ### Unchanged (no action needed)
 
-- Private channel `private-user-{user_id}` base events (`balance-changed`,
-  `deposit-success`) — unchanged; see Unreleased for additive order/position
-  updates.
+- Private channel `private-user-{user_id}` and its events `balance-change`,
+  `deposit-success`, and `order-update`: names, payloads, and authorization are
+  all unchanged; see Unreleased for additive `order-update` create acks and
+  `position-update`.
 - Authorization endpoints `POST /pusher/user-auth/` and `POST /pusher/auth/` are
   unchanged.
-- The `test-channel` / `test-event` pair (connectivity testing) is unchanged.
+- `test-channel` is unchanged. Nothing is published on it.

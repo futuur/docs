@@ -75,6 +75,7 @@ HMAC-authenticated. Body:
 | `position` | Yes | `long` or `short` |
 | `side` | Yes | `bid` or `ask` |
 | `chain_id` | No | Defaults to your Safe's chain |
+| `reserve_nonce` | No | `true` asks for a nonce reserved for this call, so several orders can be in flight for one Safe. Default `false`. See [Nonces](#nonces) |
 
 | Response field | Meaning |
 |---|---|
@@ -85,7 +86,9 @@ HMAC-authenticated. Body:
 | `poolAddress` | Approve spender and clearing wallet |
 | `currency` | Echo of the request currency |
 | `collateralToken` | ERC-20 address of the currency. `usdcToken` carries the same value |
-| `nonce` | The Safe's **next** order nonce. Send it back as `order_intent_nonce` |
+| `nonce` | The Safe's **next** order nonce, or a reserved nonce (see `nonceReserved`). Send it back as `order_intent_nonce` |
+| `nonceReserved` | `true` when `nonce` is reserved for you alone. `false` when it is the Safe's current nonce |
+| `nonceExpiresAt` | Unix seconds until which a reserved nonce can be used. `null` when `nonceReserved` is `false` |
 | `expiry` | Unix seconds, **30 days** from now. Send it back as `order_intent_expiry` |
 | `maxUsdcRaw` | String. Bid cap in raw token units (6 decimals): the larger of the current book cost and `price × shares` plus the taker fee. `"0"` for an ask. Send it back as `max_usdc_raw` |
 | `allowanceRaw` | String. Current pool allowance, read for bids. `"0"` for asks or when the chain read fails |
@@ -93,14 +96,53 @@ HMAC-authenticated. Body:
 
 Things to know about the context:
 
-- It does **not** reserve the nonce. The nonce is one counter per Safe, and the first accepted create takes it. Two contexts fetched back to back return the same nonce.
+- By default it does **not** reserve the nonce. The nonce is one counter per Safe, and the first accepted create takes it. Two contexts fetched back to back return the same nonce. See [Nonces](#nonces) for the opt-in reservation.
 - `maxUsdcRaw` follows the live book. Send the value you signed as `max_usdc_raw` so the API verifies that amount. If the book has moved against you, create returns `max_usdc_raw_too_low`.
 - It does not check your balance or that the market is open. Create does.
 - A failed request returns `400` with a message such as `Safe is not deployed on-chain yet.` See [Errors](/errors#on-chain-order-errors).
 
 <Warning>
-  Run **signing context → sign → create** strictly one after another for each Safe. Do not sign several orders from one context, and do not run two of these sequences in parallel: the second create gets `order_intent_nonce_stale`. After any failed create, start again from a new signing context.
+  Unless `nonceReserved` is `true`, run **signing context → sign → create** strictly one after another for each Safe. Do not sign several orders from one context, and do not run two of these sequences in parallel: the second create gets `order_intent_nonce_stale`. After any failed create, start again from a new signing context.
 </Warning>
+
+### Conditional token events (coming soon)
+
+<Note>
+  **Coming soon.** Conditional tokens are not live, so you will not see these fields on `https://api.futuur.com` yet. They are listed here so your client can ignore or handle them. See [Conditional tokens](/concepts/conditional-tokens).
+</Note>
+
+For an event on the conditional token rail, the signing context takes one more request field and returns a different typed data plus the extra fields below. On every other event these fields are absent.
+
+| Request field | Required | Notes |
+|---|---|---|
+| `session_key` | No | Address of the [session key](/concepts/session-keys) you want to sign with. Only for conditional token events. The `signer` field of the response says whether it can |
+
+| Response field | Meaning |
+|---|---|
+| `rail` | `"ctf"` for a conditional token event. Absent for other events |
+| `exchange_address` | The exchange the order is valid on. It is the `verifyingContract` of the typed data |
+| `token_id` | The Yes or No token you trade, as a decimal string |
+| `needs_ctf_approval` | `true` when the Safe still has to approve the exchange. Same value as `needsApproval` |
+| `signer` | `owner` when the Safe owner wallet signs, or `session` when the session key you sent can sign |
+| `signer_reason` | Why `owner` was chosen when you sent a `session_key`, for example that the session is not active. Empty otherwise |
+| `signature_type` | `2` for the owner wallet, `3` for a session key |
+| `ctf` | Echo of the order as built: `kind`, `side` (`buy` or `sell`), `shares`, `price`, `maker_amount`, and `taker_amount` |
+
+On such an event `eip712` is an exchange `Order`, and `nonce` is always `0`. The fields of that order are described in [Conditional tokens](/concepts/conditional-tokens#order-flow-on-token-events).
+
+### Nonces
+
+The nonce stops anyone from replaying a signed order. The Safe keeps one counter. Each accepted create uses one nonce, and a nonce works for one order only.
+
+| Case | What the API does |
+|---|---|
+| `order_intent_nonce` equals the Safe's current nonce | Accepts it and moves the counter up by one |
+| `order_intent_nonce` is above the current nonce | Refuses with `order_intent_nonce_not_issued`. The message names the next nonce |
+| `order_intent_nonce` is below the current nonce, and it is a live reservation | Accepts it and uses the reservation up |
+| `order_intent_nonce` is below the current nonce, and it is not a live reservation | Refuses with `order_intent_nonce_stale`: another order used it first, or the reservation expired |
+| You omit `order_intent_nonce` | The API signs for the Safe's current nonce. A signature made for an older nonce gets `order_intent_nonce_stale`. Always send the nonce |
+
+To keep several orders in flight, send `"reserve_nonce": true` to the signing context. While nonce reservation is on for the platform, the response has `nonceReserved: true`, a nonce of its own, and `nonceExpiresAt`. Each such context gets a different nonce, so you can fetch, sign, and create several orders in parallel and in any order. A reservation lasts 15 minutes at the moment of writing: read `nonceExpiresAt` for the real time. A Safe can hold up to 256 unused reservations at the moment of writing, and the oldest are dropped past that. A nonce that expires or is dropped leaves a gap and blocks nothing. If the response has `nonceReserved: false`, reservation is off: you got the current nonce, so go back to one order at a time.
 
 ## Step 2: sign LimitOrderIntent
 
@@ -205,6 +247,7 @@ Send the usual order fields, the three signed-order fields, and the two values y
 | `order_intent_expiry` | Yes | `expiry` from the context. Must be in the future |
 | `order_intent_nonce` | Send it | `nonce` from the context. If omitted, the API assumes the Safe's current nonce |
 | `max_usdc_raw` | Send it | `maxUsdcRaw` from the context. If omitted, the API looks up the value it issued in the last 15 minutes, or recomputes it |
+| `approval_user_operation` | No | A signed `approve` UserOperation for a bid, from before Enable trading existed. Do not send it: turn on trading instead. If you send it, `sender` must be your Safe and `signature` must be filled. The API submits it and waits for the allowance before it accepts the order |
 
 ```json
 {
@@ -230,7 +273,9 @@ Choose the order type with `time_in_force`:
 - `gtc` (default) rests on the book. Create returns `processing`, then the order becomes `open` or `filled`.
 - `ioc` takes liquidity at your price or better and cancels the rest. A market order (`price: null`) is not accepted for `OOM`. Use `ioc` with a price instead.
 
-Read the result from the response and then from [`GET /orders/`](/api-reference/orders/list): `status`, `shares_filled`, `average_price`, and `settlement_status`. Fills settle on chain after the response. See [Order lifecycle](/concepts/orders#order-lifecycle).
+The response is the [order object](/concepts/orders#the-order-object). For an on-chain order, `settlement_mode` is `onchain`, `chain_id` is the chain, and `settlement_status` starts at `ready`: the signature was verified and the order can match. It then moves through `settling` to `settled`, or to `failed`.
+
+Read the result from the response and then from [`GET /orders/`](/api-reference/orders/list): `status`, `shares_filled`, `average_price`, and `settlement_status`. Fills settle on chain after the response, so poll `GET /orders/` to follow `settlement_status`. The [`order-update`](/api-reference/websocket/channels-and-events#order-update) websocket event reports the order status only: it has no `settlement_status`. See [Order lifecycle](/concepts/orders#order-lifecycle).
 
 The [batch create](/api-reference/orders/batch-create) and [batch update](/api-reference/orders/batch-update) endpoints accept the signed fields on each item, and an `OOM` item without a valid signature fails. Because the nonce is one counter per Safe, prefer a one-at-a-time loop over `POST /orders/`.
 
@@ -255,18 +300,22 @@ Canceling needs HMAC only, with no wallet signature. This applies to [single can
 | `order_intent_signature_required` | An `OOM` create without a signature. Message: `order_intent_signature is required for on-chain limit orders.` |
 | `price_required` | A market order. Send a price with `time_in_force: "ioc"` |
 | `order_intent_nonce_stale` | Another order used that nonce first. Fetch a new signing context and sign again |
-| `order_intent_nonce_not_issued` | You sent a nonce above the Safe's next nonce |
+| `order_intent_nonce_not_issued` | You sent a nonce above the Safe's next nonce. The message names the next nonce |
 | `order_intent_expired` | The signed `expiry` is in the past |
 | `max_usdc_raw_too_low` | The book moved after you signed. Fetch a new signing context |
-| `insufficient_onchain_available` | The Safe balance does not cover this bid next to your other open bids on the market |
+| `insufficient_onchain_available` | The Safe balance does not cover this bid next to your other open bids on the market. The message shows the available amount, the Safe balance, the amount your open bids hold, and what this order needs |
+| `account_excluded_from_onchain` | `403`. Some accounts, such as Futuur's own accounts, cannot place on-chain orders. Message: `This account is excluded from on-chain trading. It cannot place on-chain orders.` |
+| `A deployed Safe wallet is required for on-chain limit orders.` | You have no Safe on that chain, or it is not deployed yet |
+| `chain_id is required for on-chain limit orders.` | No chain ID reached the API. Send `chain_id` |
+| `order_intent_expiry is required for on-chain limit orders (pass expiry from signing context).` | The create has no `order_intent_expiry` |
 | `Intent signature does not recover to the Safe owner address.` | You signed with a key that is not the owner wallet, or the create differs from what you signed |
 | `needsApproval: true` | Turn on trading for `OOM` first |
 | `onchain_sell_requires_limit_order` | You used `PATCH /wagers/` instead of a signed ask |
 | `Not enough shares to complete the Ask limit order.` | The ask is larger than your position |
-| `403 UserNotEnoughBalance` | The Safe holds no `OOM`, or is not deployed |
+| `403 UserNotEnoughBalance` | A bid when the Safe holds no `OOM`, or is not deployed |
 | `403 UserUnconfirmedEmail` | Your account email is not confirmed |
 | `401 authentication_failed` | Bad HMAC string, clock skew, or a deactivated key |
-| `429 throttled` | More than 30 creates in a minute |
+| `429 throttled` | More create requests per minute than the limit (currently 30, and it can change). See [Rate limits](/rate-limits) |
 
 An on-chain `400` has two entries: the message (`attr: "detail"`) and the code (`attr: "code"`, with the code in `detail`). Some errors have only the message. The full list, with what to do for each, is in [Errors](/errors#on-chain-order-errors).
 

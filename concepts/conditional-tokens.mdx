@@ -45,6 +45,141 @@ Place still does not mint. Tokens move only when a match settles.
 
 Winning Yes tokens redeem 1:1 for collateral. Losing tokens redeem to zero. Cancel refunds purchase cost on the pool-simulated rail; the exclusive-token cancel path is not part of this model yet.
 
+## What the API will carry
+
+Some of these fields and routes already appear in the [public API schema](https://api.futuur.com/docs/schema/). They are inactive until outcome tokens launch: expect empty values, an error, or `404`. Do not build on them yet.
+
+### The `ctf` object on events and markets
+
+| Where | What it will hold |
+|---|---|
+| `ctf` object on an event | `kind` (`binary` or `negrisk`), `status` (`pending`, `ready`, `failed`, or `resolved`; empty until the event is prepared), `condition_id`, `negrisk_market_id`, and `exchange_address` |
+| `ctf` object on a market | `yes_token_id` and `no_token_id` as decimal strings, `condition_id`, and `index` (the market's place in an exclusive event, or `null`) |
+
+### Claim and convert routes
+
+All five routes need authentication and a deployed [Safe](/api-reference/me/safe). They share the 60 requests per minute limit of the Safe relay routes: see [Rate limits](/rate-limits). A claim or a convert is a sponsored UserOperation that your Safe owner signs, the same way as in [Enable trading](/api-reference/me/safe#enable-trading). Errors are `400` with a `detail` message and a `code`.
+
+#### `GET /me/ctf/claims/`
+
+Lists the resolved token events you can claim from your Safe, and the state of earlier claims. It returns an empty array while outcome tokens are off. It takes no parameters. Events with nothing left to claim and no claim record are left out.
+
+| Response field | Type | Description |
+|---|---|---|
+| `question` | integer | Event ID |
+| `title` | string | Event title |
+| `kind` | string | `binary` or `negrisk` |
+| `claimable_raw` | string | What your Safe can still claim, in raw `OOM` units (6 decimals) |
+| `claimable` | string | The same amount in `OOM` |
+| `currency` | string | `OOM` |
+| `claim` | object or null | The latest claim for this event, or `null` when you have not claimed. Fields: `status` (`pending`, `submitted`, or `confirmed`), `tx_hash`, `user_operation_hash`, `payout_raw`, and `payout` (the last two are `null` until the claim confirms) |
+
+#### `POST /me/ctf/claim-context/`
+
+Reads what your Safe holds on chain and returns the redeem calls to put in a sponsored UserOperation.
+
+| Request field | Type | Description |
+|---|---|---|
+| `question` | integer, required | Event ID. The event must be a resolved token event |
+
+| Response field | Type | Description |
+|---|---|---|
+| `question` | integer | Event ID |
+| `kind` | string | `binary` or `negrisk` |
+| `chain_id` | integer | Chain of the calls |
+| `safe_address` | string | Your Safe |
+| `calls` | array | Calls to put in the UserOperation, each `{ "to", "data", "value" }`. A NegRisk redeem can start with an approval call |
+| `redeemed` | array | What the calls redeem, per condition: `condition_id`, `token_ids`, and `balances` |
+| `expected_payout_raw` | string | Expected payout in raw `OOM` units |
+| `expected_payout` | string | The same amount in `OOM` |
+| `currency` | string | `OOM` |
+
+Errors use `code: "ctf_claim_unavailable"`: the event is not a token event, it is not resolved on chain, you have nothing to claim, or a claim for it is already in progress or done.
+
+#### `POST /me/ctf/claim/`
+
+Submits the signed claim UserOperation. The UserOperation may only redeem this event. The claim confirms asynchronously, and the payout then credits your balance once. Refetch [`GET /me/balances/`](/api-reference/me/balances) after a [`balance-change`](/api-reference/websocket/channels-and-events#balance-change) event.
+
+| Request field | Type | Description |
+|---|---|---|
+| `question` | integer, required | Event ID |
+| `user_operation` | object, required | The sponsored, signed UserOperation built from the calls of `claim-context`. Its `sender` must be your Safe and its `signature` must be filled |
+| `chain_id` | integer | Chain of the UserOperation. Defaults to the active chain |
+
+| Response field | Type | Description |
+|---|---|---|
+| `id` | integer | Claim ID |
+| `question` | integer | Event ID |
+| `status` | string | `submitted` once the UserOperation is sent. It is `confirmed` later, in `GET /me/ctf/claims/` |
+| `userOperationHash` | string | Hash of the UserOperation |
+
+Errors use `code: "ctf_claim_failed"`.
+
+#### `POST /me/ctf/convert-context/`
+
+On an exclusive event, checks a convert against the chain and returns the call to put in a sponsored UserOperation. Converting turns the No tokens of the markets you name into the Yes tokens of the other markets, plus collateral.
+
+| Request field | Type | Description |
+|---|---|---|
+| `question` | integer, required | Event ID |
+| `markets` | array of integers, required | IDs of the markets whose No tokens you convert. At least one |
+| `shares` | string, required | Shares to convert, in steps of 0.01. Shares in your open sell orders cannot be converted |
+
+| Response field | Type | Description |
+|---|---|---|
+| `question` | integer | Event ID |
+| `chain_id` | integer | Chain of the call |
+| `safe_address` | string | Your Safe |
+| `owner_address` | string | Your owner wallet. Empty when none is known |
+| `calls` | array | One call, `{ "to", "data", "value" }` |
+| `markets` | array of integers | The markets you convert |
+| `yes_markets` | array of integers | The markets whose Yes tokens you receive |
+| `shares` | string | Shares to convert |
+| `collateral_out` | string | Collateral you receive, in `OOM` |
+| `collateral_out_raw` | string | The same amount in raw units |
+| `currency` | string | `OOM` |
+
+Errors use `code: "ctf_convert_unavailable"`: for example the event is not an exclusive token event, it is already decided, you hold too few free No shares, or a convert is already in progress.
+
+#### `POST /me/ctf/convert/`
+
+Submits the signed convert UserOperation. It must contain only the convert call. The convert confirms asynchronously.
+
+| Request field | Type | Description |
+|---|---|---|
+| `question` | integer, required | Event ID |
+| `user_operation` | object, required | The sponsored, signed UserOperation built from the call of `convert-context`. Its `sender` must be your Safe and its `signature` must be filled |
+| `chain_id` | integer | Chain of the UserOperation. Defaults to the active chain |
+
+| Response field | Type | Description |
+|---|---|---|
+| `id` | integer | Convert ID |
+| `question` | integer | Event ID |
+| `status` | string | `pending`, `submitted`, `confirmed`, or `failed` |
+| `tx_hash` | string or null | Transaction hash, once known |
+| `user_operation_hash` | string | Hash of the UserOperation. `userOperationHash` carries the same value |
+
+Errors use `code: "ctf_convert_failed"`.
+
+## Order flow on token events
+
+A token event signs an exchange **Order** instead of a `LimitOrderIntent`. The signing context for such an event adds `rail: "ctf"`, `exchange_address`, `token_id`, `needs_ctf_approval`, `signer`, and `signature_type` to the usual fields. You sign the typed data it returns and send it as `exchange_order`, with the signature in `order_intent_signature`.
+
+| Order field | Meaning |
+|---|---|
+| `salt`, `nonce` | `salt` is random per order and `nonce` is `0`. There is no per-Safe counter and nothing to reserve |
+| `maker`, `signer`, `taker` | Your Safe, the key that signs, and the zero address for any taker |
+| `tokenId` | The Yes or No token you trade |
+| `makerAmount`, `takerAmount` | Raw amounts with 6 decimals. Shares trade in steps of 0.01 |
+| `expiration` | Unix seconds |
+| `feeRateBps` | `0` in the order you sign |
+| `side` | `0` for a buy, `1` for a sell |
+| `signatureType` | `2` when the Safe owner signs, `3` when a [session key](/concepts/session-keys) signs |
+
+The domain is `Futuur CTF Exchange` version `1`, with the exchange from `exchange_address` as `verifyingContract`. The binary and the exclusive exchanges are different contracts, so an order is valid only on the exchange it names.
+
+The order errors use codes that start with `ctf_`. They tell you, for example, that the rail is off, the event is not ready, you have no Safe, the approval is missing, or the signature does not match.
+
 ## Not in this release
 
 - Live API fields for token ids, convert, or on-chain redeem

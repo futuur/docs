@@ -1,9 +1,9 @@
 ---
 title: 'List events'
-description: 'Retrieve a paginated list of prediction market events with optional filters.'
+description: 'Retrieve a paginated list of prediction market events with filters, ordering, and nested markets.'
 ---
 
-Retrieve a list of prediction market events. You can filter by category, tag, search term, currency mode, resolution status, and more. This endpoint does not require authentication.
+Retrieve a page of events with their markets. Filter by category, tag, search text, currency mode, dates, and resolution state. This endpoint does not require authentication.
 
 ## Endpoint
 
@@ -14,120 +14,306 @@ GET https://api.futuur.com/v2.0/events/
 ## Authentication
 
 <Note>
-  This endpoint does not require authentication. Public event data is accessible without HMAC headers. With HMAC headers, you get the same public data unless you send `include_mine=1`.
+  This endpoint does not require authentication. Public event data is accessible without HMAC headers. With HMAC headers you get the same public data, unless you send `include_mine=1` to add your own `wagers` and `is_following`.
 </Note>
+
+## Which events are listed
+
+The list returns one of four sets. Futuur checks the flags below in this order and uses the first one that is set. Later flags are ignored.
+
+| Order | Flag | Events returned |
+|---|---|---|
+| 1 | `live=true` | Status `open` or `paused`, `event_start_date` within the next 12 hours or already passed, and `event_end_date` not yet passed |
+| 2 | `resolved_only=true` | Status `resolved` |
+| 3 | `pending_resolution=true` | Status `open` or `paused`, no resolution yet, and `event_end_date` or `bet_end_date` in the past |
+| 4 | none of the above | The default window, described next |
+
+**Default window.** Status `open`, `paused`, or `reversed`, not yet resolved, `bet_start_date` in the past, an active category, and either no `bet_end_date` or a `bet_end_date` less than 90 minutes in the past. An event that has closed for betting therefore stays in the default list for 90 minutes and is then dropped, even if it is not resolved yet. Use `pending_resolution=true` to find it afterwards.
+
+Events with status `stopped` or `cancelled` are never listed, whichever flag you send. You can still read them by ID with [Retrieve event](/api-reference/events/retrieve).
+
+The remaining filters (`currency_mode`, `categories`, `category_slug`, `tag`, the date bounds, `hide_my_bets`, `only_markets_i_follow`) narrow whichever set you got.
 
 ## Parameters
 
+### Filters
+
 <ParamField query="search" type="string">
-  Case-insensitive search across the event title, market names, categories, and tags. Maximum 100 characters.
+  Text search across the event title, market names, categories, and tags. Case-insensitive, 1 to 100 characters. When you search, events whose title matches come first, then events with a matching market name, then the rest. Within each group the results follow the text match quality, or your `ordering` if you send one.
 </ParamField>
 
 <ParamField query="currency_mode" type="string" default="play_money">
-  Filter by currency mode: `play_money` or `real_money`. Defaults to `play_money`.
+  `play_money` or `real_money`. Any other value returns `400` with code `invalid_choice`.
+
+  - `play_money` lists every event.
+  - `real_money` keeps only events with `real_currency_available` set to `true`, and leaves out events that are not offered in the country your request comes from.
+
+  It also decides which currency drives `ordering` by `volume` and `wagers_count`, and the order of the nested `markets`.
 </ParamField>
 
 <ParamField query="categories" type="string">
-  Comma-separated category IDs. A root category includes its descendants. An event matches any listed category.
+  Comma-separated category IDs, for example `12,48`. A root category includes all of its descendants. An event matches if it is in any listed category. IDs that do not exist are ignored, and if none exists the filter is not applied.
 </ParamField>
 
 <ParamField query="category_slug" type="string">
-  Comma-separated category slugs, as an alternative to `categories`. A root slug includes its descendants. An event matches any listed slug. When `categories` is also set, the event must match both.
+  Comma-separated category slugs, as an alternative to `categories`. A root slug includes its descendants. An event matches any listed slug. Slugs are case-insensitive. If no slug exists, the list is empty. When `categories` is also set, the event must match both.
 </ParamField>
 
 <ParamField query="tag" type="string">
-  Comma-separated tag slug or name, up to 10. An event matches if it has any listed tag. Matching is case-insensitive.
+  Comma-separated tag slugs or names, up to 10. An event matches if it has any listed tag. Matching is case-insensitive. A tag name follows the language of your request, a slug does not, so prefer slugs. More than 10 tags returns `400` with code `max_length`.
 </ParamField>
 
 <ParamField query="live" type="boolean" default="false">
-  When `true`, return events that are live now or start within 12 hours.
+  When `true`, return events that are live now or start within 12 hours. Takes precedence over `resolved_only` and `pending_resolution`.
 </ParamField>
 
 <ParamField query="resolved_only" type="boolean" default="false">
-  When `true`, return only resolved events.
+  When `true`, return only resolved events. The order is fixed to newest `resolve_date` first and your `ordering` is ignored.
 </ParamField>
 
 <ParamField query="pending_resolution" type="boolean" default="false">
-  When `true`, return unresolved events whose close time has passed.
+  When `true`, return open or paused events that are not resolved and whose `event_end_date` or `bet_end_date` has passed.
 </ParamField>
 
+### Date filters
+
 <ParamField query="bet_end_date_after" type="string">
-  Inclusive lower bound for `bet_end_date`, ISO 8601 with a timezone (for example `2026-11-01T00:00:00Z`). Events without `bet_end_date` are excluded. Combines with the list status window: open and pending resolution, unless `live`, `resolved_only`, or `pending_resolution` is set.
+  Inclusive lower bound for `bet_end_date`, ISO 8601 with a timezone, for example `2026-11-01T00:00:00Z`. Events without a `bet_end_date` are excluded. A value without a timezone returns `400` with code `invalid`.
 </ParamField>
 
 <ParamField query="bet_end_date_before" type="string">
-  Inclusive upper bound for `bet_end_date`, ISO 8601 with a timezone (for example `2026-11-01T00:00:00Z`). Events without `bet_end_date` are excluded. Combines with the list status window: open and pending resolution, unless `live`, `resolved_only`, or `pending_resolution` is set.
+  Inclusive upper bound for `bet_end_date`, same format and rules as `bet_end_date_after`. If `bet_end_date_after` is later than this value, the response is `400` with code `invalid_range`.
 </ParamField>
 
 <ParamField query="event_start_after" type="string">
-  Only events whose `event_start_date` is at or after this ISO 8601 time.
+  Only events whose `event_start_date` is at or after this ISO 8601 time. Events without an `event_start_date` are excluded.
 </ParamField>
 
 <ParamField query="event_start_before" type="string">
-  Only events whose `event_start_date` is before this ISO 8601 time.
+  Only events whose `event_start_date` is before this ISO 8601 time (exclusive). Events without an `event_start_date` are excluded.
 </ParamField>
 
+<Note>
+  The date filters combine with the set chosen above. With none of `live`, `resolved_only`, or `pending_resolution`, they apply inside the default window, so a `bet_end_date_before` far in the past returns events only if they closed less than 90 minutes ago.
+</Note>
+
+### Your own data
+
 <ParamField query="include_mine" type="boolean" default="false">
-  HMAC requests only. Set to `1` to add your own data, such as `wagers` and `is_following`.
+  HMAC requests only. Send `1` to add your own `wagers` and `is_following` to each event. Without it, a signed request gets the same public payload as an anonymous one: `wagers` is `null` and `is_following` is `false`. Leave it off when you only read market data: the request then skips the per-user work.
 </ParamField>
 
 <ParamField query="hide_my_bets" type="boolean" default="false">
-  Authenticated only. Omit events the user has already bet on.
+  Authenticated requests only. When `true`, omit events you already hold a position in. Ignored without a signed-in user.
 </ParamField>
 
 <ParamField query="only_markets_i_follow" type="boolean" default="false">
-  Authenticated only. Return events the user follows.
+  Authenticated requests only. When `true`, return only events you follow. The name is historical: it filters events, not markets. Ignored without a signed-in user.
 </ParamField>
+
+### Ordering and pagination
 
 <ParamField query="ordering" type="string">
-  Which field to use when ordering the results. Allowed values: `relevance`, `-relevance`, `created_on`, `-created_on`, `bet_end_date`, `-bet_end_date`, `wagers_count`, `-wagers_count`, `volume`, `-volume`, `open_date`, `-open_date`, `resolve_date`, `-resolve_date`. Prefix with `-` for descending order.
+  Comma-separated sort keys. Prefix a key with `-` for descending. Allowed keys are listed in the table below. Any other key returns `400` with code `invalid_choice` and the allowed values in `detail`. Default: `-relevance,-bet_end_date,-volume,open_date,resolve_date`.
 </ParamField>
 
-<ParamField query="limit" type="integer">
-  Number of results to return per page. Default 20, maximum 500.
+<ParamField query="limit" type="integer" default="20">
+  Page size. Maximum 500. A larger value is not an error: you get 500 rows and `pagination.page_size` says `500`.
 </ParamField>
 
-<ParamField query="offset" type="integer">
-  The initial index from which to return the results.
+<ParamField query="offset" type="integer" default="0">
+  Number of events to skip. Maximum 10000. A larger value returns `400` with code `invalid` on `offset`. To read deeper, narrow the result with filters instead of paging further.
 </ParamField>
+
+### Ordering keys
+
+| Key | Sorts by | Notes |
+|---|---|---|
+| `relevance` | Futuur's feed score | See below. Pinned events come first and resolved events last |
+| `created_on` | When the event was created | Not returned as a field |
+| `bet_end_date` | When betting closes | Events without a `bet_end_date` go last. Ties break by `id`, newest first |
+| `wagers_count` | Number of positions | Real-money count when `currency_mode=real_money`, play-money count otherwise |
+| `volume` | Total volume | Real-money volume when `currency_mode=real_money`, play-money volume otherwise. Events with no volume go last |
+| `open_date` | When the event opened for trading | Events without it go last |
+| `resolve_date` | When the event resolved | Events without it go last |
+
+`relevance` is Futuur's feed score. For a signed-in user it can be tuned to that user's activity, so it can differ between users and between calls. For a stable order that every caller sees the same, send an explicit key such as `-volume`, `bet_end_date`, or `-created_on`. The response field `relevance` holds the score when you sort by it.
 
 ## Response
 
-Returns a paginated list of event objects. Cancelled and stopped events are not listed.
+Returns a page of events. The wrapper is the same on every paginated Futuur endpoint.
 
 <ResponseField name="pagination" type="object" required>
-  Page details: `total`, `next`, `previous`, `page_size`, and `offset`. `next` and `previous` are URLs or `null`.
+  Page details.
+  <Expandable title="pagination properties">
+    <ResponseField name="total" type="integer" required>
+      Number of events that match, across all pages.
+    </ResponseField>
+    <ResponseField name="next" type="string | null" required>
+      URL of the next page, or `null` on the last page.
+    </ResponseField>
+    <ResponseField name="previous" type="string | null" required>
+      URL of the previous page, or `null` on the first page.
+    </ResponseField>
+    <ResponseField name="page_size" type="integer" required>
+      Rows per page that applied to this request, after the 500 cap.
+    </ResponseField>
+    <ResponseField name="offset" type="integer" required>
+      The offset of this page.
+    </ResponseField>
+  </Expandable>
 </ResponseField>
 
 <ResponseField name="results" type="array" required>
-  Array of event objects.
+  Array of event objects, described below.
 </ResponseField>
 
-### Event object fields
+### Event object
 
-<ResponseField name="id" type="integer" required>
-  Unique event ID.
-</ResponseField>
+These are the fields of the list. [Retrieve event](/api-reference/events/retrieve) adds more.
 
-<ResponseField name="title" type="string" required>
-  The event title or question.
-</ResponseField>
+**Identity and state**
 
-<ResponseField name="markets" type="array" required>
-  Markets of the event. Each has `id`, `title`, `price`, `status`, and more. `price` is an object keyed by currency, for example `{"OOM": 0.55, "USDC": 0.54}`.
-</ResponseField>
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Event ID |
+| `title` | string | The question. Maximum 150 characters |
+| `slug` | string | URL-friendly name |
+| `status` | string | `open`, `paused`, `resolved`, or `reversed` in this list. `stopped` and `cancelled` are never listed but exist on other endpoints. See [statuses](#enumerations) |
+| `is_wagerable` | boolean | `true` when the status is `open`, `bet_start_date` has passed, and `bet_end_date` has not. Check this before you place an order |
+| `is_live` | boolean | `true` while the underlying real-world event is in progress |
+| `is_new` | boolean | `true` for 7 days after the event is created |
+| `hot` | boolean | Futuur flagged the event to rank higher in the feed |
+| `is_pinned` | boolean | Futuur pinned the event to the top of the feed, or of a category you filtered by. Pinned events come first when you sort by `relevance` |
+| `relevance` | number or null | Feed score. `null` unless `ordering` includes `relevance`, which it does by default. It is also `null` with `resolved_only=true` |
+| `event_type` | string or null | `soccer_match` or `basketball_match` for sports events, otherwise `null` |
+| `tags` | array | Tags of the event, each `{ "name": string, "slug": string }` |
+| `category` | array | The category path of the event, from the root category down to its own category. Each item is `{ "id", "title", "slug", "parent", "in_leaderboard", "icon" }`. `parent` is the ID of the previous item, or `null` for the root |
+| `thumbnail` | string or null | Image URL (WebP) |
+| `event_extra_data` | object or null | Free-form source data, such as sports details. Its keys differ by event and are not a stable contract |
+| `chart_news_enabled` | boolean | `true` when [`news_events`](/api-reference/events/news-events) can return items for this event |
 
-<ResponseField name="bet_start_date" type="string">
-  ISO 8601 timestamp when betting opens.
-</ResponseField>
+**Dates.** All timestamps are ISO 8601 in UTC.
 
-<ResponseField name="bet_end_date" type="string">
-  ISO 8601 timestamp when betting closes, or `null` if not set.
-</ResponseField>
+| Field | Type | Description |
+|---|---|---|
+| `bet_start_date` | string | When betting opens |
+| `bet_end_date` | string or null | When betting closes. `null` for events with no close time |
+| `event_start_date` | string or null | When the real-world event starts |
+| `event_end_date` | string or null | When the real-world event ends |
+| `resolve_date` | string or null | When the event resolved. `null` until then |
 
-<ResponseField name="event_start_date" type="string">
-  ISO 8601 timestamp when the underlying event starts, or `null` if not set.
-</ResponseField>
+**Resolution**
+
+| Field | Type | Description |
+|---|---|---|
+| `resolution_mode` | string | `exclusive` or `non_exclusive`. See [enumerations](#enumerations) |
+| `markets_correlation` | string | `linked` or `independent`. Describes the event, not a pricing rule |
+| `resolution` | integer or null | ID of the winning market. Set only on resolved `exclusive` events. On `non_exclusive` events it stays `null`: read `resolution` on each market instead |
+
+**Currencies and trading**
+
+| Field | Type | Description |
+|---|---|---|
+| `available_currencies` | array of strings | Currencies you can trade on this event. Play money is `OOM`. Real money, when offered, is `USDC` |
+| `real_currency_available` | boolean | `true` when the event accepts real money |
+| `canonical_currency` | string | The currency in which all real-money bets on this event settle, for example `USDC` |
+| `order_book_enabled` | boolean | `true` when the event trades through the order book. See [Order book](/api-reference/markets/order-book) |
+| `tax_play_money`, `tax_real_money` | number or null | Per-event `tax` values, from 0 to 1. They only change how Futuur's own automated quoting prices the event, and they are not the taker fee. `null` means the platform default applies. See [Event tax](/api-reference/events/get-tax) |
+
+**Activity.** Money amounts are numbers. Play money is in `OOM`, real money is on a USD basis.
+
+| Field | Type | Description |
+|---|---|---|
+| `wagers_count_play_money` | integer | Number of play-money positions |
+| `wagers_count_real_money` | integer | Number of real-money positions |
+| `comment_count` | integer | Number of comments |
+| `volume_play_money`, `volume_real_money` | number | Total traded volume of the event |
+| `liquidity_play_money`, `liquidity_real_money` | number | Shares resting in open orders across all markets of the event, at every price |
+
+**Your data.** Present for signed-in sessions, and for HMAC requests that send `include_mine=1`.
+
+| Field | Type | Description |
+|---|---|---|
+| `is_following` | boolean | You follow this event. Always `false` otherwise |
+| `wagers` | array or null | Your own positions on this event, in the shape of [List wagers](/api-reference/wagers/list). `null` when you are not signed in, when you did not send `include_mine=1`, or when you hold no position |
+
+**Markets**
+
+| Field | Type | Description |
+|---|---|---|
+| `markets` | array | The markets of the event, described in the next section |
+
+**Settlement rail (Coming soon).**
+
+| Field | Type | Description |
+|---|---|---|
+| `rail` | string | `pool` today. `ctf` is Coming soon, with [conditional tokens](/concepts/conditional-tokens) |
+| `ctf` | object or null | Settlement state of an event on the `ctf` rail. `null` while every event is on `pool` |
+
+### Market object
+
+Each item of `markets` has these fields. Details of a single market (`description`, `resolution_description`) appear only in [Retrieve event](/api-reference/events/retrieve).
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | integer | Market ID. Use it for the [order book](/api-reference/markets/order-book) and for orders |
+| `title` | string | Market name, such as `Yes` or a candidate name |
+| `title_verbose` | string | Full name in the form `Event title - Market title` |
+| `status` | string | `active`, `paused`, or `resolved`. Other market statuses are not shown |
+| `price` | object | Current price of the long position, from 0 to 1, keyed by currency, for example `{"OOM": 0.55, "USDC": 0.54}`. It has a key for `OOM` and for the event's `canonical_currency`, limited to the event's `available_currencies` |
+| `long_label`, `short_label` | string | Names of the two positions, for example `Yes` and `No`, or `Up` and `Down` |
+| `position_labels` | string | `yesno`, `updown`, or `custom`. Which label pair the market uses |
+| `resolution` | string | Label of the winning position once the market resolves, for example `Yes`. `-` while unresolved |
+| `resolution_display` | string or null | Same label, or `null` while unresolved |
+| `long_thumbnail`, `short_thumbnail` | string or null | Image URLs of each position |
+| `thumbnail` | string or null | Market image URL (WebP) |
+| `order` | integer | Editor's position of the market. It sets the market order when the event uses a custom order |
+| `volume_play_money`, `volume_real_money` | number | Total volume of this market |
+| `volume_24h_play_money`, `volume_24h_real_money` | number | Volume over the last 24 hours |
+| `last_trade_at_play_money`, `last_trade_at_real_money` | string or null | Time of the latest trade in each mode. `null` if the market never traded |
+| `liquidity_play_money`, `liquidity_real_money` | number or null | Shares resting in open orders at every price |
+| `depth_play_money`, `depth_real_money` | number or null | Shares resting in open orders priced from 0.45 to 0.55 |
+| `ctf` | object or null | Coming soon. Conditional token details. `null` today |
+
+Which markets appear, and in what order:
+
+- Only markets with status `active`, `paused`, or `resolved`, and that Futuur shows in lists, are returned. Stopped, cancelled, and reversed markets never appear.
+- Active markets come first. Then the order follows the event: highest `price` first by default (the real-money price when `currency_mode=real_money`), or the editor's `order` when the event uses a custom order.
+- A market of a `non_exclusive` event resolves on its own, so read `resolution` per market.
+
+There is no endpoint to list or fetch markets by themselves. Read markets from their event, and use `GET /markets/{id}/book/` for their order book.
+
+### Enumerations
+
+| Field | Values | Meaning |
+|---|---|---|
+| `status` (event) | `open` | Accepting orders while `is_wagerable` is `true`. An event past its `bet_end_date` stays `open` with `is_wagerable` set to `false` until it is resolved |
+| | `paused` | Trading is temporarily halted |
+| | `stopped` | Halted by Futuur. Not set automatically when `bet_end_date` passes |
+| | `resolved` | The result is final and winners are paid |
+| | `cancelled` | The event will not resolve and stakes are refunded |
+| | `reversed` | A previous resolution was withdrawn. The event is waiting for a new one |
+| `resolution_mode` | `exclusive` | One market of the event resolves to long. The event carries a `resolution` |
+| | `non_exclusive` | Several markets can resolve to long, each on its own rules |
+| `markets_correlation` | `independent` | Markets are separate. This is the default |
+| | `linked` | Markets influence each other, such as the outcomes of one match. Requires `resolution_mode` `exclusive` |
+| `event_type` | `soccer_match`, `basketball_match` | Sports events. `null` for everything else |
+| `status` (market) | `active`, `paused`, `resolved` | Shown in the list. `stopped`, `cancelled`, and `reversed` exist but are hidden |
+
+`markets_correlation` describes whether the markets of an event are related. Do not infer prices from it: read each market's `price` and its order book.
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 400 | `invalid_choice` | `ordering` has an unknown key, or `currency_mode` is not `play_money` or `real_money` |
+| 400 | `invalid` | A date has no timezone, `offset` is above 10000, or a value has the wrong type |
+| 400 | `invalid_range` | `bet_end_date_after` is later than `bet_end_date_before` |
+| 400 | `max_length` | More than 10 tags, or `search` is longer than 100 characters |
+| 429 | `throttled` | A [rate limit](/rate-limits) was exceeded on a signed request |
+
+Errors use the [standard error format](/errors). The failing parameter is in `errors[].attr`.
 
 ## Hourly Up/Down crypto events
 
@@ -139,7 +325,7 @@ GET https://api.futuur.com/v2.0/events/?category_slug=bitcoin-hourly,ethereum-ho
 
 The list includes unresolved events for up to 90 minutes after `bet_end_date`. A series can return the hour that just closed and the current hour. Keep rows whose `bet_end_date` is still in the future to take only the hour that is still taking bets.
 
-`category_slug=crypto-prices` returns these events together with the other Crypto Prices events. A parameter named `category` is ignored.
+`category_slug=crypto-prices` returns these events together with the other Crypto Prices events. A parameter named `category` is ignored. See [Crypto Up/Down series](/concepts/crypto-up-down) for all 12 series slugs, their timing, and how they resolve.
 
 ## Example
 
@@ -151,21 +337,24 @@ import requests
 response = requests.get(
     "https://api.futuur.com/v2.0/events/",
     params={
-        "search": "US election",
+        "search": "bitcoin",
         "currency_mode": "play_money",
+        "ordering": "-volume",
         "limit": 5,
     },
 )
 
-events = response.json()["results"]
-for event in events:
-    print(event["id"], event["title"])
+page = response.json()
+print(page["pagination"]["total"], "events")
+for event in page["results"]:
+    print(event["id"], event["title"], event["is_wagerable"])
 ```
 
 ```bash curl
 curl -G "https://api.futuur.com/v2.0/events/" \
-  --data-urlencode "search=US election" \
+  --data-urlencode "search=bitcoin" \
   --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "ordering=-volume" \
   --data-urlencode "limit=5"
 ```
 
@@ -175,25 +364,89 @@ curl -G "https://api.futuur.com/v2.0/events/" \
 {
   "pagination": {
     "total": 42,
-    "next": "https://api.futuur.com/v2.0/events/?limit=1&offset=1",
+    "next": "https://api.futuur.com/v2.0/events/?currency_mode=play_money&limit=5&offset=5&ordering=-volume&search=bitcoin",
     "previous": null,
-    "page_size": 1,
+    "page_size": 5,
     "offset": 0
   },
   "results": [
     {
       "id": 12345,
-      "title": "Who will win the election?",
-      "markets": [
-        { "id": 67890, "title": "Candidate A", "price": { "OOM": 0.55, "USDC": 0.54 } },
-        { "id": 67891, "title": "Candidate B", "price": { "OOM": 0.45, "USDC": 0.46 } }
-      ],
-      "bet_start_date": "2026-11-01T00:00:00Z",
+      "title": "Which price will Bitcoin hit in 2026?",
+      "slug": "which-price-will-bitcoin-hit-in-2026",
+      "status": "open",
+      "tags": [{ "name": "Bitcoin", "slug": "bitcoin" }],
+      "bet_start_date": "2026-01-01T12:00:00Z",
       "bet_end_date": "2026-12-31T00:00:00Z",
-      "event_start_date": null
+      "event_start_date": null,
+      "event_end_date": null,
+      "is_wagerable": true,
+      "available_currencies": ["OOM", "USDC"],
+      "resolution": null,
+      "resolve_date": null,
+      "real_currency_available": true,
+      "markets_correlation": "independent",
+      "canonical_currency": "USDC",
+      "order_book_enabled": true,
+      "thumbnail": null,
+      "tax_play_money": 0.06,
+      "tax_real_money": 0.06,
+      "resolution_mode": "non_exclusive",
+      "event_type": null,
+      "is_live": false,
+      "wagers_count_play_money": 361,
+      "wagers_count_real_money": 136,
+      "comment_count": 19,
+      "volume_play_money": 1057891.41,
+      "volume_real_money": 110222.35,
+      "liquidity_play_money": 283960.99,
+      "liquidity_real_money": 3070.18,
+      "is_following": false,
+      "wagers": null,
+      "category": [
+        { "id": 123, "title": "Finance", "slug": "business-finance", "parent": null, "in_leaderboard": true, "icon": null },
+        { "id": 2669, "title": "Crypto", "slug": "crypto", "parent": 123, "in_leaderboard": false, "icon": null }
+      ],
+      "markets": [
+        {
+          "id": 67890,
+          "title": "140,000",
+          "title_verbose": "Which price will Bitcoin hit in 2026? - 140,000",
+          "price": { "OOM": 0.02, "USDC": 0.01 },
+          "long_label": "Yes",
+          "short_label": "No",
+          "status": "active",
+          "resolution": "-",
+          "resolution_display": null,
+          "position_labels": "yesno",
+          "long_thumbnail": null,
+          "short_thumbnail": null,
+          "volume_play_money": 192883.14,
+          "volume_real_money": 1233.16,
+          "liquidity_play_money": 9481.79,
+          "liquidity_real_money": 383.12,
+          "depth_play_money": 457.97,
+          "depth_real_money": 18.58,
+          "ctf": null,
+          "thumbnail": null,
+          "order": 10,
+          "last_trade_at_play_money": "2026-12-06T12:58:43.821009Z",
+          "last_trade_at_real_money": "2026-11-18T13:35:07.982391Z",
+          "volume_24h_play_money": 0.0,
+          "volume_24h_real_money": 0.0
+        }
+      ],
+      "relevance": 0.42,
+      "hot": false,
+      "is_pinned": false,
+      "is_new": false,
+      "event_extra_data": null,
+      "chart_news_enabled": false,
+      "rail": "pool",
+      "ctf": null
     }
   ]
 }
 ```
 
-The sample is shortened. Each object has more fields.
+The sample shows one market. A real event can have many.

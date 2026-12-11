@@ -1,0 +1,174 @@
+---
+title: "My avatar"
+description: "Read the robot avatar options, save an avatar as your profile picture, preview one, or get a random one."
+---
+
+Your profile picture can be a robot that you build from parts. These endpoints list the parts, draw a robot as your picture, preview one without saving it, and return a random one.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /me/avatar/` | Your saved recipe and the options an editor can offer |
+| `PUT /me/avatar/` | Draw a recipe as your picture and save it |
+| `POST /me/avatar/preview/` | Draw a recipe as a small JPEG, without saving |
+| `GET /me/avatar/random/` | A random recipe, without saving |
+
+## Authentication
+
+These endpoints require HMAC-SHA512 authentication. Include the `Key`, `Timestamp`, and `HMAC` headers. See [Authentication](/authentication).
+
+## The recipe
+
+A recipe describes one robot. `PUT /me/avatar/` and `POST /me/avatar/preview/` take it as the request body. The other endpoints return it.
+
+<ParamField body="parts" type="object" required>
+  Layer name to part ID, for example `{"clothing": "hoodie_blue_cyan", "eyes": "happy"}`. Valid layers and part IDs come from `options.layers`. `clothing` and `eyes` are required. With glasses, the eyes are not drawn. The others (`neck`, `mouth`, `glasses`, `hair`, `hat`) can be left out or sent as an empty string.
+</ParamField>
+
+<ParamField body="colourway" type="string" required>
+  A colourway ID from `options.colourways`.
+</ParamField>
+
+<ParamField body="background" type="integer" required>
+  A background seed from `0` to `options.background_max`. The seed generates the background, so the same number draws the same background.
+</ParamField>
+
+Colourway IDs today are `light_sky`, `light_pink`, `light_violet`, `navy_orange`, `navy_pink`, `blue_pink`, `purple_orange`, and `magenta_sky`. Read them from `options` instead of hard-coding them. The list can grow.
+
+## Read your avatar
+
+```
+GET https://api.futuur.com/v2.0/me/avatar/
+```
+
+<ResponseField name="recipe" type="object | null" required>
+  The recipe last drawn for your account, or `null` if you never drew one.
+</ResponseField>
+
+<ResponseField name="options" type="object" required>
+  What an editor can offer.
+  <Expandable title="properties">
+    <ResponseField name="layers" type="array">
+      One entry per layer, in stacking order. Each has `layer` (string), `required` (boolean), and `parts` (array of part IDs).
+    </ResponseField>
+    <ResponseField name="colourways" type="array">
+      Each has `id` (string), `armour` (string or null, the armour color, `null` for the default light armour), and `glow` (string, a hex color).
+    </ResponseField>
+    <ResponseField name="background_max" type="integer">
+      The highest valid `background` value.
+    </ResponseField>
+    <ResponseField name="rules" type="object">
+      How parts combine. `glasses_hide_eyes` (boolean): when you pick glasses, the eyes layer is not drawn. `hats_hiding_hair` (array): hat IDs starting with one of these hide the hair. `hats_clashing_with_hair` (object): a hat whose ID starts with a key is refused with hair whose ID starts with one of the listed values.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+```bash curl
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/me/avatar/" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712345678" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```json 200 OK
+{
+  "recipe": {
+    "parts": { "clothing": "hoodie_blue_cyan", "eyes": "happy" },
+    "colourway": "light_sky",
+    "background": 482913
+  },
+  "options": {
+    "layers": [
+      { "layer": "clothing", "required": true, "parts": ["blazer_cyan", "hoodie_blue_cyan"] },
+      { "layer": "eyes", "required": true, "parts": ["happy", "wink"] }
+    ],
+    "colourways": [
+      { "id": "light_sky", "armour": "...", "glow": "..." }
+    ],
+    "background_max": 2147483647,
+    "rules": {
+      "glasses_hide_eyes": true,
+      "hats_hiding_hair": ["cap"],
+      "hats_clashing_with_hair": { "crown_": ["spiky"] }
+    }
+  }
+}
+```
+
+The sample is shortened. The real `options` lists every layer and part.
+
+Each part has a public image, a square transparent PNG, at `https://api.futuur.com/v2.0/avatar_parts/{layer}/{part}/`. It needs no authentication, so an editor can show the parts in plain image tags.
+
+## Save your avatar
+
+```
+PUT https://api.futuur.com/v2.0/me/avatar/
+```
+
+Draws the robot and sets it as your profile picture. It **replaces** any picture you uploaded. Send the [recipe](#the-recipe) as the body.
+
+<ResponseField name="recipe" type="object" required>
+  The recipe as saved.
+</ResponseField>
+
+<ResponseField name="picture" type="string" required>
+  URL of the new picture.
+</ResponseField>
+
+```bash curl
+curl --request PUT \
+  --url "https://api.futuur.com/v2.0/me/avatar/" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712345678" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE" \
+  --header "Content-Type: application/json" \
+  --data '{"parts": {"clothing": "hoodie_blue_cyan", "eyes": "happy"}, "colourway": "light_sky", "background": 482913}'
+```
+
+<Warning>
+  `parts` is a nested object. With HMAC, a nested value is signed as its Python `repr`. Sign this request from Python, or see [How values become text](/authentication#how-values-become-text).
+</Warning>
+
+```json 200 OK
+{
+  "recipe": {
+    "parts": { "clothing": "hoodie_blue_cyan", "eyes": "happy" },
+    "colourway": "light_sky",
+    "background": 482913
+  },
+  "picture": "https://example.com/path/to/your-picture.jpg"
+}
+```
+
+### Errors
+
+An invalid recipe returns `400` with `type: "validation_error"` and `attr: "avatar"`. Missing or wrongly typed fields use the usual [validation codes](/errors#request-validation).
+
+| Message | Cause |
+|---|---|
+| `Pick a part for <layer>.` | A required layer (`clothing` or `eyes`) is missing |
+| `Unknown layer: <layer>.` | The layer name is not in `options.layers` |
+| `Unknown <layer> part: <part>.` | The part ID is not in that layer |
+| `Unknown colourway: <id>.` | The colourway is not in `options.colourways` |
+| `background must be a whole number from 0 to 2147483647.` | The seed is outside the range |
+| `The <hat> hat does not fit <hair> hair.` | The hat and hair are a clash listed in `options.rules` |
+
+## Preview an avatar
+
+```
+POST https://api.futuur.com/v2.0/me/avatar/preview/
+```
+
+Takes the same body as `PUT` and returns a 256-pixel JPEG (`Content-Type: image/jpeg`). Nothing is saved. Errors are the same as for `PUT`.
+
+## Random avatar
+
+```
+GET https://api.futuur.com/v2.0/me/avatar/random/
+```
+
+Returns a random [recipe](#the-recipe). Nothing is saved. Preview it or save it with the endpoints above.
+
+## Limits
+
+`GET /me/avatar/`, `PUT /me/avatar/`, and `POST /me/avatar/preview/` share one limit of 30 requests per minute per account, and they do not count toward the account-wide limits. `GET /me/avatar/random/` counts toward the account-wide limits only. See [Rate limits](/rate-limits).

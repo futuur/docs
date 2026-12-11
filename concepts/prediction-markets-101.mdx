@@ -1,0 +1,140 @@
+---
+title: "Prediction markets 101"
+description: "A short primer for developers: prices as probabilities, shares, payouts, profit and loss in play money and real money, and the order book versus instant fills."
+---
+
+A prediction market lets you trade on whether something will happen. You buy **shares** in an outcome. If the outcome happens, each share pays 1. If it does not, each share pays 0. The price you pay for a share is the market's estimate of the chance that it happens.
+
+This page uses Futuur's own terms and field names. If you already know prediction markets, skip to [Order book versus instant fills](#order-book-versus-instant-fills).
+
+## The building blocks
+
+| Term | Meaning | Where you see it |
+|---|---|---|
+| **Event** | A question with a result, for example "Will Bitcoin close above $100,000 on 31 December?" | `GET /events/`. See [Events and markets](/concepts/events-and-markets) |
+| **Market** | One outcome you can trade inside an event. You trade it `long` or `short` | `markets` in the event |
+| **Position** | Your direction on a market: `long` bets it happens, `short` bets it does not | `position` on orders and wagers |
+| **Share** | The unit you buy. Each winning share pays 1 | `shares` on orders and wagers |
+| **Price** | What one share costs, from `0.01` to `0.99` | `price` on markets and orders |
+| **Wager** | Your holding of shares in one market and position, one per currency | `GET /wagers/`. See [Wagers](/concepts/wagers) |
+| **Currency** | `OOM` is play money. `USDC` is real money | `currency`. See [Currencies](/concepts/currencies) |
+
+## Prices are probabilities
+
+A price of `0.62` means the market gives the outcome about a 62% chance. The `price` of a market is the price of its `long` position, keyed by currency:
+
+```json
+"price": {"OOM": 0.62, "USDC": 0.61}
+```
+
+The `short` position is the other side. If `long` costs `0.62`, `short` costs about `0.38`. The two prices sum to 1, which is why a bid long and a bid short whose prices sum to 1 or more can match each other.
+
+<Tip>
+  If you think the chance is higher than the price, buy `long`. If you think it is lower, buy `short`. You are paid for being right about the probability, not only about the outcome.
+</Tip>
+
+## Cost, payout, and profit
+
+For shares bought at a single price:
+
+| Quantity | Formula |
+|---|---|
+| Cost | `shares x price`, plus the taker fee if you took liquidity |
+| Payout if you win | `shares x 1` |
+| Profit if you win | `shares - cost` |
+| Loss if you lose | `cost` |
+| Break-even chance | `price` (before fees) |
+
+On a wager, Futuur reports the payout as `amount_on_win` and your cost as `purchases_amount` and `active_purchases_amount`. `current_profit` is what a sale would return now minus what you paid. See [Retrieve wager](/api-reference/wagers/retrieve).
+
+### Example 1: play money, buying cheap
+
+You buy 200 `long` shares in `OOM` at `0.35` with a resting bid that a seller fills. A maker pays no fee.
+
+| Outcome | Payout | Profit or loss |
+|---|---|---|
+| The event happens (`long` wins) | 200.00 | +130.00 |
+| It does not happen | 0.00 | -70.00 |
+
+You paid `200 x 0.35 = 70`. You win more than you risk because the market only gave the outcome a 35% chance.
+
+### Example 2: real money, taking liquidity
+
+You buy 50 `long` shares in `USDC` at `0.60` with an `ioc` order that crosses a resting ask. You are the taker, so you pay a fee. At the current 5% rate it is `0.05 x 50 x 0.60 x 0.40 = 0.60`. See [Fees and maker rebates](/concepts/fees).
+
+| Outcome | Payout | Profit or loss |
+|---|---|---|
+| `long` wins | 50.00 | +19.40 |
+| `long` loses | 0.00 | -30.60 |
+
+You paid `50 x 0.60 + 0.60 = 30.60`. The fee raised your break-even chance from 60% to about 61.2%.
+
+### Example 3: betting against
+
+You buy 100 `short` shares in `OOM` at `0.25` as a maker. That means `long` trades near `0.75`.
+
+| Outcome | Payout | Profit or loss |
+|---|---|---|
+| The event does not happen (`short` wins) | 100.00 | +75.00 |
+| It happens | 0.00 | -25.00 |
+
+### Example 4: selling before the result
+
+You do not have to wait for the event to end. You buy 100 `long` shares in `USDC` at `0.40` as a maker, which costs 40. Later the price is `0.55`. You send an `ask` for 100 shares at `0.55` and it fills against a resting bid, so you are the taker.
+
+| Item | Amount |
+|---|---|
+| Sale before fee, `100 x 0.55` | 55.0000 |
+| Taker fee, `0.05 x 100 x 0.55 x 0.45` | 1.2375 |
+| You receive | 53.7625 |
+| Profit | +13.7625 |
+
+Your wager becomes `sold`, and what the event later does no longer matters to it. See [Selling a position](/guides/selling-a-position).
+
+## How an event ends
+
+When an event resolves, each share on the winning side pays 1 and each share on the losing side pays 0. A cancelled event refunds what you paid. Read [Resolution and settlement](/concepts/resolution-and-settlement) for the statuses and timing.
+
+## Order book versus instant fills
+
+Every trade on Futuur runs against an **order book**: a list of resting orders from other traders and from the platform's market maker. The book has two sides.
+
+- **Bids** are offers to buy, from the highest price down.
+- **Asks** are offers to sell, from the lowest price up.
+
+The gap between the best bid and the best ask is the **spread**. Read the book with [`GET /markets/{id}/book/`](/api-reference/markets/order-book). Each level has `total_shares` and the fee a taker would pay to take it.
+
+You choose between waiting for a price and taking one:
+
+| You want | Use | What happens |
+|---|---|---|
+| A specific price, and you can wait | A limit order, `time_in_force: "gtc"`, priced away from the other side | It rests on the book until it fills or you cancel it. You are the **maker**. A resting bid earns a rebate when it fills |
+| To trade now, up to a worst price | A limit order with `time_in_force: "ioc"` | It fills what it can at that price or better inside the request. The rest is cancelled. You are the **taker** and pay the fee |
+| To trade now at the best prices, in real money | A market order: `price: null` | It executes at the best available prices. Not available in `OOM` |
+
+An order that rests now can become a taker if you place it at a price that already crosses the book. A [post-only order](/concepts/orders#post-only-orders) is rejected instead of taking.
+
+```json
+{
+  "market": "42",
+  "side": "bid",
+  "position": "long",
+  "shares": "10",
+  "currency": "USDC",
+  "price": "0.60",
+  "time_in_force": "ioc"
+}
+```
+
+`liquidity_play_money` and `liquidity_real_money` on a market tell you how many shares are resting. `depth_play_money` and `depth_real_money` count the shares priced between `0.45` and `0.55`. Thin books mean larger moves per order. See [Reading the order book](/guides/reading-the-order-book).
+
+## Play money and real money
+
+Every event accepts play money (`OOM`). It is for learning and testing and cannot be withdrawn. An event accepts real money (`USDC`) when its `available_currencies` includes it, and real money is subject to country restrictions. The maths above is the same in both. Set `currency_mode` to choose which prices and books you read. See [Currencies](/concepts/currencies).
+
+## Next steps
+
+- [Place your first bet](/guides/placing-a-bet)
+- [Orders](/concepts/orders): sides, time in force, and statuses
+- [Fees and maker rebates](/concepts/fees)
+- [Glossary](/glossary): every term used in these docs

@@ -3,7 +3,7 @@ title: "Placing a bet"
 description: "Step-by-step guide to placing your first order on a Futuur prediction market."
 ---
 
-This guide walks you through finding an event, checking the current price, and placing a signed play money order — from an immediate order that takes the best prices to a limit order that rests on the book.
+This guide walks you through finding an event, checking the current price, and placing a signed play money order, from an immediate order that takes the best prices to a limit order that rests on the book.
 
 <Note>
   All examples use `https://api.futuur.com/v2.0`. Authenticated requests require HMAC headers. See [Get your API keys](/guides/get-api-keys) and the [Authentication](/authentication) guide for how to generate them.
@@ -56,7 +56,7 @@ curl -G "https://api.futuur.com/v2.0/events/" \
 
 </CodeGroup>
 
-The response includes a `results` array of events. Each event has an `id` and a `markets` array containing individual outcomes you can bet on.
+The response includes a `results` array of events. Each event has an `id` and a `markets` array containing the individual markets you can bet on.
 
 <Tip>
   Set `currency_mode=play_money` while testing. Switch to `real_money` when you're ready to trade with USDC, USDT, or USD.
@@ -66,7 +66,7 @@ The response includes a `results` array of events. Each event has an `id` and a 
 
 <Step title="Inspect the event's markets">
 
-Each event has one or more markets, each representing a possible outcome. Retrieve a single event to see its markets in detail.
+Each event has one or more markets, each representing a possible result. Retrieve a single event to see its markets in detail.
 
 <CodeGroup>
 
@@ -238,6 +238,39 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
 
 If the best ask is above 0.45, your order rests on the book until someone sells at that price. The response shows `status: "processing"` first; the order becomes `open` once matching has run. See [Order lifecycle](/concepts/orders#order-lifecycle).
 
+| Status you may read | Meaning |
+|---|---|
+| `processing` | Accepted, being matched |
+| `open` | Resting on the book. A partly filled `gtc` order stays `open` |
+| `filled` | Fully filled |
+| `partial_filled_cancelled` | An `ioc` order filled in part and the rest was canceled |
+| `partial_filled` | Ended after a partial fill |
+| `canceled` | Canceled before filling fully |
+| `expired` | Ended because `expired_at` passed |
+
+Your resting order is not removed when you disconnect. Cancel it with [`PATCH /orders/{id}/cancel/`](/api-reference/orders/cancel) or [cancel everything](/api-reference/orders/cancel-all). It is canceled for you when its event or market is resolved or cancelled.
+
+</Step>
+
+<Step title="Retry safely">
+
+If a create times out, you do not know whether the order was placed. Send an `Idempotency-Key` header with a fresh value for each logical order, and use the same value when you retry the same request. A repeat with the same key and the same body returns the first response, and no second order is placed. See [Create order](/api-reference/orders/create#headers).
+
+For an `OOM` order, get a new signing context for each new order, because the nonce changes. A retry of the same order reuses its body and key.
+
+Common errors on a create:
+
+| Error | What to do |
+|---|---|
+| `InvalidShares` | `shares` must be more than `0.02` |
+| `PriceRequired` | `ioc` needs a `price` |
+| `MakerOnlyOrder` | Your `post_only` order would have taken liquidity. Move the price |
+| `OrderBookMinAmountNotAllowed` | The matching part is worth less than `0.01`. Raise `shares` or the price |
+| `UserNotEnoughBalance` | Fund the account, or cancel open bids that reserve your balance |
+| `429 throttled` | Wait the seconds in `Retry-After` |
+
+The full list is in [Create order](/api-reference/orders/create#error-codes).
+
 </Step>
 
 <Step title="Check your fills">
@@ -256,7 +289,7 @@ for fill in fills["results"]:
 
 ## Next steps
 
-- [Reading the order book](/guides/reading-the-order-book) — understand market depth before placing orders
-- [Selling a position](/guides/selling-a-position) — exit or reduce your wager
-- [Python bot example](/guides/on-chain-bot-example) — one runnable script for the signed flow
-- [Orders reference](/api-reference/orders/create) — full endpoint documentation
+- [Reading the order book](/guides/reading-the-order-book): understand market depth before placing orders
+- [Selling a position](/guides/selling-a-position): exit or reduce your wager
+- [Python bot example](/guides/on-chain-bot-example): one runnable script for the signed flow
+- [Orders reference](/api-reference/orders/create): full endpoint documentation

@@ -3,14 +3,14 @@ title: "Batch create orders"
 description: "Submit between 1 and 20 limit orders in a single request."
 ---
 
-Create multiple limit orders in a single API call. Each item in the `orders` array is validated and matched independently — partial failures do not block successful orders in the same batch.
+Create multiple limit orders in a single API call. Each item in the `orders` array is validated and matched independently. A failure on one item does not block the other orders in the same batch.
 
 <Warning>
   **Play money (`OOM`) items need a signature.** Each `OOM` item carries its own signed `LimitOrderIntent` fields. An `OOM` item without a valid signature fails. The nonce is one counter per Safe, so we recommend a loop over [`POST /orders/`](/api-reference/orders/create) instead: signing context → sign → create, one order at a time. See [Quote with a per-order loop](#quote-with-a-per-order-loop). `USDC`, `USDT`, and `USD` items need HMAC only.
 </Warning>
 
 <Warning>
-  **This endpoint replaces your quotes.** Before the first item on a market is created, **every open order you have on that event, market, and currency is canceled**, whatever the value of `cancel_conflicting_orders`. Their IDs come back in `cancelled_existing_order_ids`. If that item then fails, its cancellations are rolled back. Later items on the same market in the same batch do not cancel again.
+  **This endpoint replaces your quotes.** Before the first item on a market is created, **every `open` order you have on that market and currency is canceled**, whatever the value of `cancel_conflicting_orders`. Their IDs come back in `cancelled_existing_order_ids`. If that item then fails, its cancellations are rolled back. Later items on the same market in the same batch do not cancel again.
 </Warning>
 
 ## Endpoint
@@ -28,31 +28,34 @@ POST https://api.futuur.com/v2.0/orders/batch/
 ## Headers
 
 <ParamField header="Idempotency-Key" type="string">
-  Optional. A unique value chosen by the client for a logical operation. Replaying the same `POST` with the same key and the same JSON body returns the stored response without creating duplicate orders. A different body produces a new fingerprint, so requoting is not blocked.
+  Optional. A unique value chosen by the client for a logical operation. Replaying the same `POST` with the same key and the same JSON body within 24 hours returns the stored response without creating duplicate orders. A replay while the first request is running returns `409` `idempotency_key_in_progress`. Only `2xx` responses are stored, so after an error you can send the same key again. A different body produces a new fingerprint, so requoting is not blocked. See [Create order](/api-reference/orders/create#headers) for the full rules.
 </ParamField>
 
 ## Request
 
 <ParamField body="orders" type="object[]" required>
-  An array of 1 to 20 order objects. Each entry follows the same shape as [Create order](/api-reference/orders/create).
+  An array of 1 to 20 order objects. An empty array or more than 20 entries returns `400` for the whole request. Each entry follows the same shape and the same limits as [Create order](/api-reference/orders/create#limits-and-validation).
   <Expandable title="order properties">
     <ResponseField name="market" type="integer" required>
-      Market (outcome) ID for this order.
+      Market ID for this order.
     </ResponseField>
     <ResponseField name="event" type="integer">
-      Optional event ID. When set, the API verifies the market belongs to this event.
+      Optional event ID. When set, the API verifies the market belongs to this event. A mismatch fails the item with `Event does not match the selected market.`
     </ResponseField>
     <ResponseField name="side" type="string" required>
       Order side: `bid` (buy) or `ask` (sell).
     </ResponseField>
     <ResponseField name="position" type="string" required>
-      Position direction: `long` (in favor of the outcome) or `short` (against).
+      Position direction: `long` (in favor of the market) or `short` (against).
     </ResponseField>
     <ResponseField name="price" type="number">
       Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order, which is rejected in `OOM`.
     </ResponseField>
     <ResponseField name="shares" type="number" required>
-      Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares (optionally capped by `max_shares`).
+      Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares (optionally capped by `max_shares`). `"max"` needs a `price`, and `max_shares` is only valid together with `"max"`.
+    </ResponseField>
+    <ResponseField name="max_shares" type="number">
+      Optional cap on the shares sold when `shares` is `"max"`. Must be greater than `0.02`.
     </ResponseField>
     <ResponseField name="amount" type="number">
       Optional total cost for validation against `shares` and `price`.
@@ -61,7 +64,7 @@ POST https://api.futuur.com/v2.0/orders/batch/
       Currency for the order: `USDC`, `USDT`, `USD`, or `OOM`.
     </ResponseField>
     <ResponseField name="time_in_force" type="string" default="gtc">
-      `gtc` or `ioc`. `ioc` requires a price.
+      `gtc` or `ioc`, not case sensitive. `ioc` requires a price and skips your own resting orders.
     </ResponseField>
     <ResponseField name="expired_at" type="string">
       ISO 8601 datetime after which the order no longer matches. `null` for no expiration.
@@ -70,7 +73,7 @@ POST https://api.futuur.com/v2.0/orders/batch/
       When `true`, the order may only rest on the book. See [Post-only orders](/concepts/orders#post-only-orders).
     </ResponseField>
     <ResponseField name="cancel_conflicting_orders" type="boolean" default="false">
-      When `true`, your open asks that reserve the shares an ask needs are canceled before it is placed. This is separate from the replace behaviour above, which always applies.
+      When `true`, your open orders that conflict with this one (asks reserving the shares an ask needs, or real money bids your balance cannot cover) are canceled before it is placed. This is separate from the replace behaviour above, which always applies.
     </ResponseField>
     <ResponseField name="order_intent_signature, order_intent_expiry, order_intent_nonce, max_usdc_raw, chain_id" type="mixed">
       The [signed intent fields](/api-reference/orders/create#signed-intent-fields). Required for `OOM` items.
@@ -106,6 +109,21 @@ Returns `200 OK` with one result per submitted order, plus the IDs of your exist
 <ResponseField name="cancelled_existing_order_ids" type="integer[]" required>
   IDs of your existing open orders on the touched markets that were canceled and replaced by this batch.
 </ResponseField>
+
+## Errors
+
+A failed item is reported inside `results` with status `200`. The request as a whole fails with:
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `required`, `not_a_list`, `min_length`, `max_length` | `orders` is missing, empty, or has more than 20 entries. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 403 | `UserUnconfirmedEmail` | The account email is not confirmed. |
+| 409 | `idempotency_key_in_progress` | An earlier request with the same `Idempotency-Key` is still running. |
+| 429 | `throttled` | The create limit was reached. A batch counts as one request. |
+| 503 | `trading_halted` | Trading is halted. Cancels still work. |
+
+For a failed item, `errors` and `code` carry the same errors as [Create order](/api-reference/orders/create#error-codes): for example `InvalidShares`, `MarketClosed`, `UserNotEnoughBalance`, `MakerOnlyOrder`, and `order_currency_closed` (under `currency`).
 
 ## Example
 
@@ -215,4 +233,4 @@ See [Placing a bet](/guides/placing-a-bet) for `place_order()`.
 
 Unlike this endpoint, the loop does not cancel your existing orders. Cancel the quotes you replace with [Batch cancel](/api-reference/orders/batch-cancel).
 
-Create requests are limited to 30 per minute per account. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).
+Create, batch create, and batch update share one limit, 30 requests a minute per account today. A batch counts as one request. The limit is a platform setting that can change. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).

@@ -27,7 +27,7 @@ sequenceDiagram
 1. Log in on [futuur.com](https://futuur.com) once. This registers and deploys your [Safe](/api-reference/me/safe), a smart wallet owned by your wallet.
 2. Turn on trading for `OOM` once. This is a standing `approve` of `OOM` to the pool.
 3. [Get HMAC keys](/guides/get-api-keys) from Settings, or derive them with your wallet.
-4. For each order: ask the API for a signing context, sign `LimitOrderIntent` with the **owner wallet key**, then create the order. Do this one order at a time, because the nonce is sequential per Safe.
+4. For each order: ask the API for a signing context, sign `LimitOrderIntent` with the **owner wallet key**, then create the order. Do this one order at a time, because the nonce is sequential per Safe, unless you [reserve nonces](/guides/on-chain-first-order#nonces).
 5. The order book matches. Collateral moves on chain asynchronously, before share balances update.
 
 See [Place an on-chain order](/guides/on-chain-first-order) for the step-by-step request flow and [End-to-end Python bot](/guides/on-chain-bot-example) for the code.
@@ -63,7 +63,7 @@ Collateral moves on chain. Share balances stay in the Futuur database.
 | Bid vs bid (both-buy) | Each user Safe → pool |
 | Ask vs ask (both-sell) | Pool → each user Safe |
 
-Settlement is **asynchronous**. Create returns before the transfers confirm, and an order can read `processing` while a match settles. Follow `settlement_status` on the order (`ready` → `settling` → `settled`) or the [`order-update`](/api-reference/websocket/channels-and-events#order-update) websocket event. See [Order lifecycle](/concepts/orders#order-lifecycle).
+Settlement is **asynchronous**. Create returns before the transfers confirm, and an order can read `processing` while a match settles. Follow `settlement_status` on the order (`ready` → `settling` → `settled`, or `failed`) by polling [`GET /orders/`](/api-reference/orders/list). The [`order-update`](/api-reference/websocket/channels-and-events#order-update) websocket event reports order status changes and fills, but it carries no `settlement_status`. For the balance, listen for [`balance-change`](/api-reference/websocket/channels-and-events#balance-change), which also follows `OOM` changes confirmed on chain. See [Order lifecycle](/concepts/orders#order-lifecycle).
 
 ## Fees
 
@@ -73,7 +73,7 @@ Only the **taker** pays a fee. The taker is the order that arrives second and cr
 taker fee = fee rate × shares × p × (1 − p)
 ```
 
-`p` is the price of the fill and the fee rate is **5%** for both `OOM` and `USDC`. The fee is highest at `p = 0.50` and falls toward zero at the extremes.
+`p` is the price of the fill. The fee rate is currently **5%**, for both `OOM` and `USDC`. It is a platform setting and can change: read the rate that applied to a fill from `fee_rate` on [`GET /orders/{id}/fills/`](/api-reference/orders/fills). The fee is highest at `p = 0.50` and falls toward zero at the extremes.
 
 | Fill | Notional | Fee |
 |---|---|---|
@@ -85,7 +85,7 @@ taker fee = fee rate × shares × p × (1 − p)
 - A taker **ask** receives `shares × price − fee`.
 - A resting **bid** that gets filled pays `shares × price` minus a maker reward of 80% of the taker's fee. A resting ask receives `shares × price` with no reward.
 
-The rates are platform settings and can change. `maxUsdcRaw` in the signing context already includes the fee for a bid, so you never need to compute it to sign. After a fill, `proceeds` on the order shows the net cash of its taker fills.
+The 5% rate and the 80% maker reward are the current values. They are platform settings and can change, so do not hard-code them. The rate that applied to a fill is `fee_rate` on each row of [`GET /orders/{id}/fills/`](/api-reference/orders/fills), next to `fee` and `rebate`. `maxUsdcRaw` in the signing context already includes the fee for a bid, so you never need to compute it to sign. After a fill, `proceeds` on the order shows the net cash of its taker fills.
 
 ## Funding, withdrawals, and payouts
 

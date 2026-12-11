@@ -89,14 +89,14 @@ created = post("/orders/", {
     "order_intent_nonce": str(context["nonce"]),
     "max_usdc_raw": str(context["maxUsdcRaw"]),
 })
-print(created["id"], created["status"], created["settlement_status"])
+print(created["id"], created["status"], created["settlement_status"])  # follow settlement_status with GET /orders/
 ```
 
 ## Adapting it
 
 - **Take liquidity:** add `"time_in_force": "ioc"` to `order` and set `price` to the worst price you accept.
 - **Sell:** set `side` to `ask` and send an exact share count no larger than your position.
-- **Place several orders:** repeat all three steps for each order, one after another. The nonce is sequential per Safe.
+- **Place several orders:** repeat all three steps for each order, one after another. The nonce is sequential per Safe. To run several in parallel, send `"reserve_nonce": "true"` to the signing context and check that `nonceReserved` is `true`. See [Nonces](/guides/on-chain-first-order#nonces).
 - **Cancel:** canceling needs HMAC only. See [Cancel order](/api-reference/orders/cancel).
 - **USDC:** set `FUTUUR_CURRENCY=USDC` and turn on **Real money trading** for the API key. The signing context needs your Safe for `USDC` too. Today the API ignores the signature and settles the order on the ledger.
 

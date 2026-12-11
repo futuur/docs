@@ -25,7 +25,7 @@ GET https://api.futuur.com/v2.0/wagers/{id}/
 
 ## Response
 
-Returns a wager object. It has the fields of [List wagers](/api-reference/wagers/list) plus `actions`.
+Returns a wager object. It has the fields of [List wagers](/api-reference/wagers/list#response), including `claim_status` (reserved, `null` today), plus `actions`.
 
 <ResponseField name="id" type="integer" required>
   Unique wager ID.
@@ -52,7 +52,7 @@ Returns a wager object. It has the fields of [List wagers](/api-reference/wagers
 </ResponseField>
 
 <ResponseField name="position" type="string" required>
-  Position direction: `long` (in favor of the outcome) or `short` (against).
+  Position direction: `long` (in favor of the market) or `short` (against).
 </ResponseField>
 
 <ResponseField name="position_display" type="string" required>
@@ -72,7 +72,7 @@ Returns a wager object. It has the fields of [List wagers](/api-reference/wagers
 </ResponseField>
 
 <ResponseField name="total_amount" type="number" required>
-  Total amount associated with the wager.
+  Net amount paid for the wager: purchases minus what sales returned. Negative if you have taken out more than you paid.
 </ResponseField>
 
 <ResponseField name="purchases_amount" type="number">
@@ -84,7 +84,7 @@ Returns a wager object. It has the fields of [List wagers](/api-reference/wagers
 </ResponseField>
 
 <ResponseField name="active_purchases" type="array">
-  Purchases that make up the open position. This endpoint returns every active purchase. [List wagers](/api-reference/wagers/list#active-purchases-are-capped) returns only the 20 newest per wager.
+  Purchases that make up the open position. This endpoint returns every active purchase. [List wagers](/api-reference/wagers/list#active-purchases-are-capped) returns only the newest ones per wager (20 today, a platform setting that can change).
 </ResponseField>
 
 <ResponseField name="roi" type="number | null">
@@ -144,13 +144,34 @@ Returns a wager object. It has the fields of [List wagers](/api-reference/wagers
 </ResponseField>
 
 <ResponseField name="actions" type="array" required>
-  Action history of the wager, oldest first.
+  Action history of the wager, oldest first. It holds the six actions listed under `action`. Other bookkeeping entries, such as merges and conversions, are left out. Futuur can limit this list to the newest entries on a wager with a very long history, so treat it as the recent history and read [Order fills](/api-reference/orders/fills) for the full record of an order.
   <Expandable title="Action properties">
     <ResponseField name="id" type="integer" required>
       Action ID.
     </ResponseField>
     <ResponseField name="action" type="string" required>
       `purchase`, `sale`, `partial_sale`, `disable`, `win`, or `lose`.
+    </ResponseField>
+    <ResponseField name="action_display" type="string" required>
+      Human-readable label of `action`.
+    </ResponseField>
+    <ResponseField name="wager" type="integer" required>
+      ID of the wager the action belongs to.
+    </ResponseField>
+    <ResponseField name="event" type="object" required>
+      The event, as in the wager.
+    </ResponseField>
+    <ResponseField name="market" type="object" required>
+      The market, as in the wager.
+    </ResponseField>
+    <ResponseField name="user" type="object" required>
+      The owner of the wager: `id`, `username`, `picture`, and `has_custom_picture`.
+    </ResponseField>
+    <ResponseField name="currency" type="string" required>
+      Currency of the wager.
+    </ResponseField>
+    <ResponseField name="position" type="string" required>
+      `long` or `short`.
     </ResponseField>
     <ResponseField name="price" type="number" required>
       Price of the action. On a fill, this price includes the fee.
@@ -185,6 +206,9 @@ Returns a wager object. It has the fields of [List wagers](/api-reference/wagers
     <ResponseField name="rebate" type="number | null">
       Maker rebate of the fill.
     </ResponseField>
+    <ResponseField name="maker_rebate" type="number" required>
+      The maker rebate of the action as a positive number, or `0` when the action paid a fee or earned no rebate.
+    </ResponseField>
     <ResponseField name="fee_rate" type="number | null">
       Taker fee rate of the match.
     </ResponseField>
@@ -192,6 +216,15 @@ Returns a wager object. It has the fields of [List wagers](/api-reference/wagers
 </ResponseField>
 
 The fill fields (`fill_id` to `fee_rate`) are `null` when the action is not an order book fill.
+
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 401 | `authentication_failed` | The `Key`, `Timestamp`, or `HMAC` header is present but wrong. |
+| 401 or 403 | `not_authenticated` or `permission_denied` | The wager is a real money wager and you did not sign the request as its owner. |
+| 404 | `not_found` | The wager does not exist. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
 
 ## Selling a position
 
@@ -223,9 +256,9 @@ curl --request GET \
   "position_display": "long",
   "currency": "OOM",
   "shares": 100.0,
-  "total_amount": 65.0,
-  "purchases_amount": 65.0,
-  "active_purchases_amount": 65.0,
+  "total_amount": 51.25,
+  "purchases_amount": 51.25,
+  "active_purchases_amount": 51.25,
   "roi": null,
   "earnings": null,
   "amount_on_win": 100.0,
@@ -236,20 +269,21 @@ curl --request GET \
     {
       "id": 510233,
       "action": "purchase",
-      "price": 0.65,
+      "price": 0.5125,
       "shares": 100.0,
-      "amount": 65.0,
+      "amount": 51.25,
       "created": "2026-12-11T14:22:10Z",
       "fill_id": 77120,
       "order_id": 441502,
       "side": "bid",
       "liquidity_role": "taker",
-      "fee": 0.4,
+      "fee": 1.25,
       "rebate": 0.0,
-      "fee_rate": 0.02
+      "maker_rebate": 0.0,
+      "fee_rate": 0.05
     }
   ]
 }
 ```
 
-The sample is shortened. Each object has more fields.
+The sample is shortened. Each object has more fields. It shows a taker bid of 100 shares that filled at `0.50`: the fee is `0.05 x 100 x 0.50 x 0.50 = 1.25`, so the action `amount` is `51.25` and its `price` is `0.5125`. The rate is the current one and can change: read the real figure in `fee_rate`. See [Fees and maker rebates](/concepts/fees).

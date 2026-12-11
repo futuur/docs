@@ -29,10 +29,10 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         Log in at [futuur.com](https://futuur.com). Open **Settings** → **API keys**.
       </Step>
       <Step title="Create a key">
-        Click **Create API key** or **Generate keys**. If you already have a pair, creating a new one **replaces** it — requests signed with the old keys stop working immediately.
+        Click **Create API key** or **Generate keys**. If you already have a pair, creating a new one **replaces** it. Requests signed with the old keys stop working immediately.
       </Step>
       <Step title="Choose what the key can trade">
-        Play money (OOM) is always included. Turn on **Real money trading** if you also need USDC, USDT, or USD. Real money requires identity verification.
+        Play money (OOM) is always included. Turn on **Real money trading** if you also need USDC, USDT, or USD. Real money requires identity verification. The setting is an account preference that [`GET /me/`](/api-reference/me/information) reports as `public_api_real_money_enabled`. Orders it blocks are refused with `RealMoneyBetNotAllowed`.
       </Step>
       <Step title="Copy both keys immediately">
         The modal shows **Public** and **Private**. Copy the private key now. You cannot view it again. If you lose it, generate another pair.
@@ -44,6 +44,8 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     </Warning>
 
     Then sign requests with HMAC-SHA512. See [Authentication](/authentication).
+
+    Each key is 40 hexadecimal characters. An account has one active pair, keys do not expire, and a key has no scopes or IP allow-list. Rotate a key by creating a new pair.
   </Tab>
   <Tab title="From your wallet">
     ## From your wallet
@@ -259,7 +261,7 @@ HMAC **never** replaces the wallet signature. An unsigned `OOM` create returns `
 If you already know Polymarket's CLOB client, do not copy their headers or hash:
 
 - Futuur HMAC is **SHA-512**, not SHA-256
-- Headers are `Key`, `Timestamp`, and `HMAC` — not `POLY_*`
+- Headers are `Key`, `Timestamp`, and `HMAC`, not `POLY_*`
 - There is no passphrase
 - Parameter sort is **case-sensitive** (Python `sorted()`), and values are encoded as Python `urlencode` does (`+` for a space)
 

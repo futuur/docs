@@ -1,9 +1,9 @@
 ---
 title: 'Retrieve event'
-description: 'Get detailed information about a specific prediction market event.'
+description: 'Get one event by ID with all of its markets, descriptions, and resolution details.'
 ---
 
-Retrieve detailed information about a single event by its ID, including all associated markets and their current prices.
+Retrieve a single event by its numeric ID, with every market and the detail fields that the list leaves out. Unlike the list, this endpoint also returns `stopped` and `cancelled` events.
 
 ## Endpoint
 
@@ -14,120 +14,179 @@ GET https://api.futuur.com/v2.0/events/{id}/
 ## Authentication
 
 <Note>
-  This endpoint supports HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers to access user-specific data. See the [authentication guide](/authentication) for signing instructions.
+  No authentication is required. HMAC headers are optional. A signed request still gets the public payload, unless you send `include_mine=1` to add your own `wagers` and `is_following`. See the [authentication guide](/authentication) for signing instructions.
 </Note>
 
 ## Request
 
 <ParamField path="id" type="integer" required>
-  A unique integer value identifying this event.
+  The numeric event ID. Slugs are not accepted. An unknown ID returns `404` with code `not_found`.
 </ParamField>
 
 <ParamField query="currency_mode" type="string" default="play_money">
-  `play_money` or `real_money`.
+  `play_money` or `real_money`. Only the order of `markets` changes: highest play-money price first, or highest real-money price first. All amounts for both modes are always in the response.
 </ParamField>
 
 <ParamField query="include_mine" type="boolean" default="false">
-  HMAC requests only. Set to `1` to add your own data, such as `wagers` and `is_following`. Without it, you get the public data.
+  HMAC requests only. Send `1` to add your own `wagers` and `is_following`. Without it, `wagers` is `null` and `is_following` is `false`. The public payload is cached for a few seconds, so leave this off when you only read market data.
 </ParamField>
 
 ## Response
 
-Returns the full event object with all markets and metadata.
+The response has every field of the [event object in List events](/api-reference/events/list#event-object), plus the fields below. The `markets` array here lists every visible market, not only the ones shown in lists, and each market has two extra fields.
 
-<ResponseField name="id" type="integer" required>
-  Unique identifier for the event.
-</ResponseField>
+### Fields added on the detail
 
-<ResponseField name="title" type="string" required>
-  The prediction question.
-</ResponseField>
+| Field | Type | Description |
+|---|---|---|
+| `description` | string or null | Question details and resolution criteria. HTML, so render or strip it before showing it as text |
+| `cancellation_reason` | string or null | Why the event was cancelled. `null` unless the status is `cancelled` |
+| `transactions_count` | integer | Number of play-money trades |
+| `transactions_count_canonical` | integer | Number of real-money trades |
+| `brier_score_play_money`, `brier_score_real_money` | number or null | Accuracy score of the event's prices, filled in after resolution. Lower is better |
+| `suggested_by` | object or null | The user who suggested the event, as `{ "id", "username", "picture", "has_custom_picture" }`. `null` for events Futuur created |
+| `is_real_money_bets_forbidden` | boolean | `true` when real-money bets on this event are not allowed from the country of your request |
+| `time_interval` | object | Which [price history](/api-reference/events/price-history) intervals are worth requesting. Keys `day`, `week`, `month`, `year`, `all_time`, each a boolean. `week` needs the event to be at least 7 days old, `month` 30 days, `year` 365 days. `day` and `all_time` are always `true` |
 
-<ResponseField name="slug" type="string" required>
-  URL-friendly identifier.
-</ResponseField>
+### Fields added on each market
 
-<ResponseField name="status" type="string" required>
-  Current state: `open`, `stopped`, `resolved`, `cancelled`, `paused`, or `reversed`.
-</ResponseField>
+| Field | Type | Description |
+|---|---|---|
+| `description` | string or null | The resolution rule of this market. HTML |
+| `resolution_description` | string or null | Note on how the market was resolved. `null` until then |
 
-<ResponseField name="markets" type="object[]" required>
-  Array of market (outcome) objects for this event. A market's `price` is an object keyed by currency.
-</ResponseField>
+### Resolution details (Coming soon)
 
-<ResponseField name="markets_correlation" type="string" required>
-  How markets relate to each other: `linked_prices` or `independent`.
-</ResponseField>
+<Note>
+  **Coming soon.** These two fields are in the response today and are `null` for every event. They describe on-chain resolution and the challenge window of a proposed result. Do not build on them yet.
+</Note>
 
-<ResponseField name="description" type="string">
-  Full question details and resolution criteria.
-</ResponseField>
+| Field | Type | Description |
+|---|---|---|
+| `oracle` | object or null | The oracle that decides an event on the `ctf` rail. Holds the provider, chain, links to the rules and dispute pages, the challenge window in seconds, the dispute bond, and the current `state` (`open`, `proposed`, `disputed`, `arbiter_queue`, `finalized`, or `unknown`) with the proposed and final outcome |
+| `proposed_resolution` | object or null | A result that Futuur proposed and that waits out a challenge window. Holds `window_seconds`, `auto_resolve`, and `proposals`. Each proposal has `id`, `market_id`, `position` (`long`, `short`, or `null`), `window_seconds`, `proposed_at`, and `challenge_deadline`. Read `challenge_deadline` for the deadline, do not compute it |
 
-<ResponseField name="bet_start_date" type="string">
-  ISO 8601 datetime when betting opens.
-</ResponseField>
+## Errors
 
-<ResponseField name="bet_end_date" type="string">
-  ISO 8601 datetime when betting closes.
-</ResponseField>
-
-<ResponseField name="resolve_date" type="string">
-  ISO 8601 datetime when the event was resolved.
-</ResponseField>
+| Status | Code | Cause |
+|---|---|---|
+| 404 | `not_found` | No event has this ID, or you cannot see it |
+| 429 | `throttled` | A [rate limit](/rate-limits) was exceeded on a signed request |
 
 ## Example
 
 <CodeGroup>
 
 ```bash cURL
-curl "https://api.futuur.com/v2.0/events/12345/" \
-  -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1712500000" \
-  -H "HMAC: YOUR_HMAC_SIGNATURE"
+curl "https://api.futuur.com/v2.0/events/12345/"
 ```
 
 ```python Python
 import requests
 
-response = requests.get(
-    "https://api.futuur.com/v2.0/events/12345/",
-    headers={
-        "Key": "YOUR_PUBLIC_KEY",
-        "Timestamp": "1712500000",
-        "HMAC": "YOUR_HMAC_SIGNATURE",
-    },
-)
-
+response = requests.get("https://api.futuur.com/v2.0/events/12345/")
 event = response.json()
-print(f"Event: {event['title']}")
+
+print(f"Event: {event['title']} ({event['status']})")
 for market in event["markets"]:
-    print(f"  Market {market['id']}: {market['title']}")
+    print(f"  Market {market['id']}: {market['title']}  OOM price {market['price']['OOM']}")
 ```
 
 </CodeGroup>
 
+With HMAC, add your own positions:
+
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/events/12345/" \
+  --data-urlencode "include_mine=1" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1712500000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
 ```json Sample response (200 OK)
 {
   "id": 12345,
-  "title": "Who will win the 2024 US Presidential Election?",
-  "slug": "who-will-win-2024-us-presidential-election",
+  "title": "Will the Fed cut rates in December?",
+  "slug": "will-the-fed-cut-rates-in-december",
   "status": "open",
-  "markets_correlation": "linked_prices",
-  "description": "This market resolves based on...",
-  "bet_start_date": "2024-01-15T12:00:00Z",
-  "bet_end_date": "2024-11-05T00:00:00Z",
+  "tags": [{ "name": "Economy", "slug": "economy" }],
+  "bet_start_date": "2026-11-01T12:00:00Z",
+  "bet_end_date": "2026-12-17T19:00:00Z",
+  "event_start_date": null,
+  "event_end_date": null,
+  "is_wagerable": true,
+  "available_currencies": ["OOM", "USDC"],
+  "resolution": null,
   "resolve_date": null,
+  "real_currency_available": true,
+  "markets_correlation": "independent",
+  "canonical_currency": "USDC",
+  "order_book_enabled": true,
+  "thumbnail": null,
+  "tax_play_money": 0.06,
+  "tax_real_money": 0.06,
+  "resolution_mode": "exclusive",
+  "event_type": null,
+  "is_live": false,
+  "wagers_count_play_money": 120,
+  "wagers_count_real_money": 14,
+  "comment_count": 3,
+  "volume_play_money": 51200.5,
+  "volume_real_money": 2310.0,
+  "liquidity_play_money": 18000.0,
+  "liquidity_real_money": 640.0,
+  "is_following": false,
+  "wagers": null,
+  "category": [
+    { "id": 123, "title": "Finance", "slug": "business-finance", "parent": null, "in_leaderboard": true, "icon": null }
+  ],
   "markets": [
     {
       "id": 67890,
-      "title": "Candidate A",
-      "price": { "OOM": 0.55, "USDC": 0.54 }
-    },
-    {
-      "id": 67891,
-      "title": "Candidate B",
-      "price": { "OOM": 0.42, "USDC": 0.43 }
+      "title": "Yes",
+      "title_verbose": "Will the Fed cut rates in December? - Yes",
+      "price": { "OOM": 0.55, "USDC": 0.54 },
+      "long_label": "Yes",
+      "short_label": "No",
+      "status": "active",
+      "resolution": "-",
+      "resolution_display": null,
+      "position_labels": "yesno",
+      "volume_play_money": 30100.0,
+      "volume_real_money": 1500.0,
+      "liquidity_play_money": 9000.0,
+      "liquidity_real_money": 320.0,
+      "depth_play_money": 700.0,
+      "depth_real_money": 25.0,
+      "description": "<p>This market resolves to Yes if the Federal Reserve lowers the target rate at its December meeting.</p>",
+      "resolution_description": null,
+      "last_trade_at_play_money": "2026-12-11T09:30:00Z",
+      "last_trade_at_real_money": "2026-12-10T16:00:00Z",
+      "volume_24h_play_money": 410.0,
+      "volume_24h_real_money": 0.0
     }
-  ]
+  ],
+  "transactions_count": 310,
+  "transactions_count_canonical": 40,
+  "cancellation_reason": null,
+  "description": "<p>The Fed meets on 16 and 17 December.</p>",
+  "time_interval": { "day": true, "week": true, "month": true, "year": false, "all_time": true },
+  "suggested_by": null,
+  "is_real_money_bets_forbidden": false,
+  "brier_score_play_money": null,
+  "brier_score_real_money": null,
+  "oracle": null,
+  "proposed_resolution": null,
+  "relevance": null,
+  "hot": false,
+  "is_pinned": false,
+  "is_new": false,
+  "event_extra_data": null,
+  "chart_news_enabled": false,
+  "rail": "pool",
+  "ctf": null
 }
 ```
+
+The sample is shortened. The markets also carry the fields listed in [List events](/api-reference/events/list#market-object).

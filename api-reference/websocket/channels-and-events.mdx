@@ -1,11 +1,11 @@
 ---
 title: "Channels and events"
-description: "Catalog of realtime channels and events for markets, order books, and account updates."
+description: "Catalog of realtime channels and events for markets, order books, and account updates, with the payload of every event."
 ---
 
 This is the complete catalog of realtime channels and the events published on each. The WebSocket gateway and Pusher use the same channel names, event names, and payloads.
 
-For connecting and subscribing, see [Overview](/api-reference/websocket/overview). Private channels require a token: see [Authorization](/api-reference/websocket/authorization).
+For connecting, subscribing, snapshots, and resuming, see [Overview](/api-reference/websocket/overview). For what the feed does and does not guarantee, see [Delivery guarantees](/api-reference/websocket/overview#delivery-guarantees). Private channels require a token: see [Authorization](/api-reference/websocket/authorization).
 
 <Warning>
   **Pusher is deprecated.** Pusher delivery to API users ends on **2027-03-18**. Use the gateway at `wss://realtime.futuur.com/v1`. See [Migrating from Pusher](/api-reference/websocket/overview#migrating-from-pusher).
@@ -15,153 +15,200 @@ For connecting and subscribing, see [Overview](/api-reference/websocket/overview
 
 | Channel | Type | Auth | Purpose |
 |---------|------|------|---------|
-| `event` | public | none | Global feed of event and market activity |
-| `event-{event_id}` | public | none | Per-event BBO, order-book, status, price, new-market, live-data, and comment updates |
+| `event` | public | none | Global feed of event and market activity. High volume |
+| `event-{event_id}` | public | none | Per-event best prices, order book, status, price, new-market, live-data, and comment updates |
 | `private-user-{user_id}` | private | Token from `POST https://api.futuur.com/v2.0/realtime/auth/` | Per-user balance, deposit, order, and position updates |
-| `test-channel` | public | none | Connectivity testing (`test-event` only) |
+| `test-channel` | public | none | Accepts a subscription so you can test your connection. **Nothing is ever published on it**, so expect a `subscribed` reply, an empty `snapshot`, and silence |
 
-The `event` channel carries the activity of every event, so it is a high-volume feed. If you follow specific events, subscribe to `event-{event_id}` for each of them instead.
+The `event` channel carries the activity of every event, so it is a high-volume feed. If you follow specific events, subscribe to `event-{event_id}` for each of them instead. `event_id` is the `id` of the event, 1 to 18 digits.
 
 ## Events at a glance
 
-| Event | Channel | Emitted when |
-|-------|---------|--------------|
-| `best-prices-change` | `event`, `event-{event_id}` | A wagerable market's best bid/ask changes |
-| `price-change` | `event`, `event-{event_id}` | An event's price or volume state changes |
-| `new-market` | `event`, `event-{event_id}` | A new market is added to an event |
-| `live-data-update` | `event`, `event-{event_id}` | Live data, status, or resolution changes |
-| `market-status-change` | `event`, `event-{event_id}` | Tradability fields change (status, bet window, disabled) |
-| `new-comment` | `event`, `event-{event_id}` | A user posts a comment on an event |
-| `order-book-update` | `event-{event_id}` | Absolute top-N bid/ask levels for a changed market |
-| `balance-change` | `private-user-{user_id}` | The user's balance changes |
-| `deposit-success` | `private-user-{user_id}` | A deposit completes |
-| `order-update` | `private-user-{user_id}` | An order is created or its status changes |
-| `position-update` | `private-user-{user_id}` | The user's wager shares change |
+| Event | Channel | In the snapshot | Emitted when |
+|-------|---------|-----------------|--------------|
+| `best-prices-change` | `event`, `event-{event_id}` | Yes, per market and `currency_mode` | The best bid or ask of a wagerable market changes |
+| `price-change` | `event`, `event-{event_id}` | Yes, per event | The mid prices of an event change in one currency mode |
+| `new-market` | `event`, `event-{event_id}` | No | A market becomes active on an event |
+| `live-data-update` | `event`, `event-{event_id}` | Yes, per event | The status, resolution, dates, or live data of an event change |
+| `market-status-change` | `event`, `event-{event_id}` | Yes, per market | The status or betting window of an event or market changes, or a market is disabled or enabled |
+| `new-comment` | `event`, `event-{event_id}` | No | A user posts a comment on an event |
+| `order-book-update` | `event-{event_id}` | Yes, per market and `currency_mode` | The order book of a market changes |
+| `balance-change` | `private-user-{user_id}` | Yes, one | The user's balance changes |
+| `deposit-success` | `private-user-{user_id}` | No | A deposit completes |
+| `order-update` | `private-user-{user_id}` | No | An order is created or its status changes |
+| `position-update` | `private-user-{user_id}` | No | The user's shares in a market change |
+
+The `event` channel never has a snapshot. `order-book-update` is published on `event-{event_id}` only. The other public events are published on both channels with the same payload, but with a different `seq` on each.
 
 <Note>
-  `price-change`, `new-market`, `live-data-update`, and `new-comment` are also published on `event-{event_id}`, with the same payload as on `event`. Before this change they were only on `event`. The global `event` channel is unchanged.
+  Full-depth `order-book-snapshot` pushes are **not** emitted. `order-book-update` carries the top 5 levels per side of one market. For depth beyond the top 5, call the REST [order book](/api-reference/markets/order-book) API.
 </Note>
 
-<Note>
-  Full-depth `order-book-snapshot` pushes are **not** emitted. `order-book-update` carries top-N levels per market. For depth beyond top-N, call the REST [order book](/api-reference/markets/order-book) API.
-</Note>
+Values used in the payloads:
 
-## Event channel (public)
+| Object | Values |
+|--------|--------|
+| Event `status` | `open`, `paused`, `stopped`, `resolved`, `cancelled`, `reversed` |
+| Market `status` | `active`, `paused`, `stopped`, `resolved`, `cancelled`, `reversed` |
+| `currency_mode` | `play_money` (currency `OOM`) or `real_money` (currency `USDC`) |
 
-Global public feed on channel `event`. No authentication is required. Every event below is published here, and also on the per-event channel `event-{event_id}` with the same payload.
+## Public events
+
+These events are published on `event` and on `event-{event_id}`, where `event_id` is the event the payload is about. The exception is `order-book-update`, which is published on `event-{event_id}` only.
 
 ### best-prices-change
 
-Emitted when the best bid/ask of a **wagerable** market changes. Non-wagerable markets are skipped.
-
-Also published on `event-{event_id}` with the same payload, so quoting bots can avoid the global `event` fanout.
-
-<ResponseField name="market_id" type="integer">Market ID.</ResponseField>
-<ResponseField name="event_id" type="integer">Event ID.</ResponseField>
-<ResponseField name="currency_mode" type="string">`play_money` or `real_money`.</ResponseField>
-<ResponseField name="best_ask" type="number | null">Best ask price.</ResponseField>
-<ResponseField name="best_bid" type="number | null">Best bid price.</ResponseField>
-<ResponseField name="spread" type="number | null">`best_ask - best_bid`.</ResponseField>
-
-### price-change
-
-Emitted when an event's price or volume state changes. `currency_mode` controls the ordering of `markets` in the payload. Published on both `event` and `event-{event_id}`.
+Emitted when the best bid or ask of a **wagerable** market changes in one currency mode. Markets that are not wagerable are skipped. A state event: a snapshot holds the latest message per market and `currency_mode`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | number | Event ID |
-| `title` | string | Event title |
-| `status` | string | Event status code |
+| `market_id` | integer | Market ID |
+| `event_id` | integer | Event ID |
 | `currency_mode` | string | `play_money` or `real_money` |
+| `best_ask` | number | Lowest ask price. `1` when no ask rests on the book |
+| `best_bid` | number | Highest bid price. `0` when no bid rests on the book |
+| `spread` | number or null | `best_ask - best_bid`. `null` when `best_bid` or `best_ask` is `0` or missing |
+
+```json
+{"market_id": 3801, "event_id": 1234, "currency_mode": "play_money", "best_ask": 0.46, "best_bid": 0.42, "spread": 0.04}
+```
+
+### price-change
+
+Emitted when the mid prices of an event change. It is published once for each currency mode that changed, so `play_money` and `real_money` messages alternate on the same channel. `currency_mode` sets the order of `markets`: active markets first, then by that mode's price, highest first (or the event's custom order). A state event, kept **per event**: a snapshot holds only the `price-change` of the mode published last.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | integer | Event ID |
+| `title` | string | Event title |
+| `status` | string | Event status |
+| `currency_mode` | string | The currency mode that changed, and the one `markets` is ordered by |
 | `is_wagerable` | boolean | Whether the event accepts wagers |
-| `wagers_count_play_money` | number | Play-money wager count |
-| `wagers_count_real_money` | number | Real-money wager count |
-| `wagers_count_total` | number | Sum of play and real counts |
-| `volume_play_money` | number | null |
-| `volume_real_money` | number | null |
-| `markets` | array | Visible markets (see below) |
+| `wagers_count_play_money` | integer | Play money wager count |
+| `wagers_count_real_money` | integer | Real money wager count |
+| `wagers_count_total` | integer | Sum of the two counts |
+| `volume_play_money` | number or null | Play money volume |
+| `volume_real_money` | number or null | Real money volume |
+| `markets` | array | Visible markets (status `active`, `paused`, or `resolved`) |
 
 Each element of `markets`:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | number | Market ID |
+| `id` | integer | Market ID |
 | `title` | string | Market title |
 | `status` | string | Market status |
-| `price` | object | Long mid-price per currency: `{ "OOM": ..., "USDC": ... }` |
-| `long_label` | string | Long side label (e.g. `"Yes"`) |
-| `short_label` | string | Short side label (e.g. `"No"`) |
-| `resolution` | string | `long`, `short`, or null |
+| `price` | object | Mid price of the long side in both currencies: `{"OOM": 0.55, "USDC": 0.54}`. A value is `null` when it has no price yet |
+| `long_label` | string | Long side label, for example `"Yes"` |
+| `short_label` | string | Short side label, for example `"No"` |
+| `resolution` | string or null | `long` or `short` once the market resolves, otherwise `null` |
+
+```json
+{"id": 1234, "title": "Will it rain in Lisbon on Friday?", "status": "open", "currency_mode": "play_money", "is_wagerable": true,
+ "wagers_count_play_money": 310, "wagers_count_real_money": 42, "wagers_count_total": 352,
+ "volume_play_money": 18250.0, "volume_real_money": 940.5,
+ "markets": [{"id": 3801, "title": "Rain", "status": "active", "price": {"OOM": 0.44, "USDC": 0.43},
+              "long_label": "Yes", "short_label": "No", "resolution": null}]}
+```
 
 ### new-market
 
-Emitted when a new market is added to an event. Published on both `event` and `event-{event_id}`.
+Emitted when a market becomes active on an event.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | number | Market ID |
+| `id` | integer | Market ID |
 | `title` | string | Market title |
-| `title_verbose` | string | Verbose title |
-| `event` | object | `{ id, title, status, category }` |
+| `title_verbose` | string | Longer market title |
+| `event` | object | `{ "id", "title", "status", "category" }`. `category` is the category ID |
 | `status` | string | Market status |
-| `suggested_price_play_money` | number | null |
-| `suggested_price_real_money` | number | null |
-| `bet_start_date` | string | null |
-| `bet_end_date` | string | null |
+| `suggested_price_play_money` | number or null | Suggested starting price in play money |
+| `suggested_price_real_money` | number or null | Suggested starting price in real money |
+| `bet_start_date` | string or null | ISO 8601. When betting opens |
+| `bet_end_date` | string or null | ISO 8601. When betting closes |
 
 ### live-data-update
 
-Emitted when an event's live data changes. Published on both `event` and `event-{event_id}`.
+Emitted when the status, resolution, resolve date, event dates, or extra data of an event change. A state event: a snapshot holds the latest message per event.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | number | Event ID |
+| `id` | integer | Event ID |
 | `status` | string | Event status |
-| `resolution` | string | null |
-| `resolve_date` | string | null |
-| `event_start_date` | string | null |
-| `event_end_date` | string | null |
-| `event_extra_data` | object | null |
-| `is_live` | boolean | Whether the event is currently live |
+| `resolution` | integer or null | ID of the winning market, when the event resolves to one market. Otherwise `null` |
+| `resolve_date` | string or null | ISO 8601. When the event was resolved |
+| `event_start_date` | string or null | ISO 8601. When the real-world event starts |
+| `event_end_date` | string or null | ISO 8601. When the real-world event ends |
+| `event_extra_data` | object or null | Extra data from the event's data source, such as a live score. The shape varies by source and is not a stable contract. For the filtered version, read the event over REST |
+| `is_live` | boolean | `true` while the real-world event is in progress |
 
 ### market-status-change
 
-Emitted on `event` and `event-{event_id}` when tradability fields change (`status`, bet window, or market `disabled`). Use this to start or stop quoting — do not rely on BBO alone.
+Emitted when the tradability fields of an event or a market change: `status`, the betting window (`bet_start_date`, `bet_end_date`), or, for a market, `disabled`. Use it to start or stop quoting. Do not rely on best prices alone. A state event: a snapshot holds the latest message per market, plus one for event-level changes.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `event_id` | integer | Event ID |
+| `market_id` | integer or null | Market ID. `null` for a change of the event itself |
+| `status` | string | New status of the market, or of the event when `market_id` is `null` |
+| `previous_status` | string or null | Status before the change. `null` when the status did not change, for example when only the betting window moved |
+| `is_wagerable` | boolean | Whether wagers are accepted now |
+| `bet_start_date` | string or null | ISO 8601. When betting opens |
+| `bet_end_date` | string or null | ISO 8601. When betting closes |
+| `disabled` | boolean | Present only for a market-level change. `true` while the market is disabled |
+| `timestamp` | string | ISO 8601. When the message was built |
+
+```json
+{"event_id": 1234, "market_id": 3801, "status": "paused", "previous_status": "active", "is_wagerable": false,
+ "bet_start_date": "2026-12-01T09:00:00+00:00", "bet_end_date": "2026-12-20T18:00:00+00:00",
+ "disabled": false, "timestamp": "2026-12-11T10:15:02.114873+00:00"}
+```
 
 ### new-comment
 
-Emitted when a user posts a comment. Sent with a ~5s delay so replicas can catch up before clients refetch. Published on both `event` and `event-{event_id}`.
+Emitted when a user posts a comment. It is sent about 5 seconds after the comment is saved, so that REST reads can see it. It is not a state event: you only get it live.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `id` | number | Comment ID |
+| `id` | integer | Comment ID |
 | `content` | string | Comment text |
 | `created_on` | string | ISO 8601 timestamp |
-| `user` | object | `{ id, username, picture, win_rate, wagers_count, net_earnings }` |
-| `question` | object | `{ id, title, slug, status, resolve_date, bet_end_date, is_binary }` |
+| `user` | object | `{ "id", "username", "picture", "win_rate", "wagers_count", "net_earnings" }`. The last three are `null` when the user has no summary yet |
+| `question` | object | The event: `{ "id", "title", "slug", "status", "resolve_date", "bet_end_date", "is_binary" }`. The key is named `question` for historical reasons |
 
-## Per-event channel (public)
-
-Channel name pattern: `event-{event_id}` (e.g. `event-1234`). No authentication is required.
-
-Events on this channel: `order-book-update`, `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, and `new-comment`. Apart from `order-book-update`, which is only here, they have the same payloads as on `event`.
+## Order book events
 
 ### order-book-update
 
-Absolute top-N (default 5) bid/ask levels for the affected market — one message per market. The legacy refetch ping (`{ endpoint, question, currency }`) and the separate `order-book-delta` event are removed; use this payload only.
-
-For depth beyond top-N, call [GET /markets/{id}/book/](/api-reference/markets/order-book).
+Published on `event-{event_id}` only. Each message is an **absolute** snapshot of the top 5 levels per side of one market. It replaces the book you hold for that market and `currency`. It is not a delta. Changes made in quick succession to one market can collapse into one message, so always apply the latest message and never add messages together. Disabled markets send nothing. A state event: a snapshot holds the latest message per market and `currency_mode`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `market_id` | number | Market ID |
-| `event_id` | number | Event ID |
-| `currency` | string | Currency code (e.g. `USDC`) |
+| `market_id` | integer | Market ID |
+| `event_id` | integer | Event ID |
+| `currency` | string | Currency code of this book, for example `OOM` or `USDC` |
 | `currency_mode` | string | `play_money` or `real_money` |
-| `top_n` | number | Number of levels (default `5`) |
-| `ask` | array | Ask levels: `{ price, total_shares, total_amount }` |
-| `bid` | array | Bid levels: `{ price, total_shares, total_amount }` |
-| `timestamp` | string | Emission timestamp |
+| `top_n` | integer | Number of levels per side. `5` today |
+| `ask` | array | Ask levels, lowest price first |
+| `bid` | array | Bid levels, highest price first |
+| `timestamp` | string | ISO 8601. When the message was built |
+
+Each level in `ask` and `bid`:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `price` | number | Price, rounded to 2 decimals |
+| `total_shares` | number | Shares resting at this price, rounded to 12 decimals |
+| `total_amount` | number | Amount for those shares, rounded to 12 decimals |
+
+```json
+{"market_id": 3801, "event_id": 1234, "currency": "OOM", "currency_mode": "play_money", "top_n": 5,
+ "ask": [{"price": 0.46, "total_shares": 120.0, "total_amount": 55.2}, {"price": 0.48, "total_shares": 40.0, "total_amount": 19.2}],
+ "bid": [{"price": 0.42, "total_shares": 75.5, "total_amount": 31.71}],
+ "timestamp": "2026-12-11T10:15:02.101233+00:00"}
+```
+
+For depth beyond the top 5, call [`GET /markets/{id}/book/`](/api-reference/markets/order-book).
 
 ## Private user channel
 
@@ -169,15 +216,19 @@ Channel name pattern: `private-user-{user_id}`. Requires a token from `POST http
 
 ### balance-change
 
-Emitted when the user's balance changes. For on-chain `OOM`, this includes changes confirmed on chain, such as a mint, a settled fill, or a resolution payout. Carries no amount — refetch [GET /me/balances/](/api-reference/me/balances).
+Emitted when your balance changes: a deposit or withdrawal, a credit, a currency conversion, and, for on-chain `OOM`, changes confirmed on chain, such as a mint, a settled fill, or a resolution payout. It carries no amount. Refetch [`GET /me/balances/`](/api-reference/me/balances). A state event: a snapshot holds the latest message.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `timestamp` | number | Unix epoch seconds when emitted |
+| `timestamp` | number | Unix epoch seconds, with decimals, when it was emitted |
+
+```json
+{"timestamp": 1765448102.481}
+```
 
 ### deposit-success
 
-Emitted when a deposit completes.
+Emitted when a deposit completes. A `balance-change` is sent with it.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -186,7 +237,9 @@ Emitted when a deposit completes.
 
 ### order-update
 
-Real-time order lifecycle updates: create / open acks (`pending`, `open`) plus fill, partial fill, cancel, and expire. Useful for syncing resting orders without relying only on the REST response.
+Realtime order lifecycle updates: create acks (`pending`, `open`), then fills, partial fills, cancels, and expiry. Useful for syncing resting orders without relying only on the REST response. It reports the **order status only**. It carries no `settlement_status`, so to follow the on-chain settlement of a fill, read `settlement_status` from [`GET /orders/`](/api-reference/orders/list).
+
+Only orders you place send `order-update`. Orders created by Futuur itself, and orders on internal test events, do not.
 
 The `status` values here are not the REST [order statuses](/concepts/orders#order-lifecycle):
 
@@ -194,49 +247,62 @@ The `status` values here are not the REST [order statuses](/concepts/orders#orde
 |---|---|---|
 | `pending` | The order was created and is being matched | `processing` |
 | `open` | The order rests on the book | `open` |
-| `partial_filled` | Part of a resting order filled; the rest is still on the book | `open` |
+| `partial_filled` | Part of the order filled. A resting order stays on the book. An `ioc` order that filled in part ends here, with its remainder dropped. A resting order that expired or was canceled while a fill was settling can also end here | `open` for a resting order. `partial_filled_cancelled` for an `ioc` order |
 | `filled` | The order is fully filled | `filled` |
 | `canceled` | The order was canceled | `canceled` |
 | `expired` | The order ended at its `expired_at` | `expired` |
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `order_id` | number | Order ID |
-| `market_id` | number | Market ID |
-| `event_id` | number | Event ID |
-| `status` | string | New status (e.g. `pending`, `open`, `filled`, `partial_filled`, `canceled`, `expired`) |
-| `previous_status` | string \| null | Status before this update, in the same vocabulary. `null` on the create ack |
+| `order_id` | integer | Order ID |
+| `market_id` | integer | Market ID |
+| `event_id` | integer | Event ID |
+| `status` | string | New status: `pending`, `open`, `partial_filled`, `filled`, `canceled`, or `expired` |
+| `previous_status` | string or null | Status before this update, in the same vocabulary. `null` on the create ack |
 | `side` | string | `bid` or `ask` |
 | `position` | string | `long` or `short` |
-| `price` | number | null |
+| `price` | number or null | Limit price. `null` for a market order |
 | `shares_requested` | number | Requested quantity |
-| `shares_filled` | number | Total filled so far |
-| `shares_filled_delta` | number | Only on `filled` and `partial_filled` — shares filled in this update |
-| `avg_fill_price` | number \| null | Only on `filled` and `partial_filled` — average fill price so far |
+| `shares_filled` | number | Total filled so far, rounded to 12 decimals |
+| `shares_filled_delta` | number | Only on `filled` and `partial_filled`. Shares filled in this update |
+| `avg_fill_price` | number or null | Only on `filled` and `partial_filled`. Average fill price so far |
 | `currency` | string | Currency code |
-| `timestamp` | string | ISO 8601 with milliseconds |
-| `cancel_reason` | string | Only on `canceled` and `expired` — one of `user_requested`, `market_closed`, `expired`, `insufficient_funds`, `admin`, `system` |
-| `expired_at` | string | Optional — ISO 8601 |
-| `is_system_initiated` | boolean | Optional |
+| `timestamp` | string | ISO 8601 with microseconds |
+| `cancel_reason` | string | Only on `canceled` and `expired`. One of `user_requested`, `market_closed`, `expired`, `insufficient_funds`, `admin`, `system` |
+| `expired_at` | string | ISO 8601. Present when the order has an expiry |
+| `is_system_initiated` | boolean | Only on some cancels. `true` when Futuur canceled the order for you, for example a resting order that blocks a new order with `cancel_conflicting_orders`. `cancel_reason` is then `system` |
+
+```json
+{"order_id": 902114, "market_id": 3801, "event_id": 1234, "status": "partial_filled", "previous_status": "open",
+ "side": "bid", "position": "long", "price": 0.42, "shares_requested": 300.0, "shares_filled": 120.0,
+ "shares_filled_delta": 120.0, "avg_fill_price": 0.41, "currency": "OOM",
+ "timestamp": "2026-12-11T10:15:02.114873+00:00", "expired_at": "2027-01-10T10:12:00+00:00"}
+```
 
 ### position-update
 
-Emitted when a user's wager shares change. Use for inventory sync. A sale lowers your shares only when it settles, a few seconds after the fill.
+Emitted when your shares in a market change. Use it for inventory sync. When one order fills against several orders, you get one message with the final position, not one per fill. A sale lowers your shares only when it settles, a few seconds after the fill.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `market_id` | number | Market ID |
-| `event_id` | number | Event ID |
+| `market_id` | integer | Market ID |
+| `event_id` | integer | Event ID |
 | `position` | string | `long` or `short` |
 | `currency` | string | Currency code |
-| `shares` | number | Current share quantity |
-| `purchases_amount` | number | Amount spent on purchases |
-| `avg_price` | number \| null | Average purchase price |
+| `shares` | number | Current share quantity, rounded to 12 decimals |
+| `purchases_amount` | number or null | Amount spent on the shares you hold |
+| `avg_price` | number or null | `purchases_amount / shares`. `null` when you hold no shares or the amount is unknown |
 | `timestamp` | string | ISO 8601 emission time |
+
+```json
+{"market_id": 3801, "event_id": 1234, "position": "long", "currency": "OOM", "shares": 120.0,
+ "purchases_amount": 49.2, "avg_price": 0.41, "timestamp": "2026-12-11T10:15:03.020113+00:00"}
+```
 
 ## Related
 
-- [Overview](/api-reference/websocket/overview) — connect, subscribe, snapshots, and resume
-- [Authorization](/api-reference/websocket/authorization) — token for the private channel
-- [Order book](/api-reference/markets/order-book) — REST endpoint for full depth beyond top-N
-- [Reading the order book](/guides/reading-the-order-book) — interpret bid/ask depth
+- [Overview](/api-reference/websocket/overview): connect, subscribe, snapshots, resume, and delivery guarantees
+- [Authorization](/api-reference/websocket/authorization): token for the private channel
+- [Order book](/api-reference/markets/order-book): REST endpoint for full depth beyond top-N
+- [Reading the order book](/guides/reading-the-order-book): interpret bid/ask depth
+- [On-chain trading](/concepts/on-chain-trading): how `OOM` fills settle on chain

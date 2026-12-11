@@ -9,7 +9,7 @@ Futuur delivers realtime data over its own WebSocket gateway: prices, order book
 wss://realtime.futuur.com/v1
 ```
 
-The gateway speaks plain WebSocket with JSON text frames. You need no client library beyond a standard WebSocket client. Every message carries a **sequence number**, so you know when you missed an update and can resume after a reconnect. When you subscribe, you get a **snapshot** of the latest state, then updates.
+The gateway speaks plain WebSocket with JSON text frames. You need no client library beyond a standard WebSocket client. Every message carries a **sequence number**, so you can resume after a reconnect and detect most missed updates. When you subscribe, you get a **snapshot** of the latest state, then updates. Delivery is best effort: read [Delivery guarantees](#delivery-guarantees) before you trade on this feed.
 
 <Warning>
   **Pusher is deprecated.** Pusher keeps working unchanged until **2027-03-18**. On that date Futuur stops delivering realtime data to API users through Pusher. After 2027-03-18 only the gateway delivers realtime data. If you use Pusher today, see [Migrating from Pusher](#migrating-from-pusher) and move to the gateway before that date.
@@ -21,9 +21,13 @@ The gateway speaks plain WebSocket with JSON text frames. You need no client lib
 
 ## Connect
 
-Open a WebSocket connection to `wss://realtime.futuur.com/v1`. Public channels need no key and no headers. All frames in both directions are **text frames carrying one JSON object**. A binary frame, a frame that is not valid JSON, or a frame that is not a JSON object closes the connection with code `4000`.
+Open a WebSocket connection to `wss://realtime.futuur.com/v1` (`/v1/` also works). Public channels need no key and no headers. All frames in both directions are **text frames carrying one JSON object**. A binary frame, a frame that is not valid JSON, or a frame that is not a JSON object closes the connection with code `4000`. Compression (`permessage-deflate`) is off. Any other path answers `404`.
 
-The server sends a WebSocket ping every 25 seconds and closes a connection that has not answered with a pong for 60 seconds. Standard WebSocket clients, including the browser `WebSocket`, Python `websockets`, and Node.js, answer pings automatically. You can also send the application-level `{"op":"ping"}` and get a `pong` back.
+| Topic | Behavior |
+|-------|----------|
+| Heartbeat | The server sends a WebSocket ping every 25 seconds and closes a connection that has not answered with a pong for 60 seconds (close code `1011`). Standard WebSocket clients, including the browser `WebSocket`, Python `websockets`, and Node.js, answer pings automatically. You can also send the application-level `{"op":"ping"}` and get a `pong` back |
+| Browser origin | A browser sends an `Origin` header. If the gateway has an origin allow-list and your origin is not on it, the upgrade fails with HTTP `403`. Server-side clients send no `Origin` header and are not checked |
+| Authentication | None on connect. Only subscribing to `private-user-{user_id}` needs a token. See [Authorization](/api-reference/websocket/authorization) |
 
 ## Client to server
 
@@ -36,10 +40,10 @@ The server sends a WebSocket ping every 25 seconds and closes a connection that 
 | Field | Description |
 |-------|-------------|
 | `op` | `subscribe`, `unsubscribe`, or `ping` |
-| `channel` | Channel name: `event`, `event-{event_id}`, or `private-user-{user_id}` |
+| `channel` | Channel name: `event`, `event-{event_id}`, `private-user-{user_id}`, or `test-channel`. Event and user IDs are 1 to 18 digits. Any other name is refused with `forbidden` |
 | `since` | *(Optional, `subscribe`)* The last `seq` you processed on this channel, a non-negative integer. Omit it on a fresh subscribe |
-| `auth` | *(`subscribe` to `private-*` channels)* The token from `POST /realtime/auth/`. See [Authorization](/api-reference/websocket/authorization) |
-| `id` | *(Optional)* A short string or integer (up to 64 characters). It is echoed back in the reply |
+| `auth` | *(`subscribe` to `private-*` channels)* The token from `POST /realtime/auth/`, at most 2,048 characters. See [Authorization](/api-reference/websocket/authorization) |
+| `id` | *(Optional)* A short string or integer (up to 64 characters, not a boolean). It is echoed back in the reply. An invalid `id` returns `bad_request` without an `id` |
 
 ## Server to client
 
@@ -60,7 +64,7 @@ The server sends a WebSocket ping every 25 seconds and closes a connection that 
 | `subscribed` | The subscription is active. `seq` is the latest sequence number on the channel at that moment |
 | `snapshot` | The latest state of the channel (fresh subscribe only). `messages` holds one message per state key |
 | `message` | One published message |
-| `reset` | The server cannot replay what you missed. Refetch the state over REST (see below) |
+| `reset` | The server cannot replay what you missed, or cannot prove you missed nothing. Refetch the state over REST (see below). `seq` is the channel's latest sequence number |
 | `unsubscribed` | The subscription is gone. You also get this reply when you were not subscribed |
 | `pong` | Reply to an application-level ping |
 | `error` | A request failed. `channel` and `id` are included when they apply |
@@ -81,44 +85,75 @@ A message has the same fields in a `message` frame and inside a snapshot:
 
 ## Snapshot on subscribe
 
-A fresh subscribe (no `since`) answers with `subscribed`, then a `snapshot`, then live `message` frames. The snapshot holds the latest message of each **state event**, each with its own `seq`:
+A fresh subscribe (no `since`) answers with `subscribed`, then a `snapshot`, then live `message` frames. The snapshot holds the latest message of each **state event**, each with its own `seq`. The `seq` of the `snapshot` frame is the channel's latest sequence number at that moment, not the `seq` of any one message inside it.
 
 | State event | One message in the snapshot per |
 |-------------|---------------------------------|
-| `order-book-update` | market and currency mode |
-| `best-prices-change` | market and currency mode |
-| `market-status-change` | market (or the event itself for event-level changes) |
-| `price-change` | event |
+| `order-book-update` | market and `currency_mode` |
+| `best-prices-change` | market and `currency_mode` |
+| `market-status-change` | market (one more for the event itself, for event-level changes) |
+| `price-change` | event, **not** per `currency_mode` (see below) |
 | `live-data-update` | event |
-| `balance-change` | user (`private-user-{user_id}` channel) |
+| `balance-change` | the user (`private-user-{user_id}` channel only) |
 
 Apply the snapshot messages like normal messages. The other events (`new-comment`, `new-market`, `order-update`, `position-update`, `deposit-success`) are never in a snapshot: you only get them live. The `event` channel always has an empty snapshot.
 
-The snapshot is a convenience, not a guarantee. It holds what was published in the last 24 hours and can be empty or partial, for example on a quiet event. For the authoritative state, use the REST API.
+`price-change` is published once for each currency mode whose prices moved, and the snapshot keeps one entry per event. A new subscriber therefore gets the `price-change` of whichever `currency_mode` was published last. Read `currency_mode` in the payload, and for the other mode use REST.
+
+The snapshot is a convenience, not a guarantee. It keeps the latest state events of a channel for 24 hours after the channel's last state update, and it can be empty or partial, for example on a quiet event. For the authoritative state, use the REST API.
 
 ## Resume with `since`
 
-After a reconnect, subscribe to each channel again with `since` set to the last `seq` you processed on it.
+After a reconnect, subscribe to each channel again with `since` set to the last `seq` you processed on it. A resume sends no snapshot.
 
 - If the server still holds every message after `since`, you get `subscribed`, then the missed messages as `message` frames, then live messages.
 - If it does not, you get `subscribed` followed by `reset`.
 - If `since` is equal to the latest `seq`, you get `subscribed` and nothing to replay.
+- If `since` is higher than the latest `seq`, you get `subscribed` followed by `reset`.
 
-The server keeps the most recent 500 messages of a channel for about 15 minutes. If you missed more than that, or `since` is higher than the channel's latest `seq`, you get `reset`.
+The server keeps up to the 500 most recent messages of a channel. The buffer of a channel expires 15 minutes after its last message. If you missed more than 500 messages, or the oldest message you need is gone, you get `reset`.
 
 ## Reset: refetch over REST
 
-`reset` means you may have missed messages that cannot be replayed. Reload the current state of that channel over the REST API (for example [`GET /events/{id}/`](/api-reference/events/retrieve) or [`GET /markets/{id}/book/`](/api-reference/markets/order-book)), set your last `seq` for the channel to the `seq` in the `reset`, and continue with the messages that follow.
+`reset` means you may have missed messages that cannot be replayed. Reload the current state of that channel over the REST API, set your last `seq` for the channel to the `seq` in the `reset`, and continue with the messages that follow.
 
-`reset` also arrives without a request from you, for example when the gateway lost its own connection to the data source for a moment. Handle it at any time, not only after a subscribe.
+| Channel data | Refetch with |
+|--------------|--------------|
+| Event, market status, prices | [`GET /events/{id}/`](/api-reference/events/retrieve) |
+| Order book | [`GET /markets/{id}/book/`](/api-reference/markets/order-book) |
+| Your orders | [`GET /orders/`](/api-reference/orders/list) |
+| Your positions | [`GET /portfolio/`](/api-reference/portfolio/list) |
+| Your balance | [`GET /me/balances/`](/api-reference/me/balances) |
+
+`reset` also arrives without a request from you. The gateway sends it to every subscriber when it loses its own connection to the data source for a moment, and when a channel's sequence counter restarts. Handle it at any time, not only after a subscribe.
 
 ## Gaps
 
 Keep the last `seq` per channel. If a `message` arrives with a `seq` other than your last `seq` + 1, you missed something. Subscribe to the channel again with `since` set to your last `seq`: you get the missed messages, or a `reset` if they are no longer available. Ignore a message whose `seq` is not higher than the last one you processed.
 
-A gap can also be real. If Futuur could not publish a message, the next message skips one number. Subscribing again with `since` then gives you a `reset`.
+A gap can also be real. If Futuur could not publish a message to the gateway, the next message of that channel skips one extra number. Subscribing again with `since` then gives you a `reset`, because the skipped number is not in the replay buffer.
 
-Subscribing again to a channel you are already subscribed to is allowed and counts as one subscription. You do not need a new token for a private channel on the same connection.
+Subscribing again to a channel you are already subscribed to is allowed and counts as one subscription. With `since` it is a resume. Without `since` you get a fresh `snapshot`. You do not need a new token for a private channel on the same connection.
+
+## Delivery guarantees
+
+The gateway delivers every message it receives to every connected subscriber, in order per channel. Futuur's API publishes to the gateway on a best-effort basis. Treat the feed as a fast hint and REST as the source of truth.
+
+| Question | Answer |
+|----------|--------|
+| When is a message published? | Normally after the change that caused it has been saved, so the REST API already shows the state an event describes. This is not a strict guarantee for every event type: `new-comment` is sent a few seconds after the comment is saved, and an order book update can be sent while the request that caused it is still finishing. If an event refers to something a REST read does not show yet, read again after a short wait |
+| What order do I see? | By `seq` within one channel. There is no ordering across channels, and the same update has a different `seq` on `event` and on `event-{event_id}`. `seq` is assigned when the message is published, so updates published by different Futuur servers are ordered by publish time, not by commit time |
+| Is every message delivered exactly once? | No. After a resume you can receive a message you already processed. Ignore any `seq` that is not higher than your last one |
+| Can I detect a lost message? | **Mostly.** You detect a disconnect, a `seq` gap, a failed publish, a gateway-to-data-source outage, and a counter restart. You get a `seq` jump or a `reset` in each case |
+| What can I not detect? | A message that Futuur's API server dropped **before** it was published. A server drops a message when its outgoing queue is full, when the process stops before the queue is flushed, or when building the payload fails. No sequence number is used for it, so the feed looks complete |
+| Does the snapshot fix that? | No. It holds the latest state event of each kind, not a log, and it can be empty or partial |
+
+How to stay correct:
+
+1. On every connect, and after every `reset`, load your orders, positions, balance, and the order books you quote from REST, then apply the stream on top.
+2. Treat `order-update` and `position-update` as notifications. Before you act on inventory, such as hedging or quoting size, confirm it with [`GET /orders/`](/api-reference/orders/list) or [`GET /portfolio/`](/api-reference/portfolio/list).
+3. Reconcile on a timer, for example once a minute for a bot that holds open orders, because a dropped message is silent.
+4. Do not rely on a state event for a status change that you cannot recover over REST. Use `market-status-change` to react fast, and confirm with `GET /events/{id}/`.
 
 ## Unsubscribe and ping
 
@@ -135,12 +170,12 @@ An `error` frame has a `code` and a human-readable `message`. The connection sta
 
 | `code` | Meaning |
 |--------|---------|
-| `bad_request` | A required field is missing or a field has the wrong type (for example a negative `since`) |
+| `bad_request` | A required field is missing or a field has the wrong type (for example a negative `since`, or an `id` that is a boolean or longer than 64 characters) |
 | `unknown_op` | `op` is not `subscribe`, `unsubscribe`, or `ping` |
 | `forbidden` | Unknown channel name, or a private channel with a missing, invalid, or expired token |
 | `too_many_subscriptions` | You reached the limit of subscriptions on this connection |
-| `rate_limited` | You sent operations too fast. The operation was ignored |
-| `internal` | The gateway could not complete a subscribe. Retry after a moment |
+| `rate_limited` | You sent operations too fast. The operation was ignored, and a frame sent while rate limited is not parsed |
+| `internal` | The gateway could not complete a subscribe, for example because its data source was unavailable for about 5 seconds. Retry after a moment |
 
 ## Close codes
 
@@ -148,7 +183,7 @@ An `error` frame has a `code` and a human-readable `message`. The connection sta
 |------|---------|
 | `1001` | The server is restarting (for example a deploy). Reconnect and resume with `since` |
 | `1009` | You sent a frame larger than 64 KiB |
-| `1011` | Internal error. Reconnect |
+| `1011` | Internal error, or no pong within 60 seconds of a server ping. Reconnect |
 | `4000` | Protocol error: binary frame, invalid JSON, or a frame that is not a JSON object. Fix the client |
 | `4008` | Slow consumer: your connection could not keep up and its send queue overflowed. See [Limits](#limits) |
 | `4029` | Too many connections from your IP address |
@@ -163,8 +198,10 @@ Reconnect after a close or a network error with a jittered back-off, starting at
 | Operations per connection | 50 per second, with bursts of up to 100 (a reconnect can resubscribe many channels) |
 | Inbound frame size | 64 KiB |
 | Outbound queue per connection | 1,000 frames. A client that stops reading is closed with `4008` |
-| Connections per IP address | 200 |
-| Replay buffer | The last 500 messages per channel, for about 15 minutes |
+| Connections per IP address | 200. The address is the last entry of `X-Forwarded-For`, which is the one our load balancer saw |
+| Replay buffer | Up to the 500 most recent messages per channel. It expires 15 minutes after the channel's last message |
+| Snapshot | Kept for 24 hours after the channel's last state update |
+| Private channel token | Valid for 5 minutes at subscribe time, 2,048 characters at most |
 
 The limits can change. Handle the error codes and close codes above instead of relying on the numbers. If you are closed with `4008`, read faster or subscribe to fewer channels: prefer `event-{event_id}` for the events you trade over the global `event` channel, which carries the activity of every event.
 
@@ -402,6 +439,8 @@ The JavaScript example runs in a browser and in Node.js 22 or later, which both 
 
 Until 2027-03-18, Pusher keeps delivering the same channels, events, and payloads. This section is kept for integrations that have not moved yet. For private channels, see the deprecated Pusher authorization in [Authorization](/api-reference/websocket/authorization#pusher-authorization-deprecated).
 
+Pusher has no sequence numbers, no snapshot on subscribe, and no resume. After a disconnect you cannot tell what you missed, so refetch the state over REST (see [Reset: refetch over REST](#reset-refetch-over-rest)). The callback of `channel.bind` receives the payload described for that event in [Channels and events](/api-reference/websocket/channels-and-events).
+
 Include the Pusher JS client:
 
 ```html
@@ -422,16 +461,22 @@ Initialize Pusher and subscribe to a channel:
     channel.bind("best-prices-change", function (data) {
         console.log("Best prices changed:", data);
     });
+
+    // Order books are per event: subscribe to "event-" + eventId.
+    var eventChannel = pusher.subscribe("event-" + eventId);
+    eventChannel.bind("order-book-update", function (data) {
+        applyTopOfBook(data.market_id, data.bid, data.ask);
+    });
 </script>
 ```
 
 ## Next steps
 
-- [Authorization](/api-reference/websocket/authorization) — get a token for your private user channel
-- [Channels and events](/api-reference/websocket/channels-and-events) — full channel and event catalog with payloads
+- [Authorization](/api-reference/websocket/authorization): get a token for your private user channel
+- [Channels and events](/api-reference/websocket/channels-and-events): full channel and event catalog with payloads
 
 ## Related
 
-- [Order book](/api-reference/markets/order-book) — REST endpoint for full depth beyond top-N
-- [Reading the order book](/guides/reading-the-order-book) — interpret bid/ask depth
-- [Authentication](/authentication) — HMAC signing for private channel auth
+- [Order book](/api-reference/markets/order-book): REST endpoint for full depth beyond top-N
+- [Reading the order book](/guides/reading-the-order-book): interpret bid/ask depth
+- [Authentication](/authentication): HMAC signing for private channel auth
