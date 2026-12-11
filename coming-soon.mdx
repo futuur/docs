@@ -84,7 +84,7 @@ This page lists the public features Futuur is working on, so you can plan ahead.
 **What changes for you.**
 
 - `Timestamp` must be an integer Unix time in **seconds**. A value in milliseconds, an ISO 8601 date, or a missing header will fail.
-- The timestamp must be close to the server clock. In the current build the window is 300 seconds in either direction.
+- The timestamp must be close to the server clock. The window is 300 seconds in either direction.
 - A request that fails the check gets `401` with code `authentication_failed`.
 
 **How to prepare.** Do these now. They already work on production.
@@ -95,13 +95,24 @@ This page lists the public features Futuur is working on, so you can plan ahead.
 
 See [Authentication](/authentication).
 
-## Suggestion intake rate limits
+## Inactive accounts lose API access
 
-**What it is.** Messages you send to Futuur through `POST /suggestions/` (event suggestions, bug reports, feedback, and result disputes) will be rate limited per account and per client address.
+**What it is.** An API key will work only while its account is active.
 
-**What changes for you.** A client that sends many messages in a short time will get `429` with code `throttled` and a `Retry-After` header. Result disputes from a signed-in account count against that account's own limit. Normal use is not affected.
+**What changes for you.**
 
-**How to prepare.** Send messages from an authenticated account, and handle `429` the way [Rate limits](/rate-limits) describes.
+- If your account is deactivated, its API keys stop working. Signed requests get `401` with code `authentication_failed`.
+- Reactivating the account does not restore the old keys.
+
+**How to prepare.** After an account is reactivated, create a new key pair in **Settings** → **API keys**. See [Get your API keys](/guides/get-api-keys).
+
+## Rate limits on messages to Futuur
+
+**What it is.** Messages you send to Futuur from futuur.com (event suggestions, bug reports, feedback, and result disputes) will be rate limited per account and per client address.
+
+**What changes for you.** Sending many messages in a short time will be refused until the limit resets. Result disputes from a signed-in account count against that account's own limit. Normal use is not affected.
+
+**How to prepare.** Send messages while signed in. To dispute a result, see [Resolution](/concepts/resolution#dispute-a-result).
 
 ## How to follow changes
 

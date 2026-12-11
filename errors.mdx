@@ -70,9 +70,9 @@ def onchain_code(response_json):
 | Status | Code | Cause | What to do |
 |---|---|---|---|
 | 401 | `authentication_failed` | Any HMAC failure: unknown or deactivated key, wrong signature. Where [replay protection](/authentication#timestamp-window) is enforced, also a missing, malformed, or stale `Timestamp` | Check the [signing rules](/authentication). Sync your clock |
-| 401 | `not_authenticated` | No credentials, or the `HMAC` / `Key` header is missing | Send all three headers |
+| 401 | `not_authenticated` | No credentials, or the `HMAC` / `Key` header is missing, on `/me/*`, `/orders/{id}/fills/`, `/wagers/rebates/`, `/realtime/auth/`, or `/pusher/auth/` | Send all three headers |
 | 403 | `permission_denied` | The action is closed to API keys. `detail` reads `This action is not available to API keys.` | Do it signed in on the website |
-| 403 | `UserUnconfirmedEmail` | The account email is not confirmed | Confirm the email, then retry |
+| 403 | `UserUnconfirmedEmail` | The account email is not confirmed. Also returned when an order create, update, or cancel (single or batch) has no credentials | Confirm the email. Send all three headers |
 | 404 | `not_found` | The object does not exist, is not yours, or is not in a state the endpoint acts on | See the endpoint page |
 | 400 | `invalid` | On a list endpoint, `offset` is above 10,000. `attr` is `offset`. A `limit` above 500 is not an error: the response is capped at 500 rows. See [Pagination and filtering](/guides/pagination-and-filtering) | Narrow the list with filters or ordering instead of paging deeper |
 | 409 | `idempotency_key_in_progress` | The same `Idempotency-Key` request is still running | Wait for the first response |
@@ -81,6 +81,8 @@ def onchain_code(response_json):
 | 503 | `trading_halted` | Trading is paused for everyone | Poll `GET /trading-status/` and retry when `trading_halted` is `false` |
 | 503 | `site_maintenance` | The whole site, including the API, is paused for maintenance. The response has `Retry-After: 30` | Wait `Retry-After` seconds, then retry |
 | 503 | `database_conflict` | The request lost a temporary conflict with another request. The response has `Retry-After: 2`. Part of the request may already be saved | For an order create or cancel, list your orders before you send it again |
+
+`GET /orders/` without credentials is not an error. It returns `200` with an empty list.
 
 ## Wallet-derived API keys
 

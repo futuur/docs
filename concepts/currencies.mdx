@@ -16,6 +16,10 @@ Futuur supports two trading modes: **play money** for risk-free testing and **re
   </Card>
 </CardGroup>
 
+<Note>
+  **Coming soon.** Real-money trading is consolidating on `USDC`. New orders in `USDT` and `USD` will then be refused. This is not live on `https://api.futuur.com`. See [Moving balances to USDC](/coming-soon#moving-balances-to-usdc).
+</Note>
+
 Not every event accepts every currency. Read the event's `available_currencies` field for the currencies you can trade it in, and `canonical_currency` for its real money reference currency. An event accepts real money only when `real_currency_available` is `true`.
 
 ## currency_mode parameter
@@ -80,16 +84,23 @@ Use `USDC` or `USDT` for real money orders:
 The `currency` value you supply must be one of the event's `available_currencies`. Every event accepts OOM. An order in a currency the event does not list returns an error.
 
 <Note>
-  On the phase-one preview host, `OOM` and `USDC` sit in your Safe as ERC-20 tokens and move with `transferFrom` at match. Orders in those currencies need a signed intent, and a `USDC` order placed with an API key also needs **Real money trading** turned on for that key. See [Environment](/environment) and [On-chain trading](/concepts/on-chain-trading).
+  **Coming soon.** With the on-chain order book, `OOM` and `USDC` will sit in your Safe as ERC-20 tokens, and orders in those currencies will need a signed intent. This is not live on `https://api.futuur.com`. See [On-chain trading](/concepts/on-chain-trading) and [Coming soon](/coming-soon).
 </Note>
 
 ## Country restrictions
 
 <Warning>
-  Real money trading (USDC, USDT, USD) is **not available in all countries**. If your account or IP address is associated with a restricted region, real money order placement will be rejected.
+  Real money trading (USDC, USDT, USD) is **not available in all countries**.
 
   Use `currency_mode=play_money` if you are in a restricted region or building an application that does not require real money trading.
 </Warning>
+
+A real-money order placed with an API key is accepted only when both of these hold:
+
+- The event's `real_currency_available` is `true`.
+- **Real money trading** is turned on for the key in **Settings** → **API keys**.
+
+Otherwise the order returns `403` with code `RealMoneyBetNotAllowed`. See [Errors](/errors#order-validation).
 
 Country restrictions also affect what you read. With `currency_mode=real_money`, [list events](/api-reference/events/list) omits events that are restricted in the country of your IP address. On [retrieve event](/api-reference/events/retrieve), `is_real_money_bets_forbidden` is `true` when real money trading on that event is restricted for your country.
 

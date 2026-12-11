@@ -114,8 +114,8 @@ Returns a paginated list of wager objects.
     <ResponseField name="last_sell_amount" type="number | null">
       Amount of the last sale.
     </ResponseField>
-    <ResponseField name="last_action" type="string | null">
-      Type of the wager's most recent action.
+    <ResponseField name="last_action" type="object">
+      Data about the most recent action on this wager.
     </ResponseField>
     <ResponseField name="actions_count" type="integer">
       Number of actions on the wager.

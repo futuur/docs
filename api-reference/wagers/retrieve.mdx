@@ -157,7 +157,7 @@ Returns the wager object from [List wagers](/api-reference/wagers/list), plus `a
       The market, in the same shape as the wager's `market`.
     </ResponseField>
     <ResponseField name="user" type="object" required>
-      The wager's owner: `id`, `username`, `picture`, and `has_custom_picture`.
+      The wager's owner: `id`, `username`, `picture`, and `has_custom_picture`. On a real-money action, `id`, `username`, and `picture` are `null`, also when the wager is yours.
     </ResponseField>
     <ResponseField name="price" type="number" required>
       Price per share of the action. It includes the fee.
@@ -281,7 +281,7 @@ curl --request GET \
       "id": 918230,
       "market": { "id": 3801, "title": "Yes" },
       "event": { "id": 901, "title": "Will it rain in Lisbon on Friday?" },
-      "user": { "id": 5042, "username": "trader_jane", "picture": null, "has_custom_picture": false },
+      "user": { "id": null, "username": null, "picture": null, "has_custom_picture": false },
       "action": "purchase",
       "price": 0.65,
       "shares": 100.0,

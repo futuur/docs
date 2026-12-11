@@ -184,7 +184,8 @@ Errors use the format in [Errors](/errors), which lists every code with its HTTP
 
 | Status | Code | Description |
 | --- | --- | --- |
-| 400 | `InvalidShares` | `shares` is missing or not greater than `0.02`. |
+| 400 | `InvalidShares` | `shares` is not greater than `0.02`. |
+| 403 | `InvalidShares` | `shares` is missing. |
 | 400 | `PriceRequired` | `ioc` or `shares: "max"` without a price. |
 | 400 | `InvalidSharesMax` | `shares: "max"` on a bid. |
 | 400 | `NoSellableShares` | `shares: "max"` with nothing left to sell. |

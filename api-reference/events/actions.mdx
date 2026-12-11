@@ -24,7 +24,7 @@ GET https://api.futuur.com/v2.0/events/{id}/actions/
 </ParamField>
 
 <ParamField query="aggregate_by_orders" type="boolean" default="true">
-  When `true`, groups the fills of one order into a single row. `shares`, `amount`, `price`, and `profit` are then totals for the order. Set to `false` to get one row per fill.
+  When `true`, groups the fills of one order into a single row. `shares`, `amount`, `price`, and `profit` are then totals for the order. Set to `false` to get one row per fill. The per-fill fields (`side`, `liquidity_role`, `order_id`, `fill_id`, `fee`, `fee_rate`, and `rebate`) are `null` on every row unless you set this to `false`.
 </ParamField>
 
 <ParamField query="currency_mode" type="string">
@@ -105,25 +105,25 @@ Returns a paginated list of action objects. Actions from automated accounts are 
       Profit realized by the action, when it has one.
     </ResponseField>
     <ResponseField name="side" type="string | null">
-      Order side of the fill: `bid` or `ask`.
+      Order side of the fill: `bid` or `ask`. `null` unless `aggregate_by_orders=false`.
     </ResponseField>
     <ResponseField name="liquidity_role" type="string | null">
-      Whether the fill made or took liquidity.
+      Whether the fill made or took liquidity. `null` unless `aggregate_by_orders=false`.
     </ResponseField>
     <ResponseField name="order_id" type="integer | null">
-      ID of the order behind the action.
+      ID of the order behind the action. `null` unless `aggregate_by_orders=false`.
     </ResponseField>
     <ResponseField name="fill_id" type="integer | null">
-      ID of the fill behind the action.
+      ID of the fill behind the action. `null` unless `aggregate_by_orders=false`.
     </ResponseField>
     <ResponseField name="fee" type="number | null">
-      Fee charged on the fill.
+      Fee charged on the fill. `null` unless `aggregate_by_orders=false`.
     </ResponseField>
     <ResponseField name="fee_rate" type="number | null">
-      Fee rate applied to the fill.
+      Fee rate applied to the fill. `null` unless `aggregate_by_orders=false`.
     </ResponseField>
     <ResponseField name="rebate" type="number | null">
-      Rebate earned on the fill.
+      Rebate earned on the fill. `null` unless `aggregate_by_orders=false`.
     </ResponseField>
     <ResponseField name="maker_rebate" type="number">
       Maker rebate earned on the fill, or `0`.
@@ -188,10 +188,10 @@ for action in data["results"]:
       "shares": 50.0,
       "amount": 27.5,
       "profit": null,
-      "side": "bid"
+      "side": null
     }
   ]
 }
 ```
 
-The sample is abridged.
+The sample is abridged. It uses the default `aggregate_by_orders=true`, so the per-fill fields are `null`.

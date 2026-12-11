@@ -105,6 +105,8 @@ for result in payload["results"]:
 print("replaced", payload["cancelled_existing_order_ids"])
 ```
 
+A failed item has a `code` only for field validation errors. For balance, closed-market, `post_only`, and conflicting-order failures, `code` is absent and `errors` holds the message.
+
 <Note>
   A batch body is nested, and the signature covers the server's text form of the `orders` list. The Python `sign()` helper from the [quickstart](/quickstart) produces that form. In other languages, read [How values become text](/authentication#how-values-become-text) first.
 </Note>

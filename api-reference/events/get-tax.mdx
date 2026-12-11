@@ -1,9 +1,13 @@
 ---
 title: "Event tax"
-description: "Retrieve play money and real money tax rates for an event."
+description: "Retrieve the play money and real money pricing parameters of an event's automated market maker."
 ---
 
-Return the tax rates applied to trades on an event, split by currency mode.
+Return the pricing parameters of the event's automated market maker, one per currency mode.
+
+<Warning>
+  These values are **not** the fee you pay on order book fills. Do not use them to compute the cost of an order. See [Fees](/concepts/fees#what-get_tax-returns).
+</Warning>
 
 ## Endpoint
 
@@ -24,11 +28,11 @@ No authentication is required for this endpoint.
 ## Response
 
 <ResponseField name="tax_play_money" type="number | null" required>
-  Tax rate for play money trades on this event. `null` when no play money tax applies.
+  Pricing parameter for play money on this event, between `0` and `1`. `null` when the event uses the default.
 </ResponseField>
 
 <ResponseField name="tax_real_money" type="number | null" required>
-  Tax rate for real money trades on this event. `null` when no real money tax applies.
+  Pricing parameter for real money on this event, between `0` and `1`. `null` when the event uses the default.
 </ResponseField>
 
 ## Example
@@ -40,7 +44,7 @@ curl --request GET \
 
 ```json Sample response
 {
-  "tax_play_money": 0.02,
-  "tax_real_money": 0.05
+  "tax_play_money": null,
+  "tax_real_money": null
 }
 ```

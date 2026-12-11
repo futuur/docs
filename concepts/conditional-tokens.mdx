@@ -30,6 +30,12 @@ Each market has a **Yes** token and a **No** token. A complete set (Yes + No of 
 
 On exclusive events you can also **convert** a bag of No tokens into the complementary Yes tokens plus leftover collateral. Example: a 3-way race. 1 No on Red = 1 Yes on Blue + 1 Yes on Green.
 
+The **convert flow** is coming soon and has three steps:
+
+1. Request a convert context for the event, the markets whose No you convert, and the shares (`POST /me/ctf/convert-context/`). It returns the call to execute from your Safe.
+2. Build a UserOperation from that call and sign it with the owner wallet private key.
+3. Submit the signed UserOperation (`POST /me/ctf/convert/`). The convert is confirmed asynchronously.
+
 ## Match shapes
 
 | Match | What happens on-chain |
@@ -44,6 +50,15 @@ Place still does not mint. Tokens move only when a match settles.
 ## Resolution
 
 Winning tokens redeem 1:1 for collateral. Losing tokens redeem to zero. On the token rail the holder claims: after resolution you redeem from your Safe, and there is no automatic payout. On the pool-simulated rail the pool pays winners automatically, and a canceled event refunds the purchase cost.
+
+The **claim flow** is coming soon and has four steps:
+
+1. List the resolved events you can claim, and the state of earlier claims (`GET /me/ctf/claims/`).
+2. Request a claim context for one event (`POST /me/ctf/claim-context/`). It returns the redeem calls to execute from your Safe.
+3. Build a UserOperation from those calls and sign it with the owner wallet private key.
+4. Submit the signed UserOperation (`POST /me/ctf/claim/`). The claim is confirmed asynchronously.
+
+These endpoints are not enabled on `https://api.futuur.com`, and they have no API reference page until the feature is live.
 
 ## Not in this release
 

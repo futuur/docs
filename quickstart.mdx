@@ -206,9 +206,11 @@ You need Python 3 with `requests` installed, and a Futuur account with a confirm
 | Status | Code | Likely cause |
 |---|---|---|
 | `401` | `authentication_failed` | The signature does not match. Check that you signed exactly the parameters you sent |
-| `401` | `not_authenticated` | A header is missing |
-| `403` | `UserUnconfirmedEmail` | Confirm your account email first |
+| `401` | `not_authenticated` | A header is missing on an endpoint that requires authentication, such as `GET /me/` |
+| `403` | `UserUnconfirmedEmail` | Your account email is not confirmed, or the auth headers are missing on an order create, update, or cancel |
 | `429` | `throttled` | You exceeded a [rate limit](/rate-limits). Wait the number of seconds in `Retry-After` |
+
+`GET /orders/` without the auth headers does not fail: it returns `200` with an empty list.
 
 See [Errors](/errors) for the response format and every code.
 

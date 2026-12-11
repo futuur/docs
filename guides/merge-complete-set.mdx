@@ -14,9 +14,7 @@ Play money (`OOM`) and real money (`USDC`) are separate merges. Splitting collat
 
 ## Who can call it
 
-The phase-one endpoint accepts the house market maker and allowlisted accounts. Session auth (the site), OAuth, wallet JWT, and HMAC all use the same handler. An HMAC caller merging `USDC` also needs real-money API access on that key. Anyone else receives `not_enabled`.
-
-The house market maker also merges on its own after a fill that increases its smaller side. You do not call this endpoint for that. You call it for your own inventory.
+Complete-set merge is not open to every account yet. An account without access receives `403` with code `not_enabled`. To merge `USDC` with an API key, you also need **Real money trading** turned on for that key.
 
 ## What you can merge
 

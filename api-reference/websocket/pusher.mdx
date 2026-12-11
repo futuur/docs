@@ -135,7 +135,7 @@ const channel = pusher.subscribe("private-user-1");
 
 You may only authorize your own `private-user-{user_id}` channel. Any other private or presence channel returns `403`. Your user ID is the `id` in [`GET /me/`](/api-reference/me/information).
 
-The endpoint returns `{"auth": "..."}` on success. Its errors are plain `{"detail": "..."}` bodies: `400` when `channel_name` or `socket_id` is missing, `401` when the HMAC check fails, `403` for a channel that is not yours.
+The endpoint returns `{"auth": "..."}` on success. Two of its errors are plain `{"detail": "..."}` bodies: `400` when `channel_name` or `socket_id` is missing, and `403` for a channel that is not yours. A `401` uses the [standard error format](/errors), with code `not_authenticated` when credentials are missing or `authentication_failed` when the HMAC check fails.
 
 `POST https://api.futuur.com/v2.0/pusher/user-auth/` is a different call. It is Pusher user sign-in, not channel authorization: it takes `socket_id` only and returns the Pusher user-authentication payload. You do not need it to subscribe to your private channel.
 

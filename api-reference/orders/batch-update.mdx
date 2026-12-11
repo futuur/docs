@@ -102,7 +102,7 @@ Returns `200 OK` with one result per submitted update, in the same order as the 
 </ResponseField>
 
 <ResponseField name="code" type="string">
-  The error code of the failure, for example `UserNotEnoughBalance`. Present on a failed item when the failure has a single code. See [Errors](/errors).
+  The error code of the failure, for example `NoSellableShares`. Present on a failed item only when the failure is a field validation error with a single code, such as `InvalidShares`, `InvalidSharesMax`, or `PriceRequired`. Balance, closed-market, `post_only`, and conflicting-order failures carry no `code`: read the message in `errors`. See [Errors](/errors).
 </ResponseField>
 
 ## Example

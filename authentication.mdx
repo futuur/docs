@@ -225,10 +225,17 @@ Where [replay protection](#timestamp-window) is enforced, two more causes return
 
 Two cases look different:
 
-- If the `HMAC` or `Key` header is missing, the request is treated as unauthenticated. Protected endpoints answer `401` with code `not_authenticated`.
+- If the `HMAC` or `Key` header is missing, the request is treated as unauthenticated. What you get depends on the endpoint:
+  - `/me/*`, `/orders/{id}/fills/`, `/wagers/rebates/`, `/realtime/auth/`, and `/pusher/auth/` answer `401` with code `not_authenticated`.
+  - Order writes (create, update, and cancel, single or batch) answer `403` with code `UserUnconfirmedEmail`.
+  - `GET /orders/` answers `200` with an empty list.
 - After 300 failed HMAC attempts from one IP address within 60 seconds of the first failure, every request from that address that carries an `HMAC` header gets `429` with code `throttled` and `Retry-After: 60`. Correctly signed requests are refused too until that 60-second window ends. A request with an `HMAC` header and no `Key` header counts as a failure.
 
 See [Errors](/errors) for the response format and the full list of codes.
+
+<Note>
+  **Coming soon.** A key will work only while its account is active. If your account is deactivated, its keys will stop working and return `401` with code `authentication_failed`. Reactivating the account will not restore them: create a new pair. This is not live on `https://api.futuur.com`. See [Coming soon](/coming-soon#inactive-accounts-lose-api-access).
+</Note>
 
 <Warning>
   Never include your private key in client-side code or commit it to version control. Treat it with the same care as a password.

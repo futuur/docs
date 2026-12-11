@@ -105,7 +105,7 @@ A result can be announced before it is final. The proposal waits out a **challen
 | Field | Description |
 |---|---|
 | `window_seconds` | The challenge window a proposal on this event would get now, in seconds |
-| `auto_resolve` | `true` when a proposal resolves the event and pays out by itself at its `challenge_deadline`, unless an editor changes or withdraws it first. `false` when an editor resolves the event |
+| `auto_resolve` | `true` when a proposal resolves the event and pays out by itself at its `challenge_deadline`, unless Futuur changes or withdraws it first. `false` when Futuur resolves the event |
 | `proposals` | The proposals pending now. Empty when nothing is proposed |
 | `proposals[].market_id` | The market the proposal is about. On an `exclusive` event, this is the proposed winner |
 | `proposals[].position` | `null` on an `exclusive` event. On a `non_exclusive` event, the side (`long` or `short`) that `market_id` is proposed to resolve to |
@@ -116,12 +116,23 @@ A result can be announced before it is final. The proposal waits out a **challen
 An `exclusive` event has at most one pending proposal. A `non_exclusive` event can have one per market.
 
 <Warning>
-  Read `challenge_deadline` for the deadline. Do not compute it from `proposed_at` and `window_seconds`: an editor can restart the window or resolve early.
+  Read `challenge_deadline` for the deadline. Do not compute it from `proposed_at` and `window_seconds`: Futuur can restart the window or resolve early.
 </Warning>
 
 `proposed_resolution` is `null` when proposals are not in use. In that case an event goes straight to `resolved` with no advance notice, so your integration must handle both paths.
 
 A proposal is not a result. Until the event reads `resolved`, a proposal can be changed or withdrawn.
+
+## Dispute a result
+
+If you believe a proposed or final result is wrong, tell the Futuur team. Submit a dispute from the event page on futuur.com. There is no dispute endpoint in the public API.
+
+- A dispute is always about one event. Explain why the result is wrong and include your sources.
+- Dispute a proposed result before its `challenge_deadline`. With `auto_resolve: true`, the event resolves and pays out when the window ends.
+- A dispute does not pause the window or change the result by itself. Futuur reviews it, and can change or withdraw the proposal.
+- A result can still be corrected after the event reads `resolved`. If it was wrong, the event is [reversed](#reversed) and resolves again.
+
+For an event decided by an external oracle, you dispute at the oracle instead. See [The oracle block](#the-oracle-block).
 
 ## The oracle block
 
@@ -140,6 +151,8 @@ Some events are decided by an external oracle. For those, event detail carries a
 | `proposed_at`, `challenge_deadline` | When the result was proposed and when its window ends |
 | `final_outcome`, `finalized_at` | The final result and when it was finalized |
 | `last_synced_at` | When Futuur last read the oracle |
+
+To dispute a result the oracle proposed, open `dispute_url` before the oracle's `challenge_deadline`. The oracle can require the bond in `dispute_bond`.
 
 The block reports what the oracle says. The event's own `status` and the wager statuses remain the source of truth for settlement: a `finalized` oracle state does not mean your wagers are paid yet.
 

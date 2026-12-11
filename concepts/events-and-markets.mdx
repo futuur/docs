@@ -27,7 +27,7 @@ An event defines the question, the resolution criteria, and the timeframe. Key f
 | `bet_end_date` | When betting closes, or `null` |
 | `resolve_date` | When the event was resolved, or `null` |
 | `available_currencies` | Currency codes you can trade the event in |
-| `markets_correlation` | How market prices relate to each other: `linked` or `independent` (see below) |
+| `markets_correlation` | Whether the event's markets influence each other: `linked` or `independent` (see below) |
 | `resolution_mode` | How the event resolves: `exclusive` or `non_exclusive` (see below) |
 | `description` | Full question details and resolution criteria. Returned by [retrieve event](/api-reference/events/retrieve) only |
 
@@ -62,18 +62,18 @@ Each event carries its `category` chain and its `tags`. Use a category's `id` wi
 
 ### Markets correlation
 
-The relationship between market prices within an event is defined by **markets correlation**, returned in the `markets_correlation` field:
+The `markets_correlation` field describes how the markets of an event relate to each other:
 
 <CardGroup cols={2}>
   <Card title="linked" icon="link">
-    Markets are correlated. The sum of all market prices equals 1, and placing a bet on one market automatically affects the prices of other markets in the same event. This is the default correlation type.
+    The markets are correlated and influence each other. For example, the candidates in one election.
   </Card>
   <Card title="independent" icon="unlink">
-    Markets operate independently. Each market's price is calculated separately, and betting on one market does not affect others.
+    Each market stands on its own. This is the default.
   </Card>
 </CardGroup>
 
-The correlation type determines how prices are calculated and how bets impact market dynamics within an event.
+The field is informative. It helps you decide how to price the markets of an event together. It does not change how orders match, and it does not make prices sum to 1. For how results are set, read `resolution_mode`.
 
 ### Resolution mode
 
