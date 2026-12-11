@@ -11,7 +11,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 | Owner wallet private key | Safe owner EOA | EIP-712 `DeriveApiKey` and `LimitOrderIntent` | Your wallet (MetaMask or an exported embedded wallet). Futuur never returns this. |
 
 <Note>
-  HMAC keys work on production and on the phase-one preview host. **Coming soon:** wallet-signed derive and per-order EIP-712 signing are part of [on-chain trading](/concepts/on-chain-trading). They run on the preview host and are not live on `https://api.futuur.com`. Keys are per host: a pair created on `futuur.com` does not work on the preview host, and the reverse. See [Coming soon](/coming-soon) and [Environment](/environment).
+  HMAC keys from **Settings** work on `https://api.futuur.com` today. Wallet-signed derive and per-order EIP-712 signing are part of [on-chain trading](/concepts/on-chain-trading). They are coming soon and not yet available on `https://api.futuur.com`.
 </Note>
 
 <Tabs>
@@ -45,7 +45,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     ## From your wallet
 
     <Note>
-      **Coming soon.** `POST /v2.0/api-keys/derive/` runs on the phase-one preview host. It is not live on `https://api.futuur.com`. With it you prove that you control the owner wallet, then receive HMAC credentials.
+      **Coming soon.** `POST /v2.0/api-keys/derive/` is not yet available on `https://api.futuur.com`. This is the Polymarket-shaped bot path: prove you control the owner wallet, then receive HMAC credentials.
     </Note>
 
     Derive does **not** replace the owner wallet key. You still need that key to sign [on-chain orders](/guides/on-chain-first-order).
@@ -61,22 +61,22 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         Send `address`, `timestamp`, `nonce`, and `signature` to `POST /v2.0/api-keys/derive/`. The request is unauthenticated; the signature is the auth.
       </Step>
       <Step title="Store the HMAC pair">
-        Store the pair you receive. Do not derive on every start. Depending on the environment, derive either returns your existing active pair (creating one if you have none), or issues a new pair on every call and disables the earlier ones. In the second case, a second process that derives disables the first one's key. Replay of the same `timestamp` + `nonce` is rejected. The endpoint allows 30 requests per minute per IP address.
+        The response returns the existing active HMAC pair, or creates one. Derive does **not** rotate keys, so you can call it again to recover the pair. Store the pair anyway and do not derive on every start: derive can later be switched to issue a new pair on each call, which deactivates the earlier ones. Replay of the same `timestamp` + `nonce` is rejected. The endpoint allows 30 requests per minute per IP address.
       </Step>
     </Steps>
 
     ### EIP-712 typed data
 
-    Sign the **version 2** message. Domain: `FutuurApiAuth`, version `2`. `verifyingContract` is the zero address. `chainId` is the chain the environment runs on, `84532` on the preview host. Timestamp must be within ±120 seconds of the server clock. Note that `timestamp` is a **string** in the typed data and an integer in the request body.
+    Sign the **version 2** message. Domain: `FutuurApiAuth`, version `2`. `verifyingContract` is the zero address. `chainId` is the active chain ID. Timestamp must be within ±120 seconds of the server clock. Note that `timestamp` is a **string** in the typed data and an integer in the request body.
 
-    Version 2 adds a `site` field between `nonce` and `message`. It names the environment the credentials are for, so a signature made for one Futuur environment is of no use on another. `site` is the host of the Futuur website of the environment whose API you call, in lower case, without `https://`.
+    Version 2 adds a `site` field between `nonce` and `message`. It names the Futuur site the credentials are for: the host of the Futuur website, in lower case, without `https://`. For production that is `futuur.com`.
 
     ```json
     {
       "domain": {
         "name": "FutuurApiAuth",
         "version": "2",
-        "chainId": 84532,
+        "chainId": "<active chain ID>",
         "verifyingContract": "0x0000000000000000000000000000000000000000"
       },
       "types": {
@@ -93,13 +93,13 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         "address": "0xYourOwnerAddress",
         "timestamp": "1712500000",
         "nonce": 0,
-        "site": "WEBSITE_HOST_OF_THE_ENVIRONMENT",
+        "site": "futuur.com",
         "message": "Derive Futuur API credentials"
       }
     }
     ```
 
-    **Version 1 (legacy)** is the same message without `site`, with domain version `1`. An environment can refuse it with `400 api_key_derive_site_required`. New clients sign version 2, which every environment that offers derive accepts.
+    **Version 1 (legacy)** is the same message without `site`, with domain version `1`. The API can refuse it with `400 api_key_derive_site_required`. New clients sign version 2, which is always accepted.
 
     ### Request and response
 
@@ -113,7 +113,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     | `timestamp` | Unix seconds, valid ±120s |
     | `nonce` | Integer; change it if you retry in the same second |
     | `signature` | Hex EIP-712 signature |
-    | `chain_id` | Optional. Leave it out. A version 2 message is always checked against the chain the environment runs on. An environment can reject another value with `400 api_key_derive_wrong_chain` |
+    | `chain_id` | Optional; defaults to the active chain. Leave it out: a version 2 message is always checked against the active chain, and another value can be rejected with `400 api_key_derive_wrong_chain` |
 
     ```json
     {
@@ -137,9 +137,8 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     from eth_account.messages import encode_typed_data
 
     OWNER_KEY = "0xYOUR_OWNER_PRIVATE_KEY"
-    CHAIN_ID = 84532
-    # Host of the Futuur website of the environment you call, lower case, no scheme.
-    SITE = "WEBSITE_HOST_OF_THE_ENVIRONMENT"
+    CHAIN_ID = 0  # Replace with the active chain ID
+    SITE = "futuur.com"  # Host of the Futuur website, lower case, no scheme
 
     account = Account.from_key(OWNER_KEY)
     timestamp = int(time.time())
@@ -183,7 +182,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
         signature = f"0x{signature}"
 
     response = requests.post(
-        "https://web3-phase-01-preview.staging.cloud.futuur.com/v2.0/api-keys/derive/",
+        "https://api.futuur.com/v2.0/api-keys/derive/",
         json={
             "address": account.address,
             "timestamp": timestamp,
@@ -198,9 +197,8 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     import { privateKeyToAccount } from "viem/accounts";
 
     const OWNER_KEY = "0xYOUR_OWNER_PRIVATE_KEY";
-    const CHAIN_ID = 84532;
-    // Host of the Futuur website of the environment you call, lower case, no scheme.
-    const SITE = "WEBSITE_HOST_OF_THE_ENVIRONMENT";
+    const CHAIN_ID = 0; // Replace with the active chain ID
+    const SITE = "futuur.com"; // Host of the Futuur website, lower case, no scheme
 
     const account = privateKeyToAccount(OWNER_KEY);
     const timestamp = Math.floor(Date.now() / 1000);
@@ -232,7 +230,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
       },
     });
 
-    const response = await fetch("https://web3-phase-01-preview.staging.cloud.futuur.com/v2.0/api-keys/derive/", {
+    const response = await fetch("https://api.futuur.com/v2.0/api-keys/derive/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -249,7 +247,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
     ```bash curl
     # Sign the version 2 DeriveApiKey message with your owner key first, then:
 
-    curl -X POST "https://web3-phase-01-preview.staging.cloud.futuur.com/v2.0/api-keys/derive/" \
+    curl -X POST "https://api.futuur.com/v2.0/api-keys/derive/" \
       -H "Content-Type: application/json" \
       -d '{
         "address": "0xYourOwnerAddress",
@@ -265,14 +263,14 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 
 ## Two-layer auth
 
-On-chain trading (coming soon, phase-one preview host) uses two layers of authentication:
+On-chain trading (coming soon) will use the same shape as Polymarket CLOB bots, with Futuur-specific details:
 
 | Layer | How it works | Purpose |
 |---|---|---|
 | L1 (wallet) | The owner EOA signs EIP-712 (`DeriveApiKey`, then `LimitOrderIntent`) | Prove wallet control and authorize each order |
 | L2 (HTTP) | Each request is signed with HMAC-SHA512 | Authenticate as a Futuur API user |
 
-HMAC **never** replaces the wallet signature. On the preview host, unsigned creates in `OOM` or `USDC` return `400` with `order_intent_signature is required for on-chain limit orders.`
+HMAC **never** replaces the wallet signature. Once on-chain trading is live, unsigned creates in `OOM` or `USDC` will return `400` with `order_intent_signature is required for on-chain limit orders.`
 
 If you already know Polymarket's CLOB client, do not copy their headers or hash:
 
@@ -282,6 +280,20 @@ If you already know Polymarket's CLOB client, do not copy their headers or hash:
 - Parameter sort is **case-sensitive** (Python `sorted()`), and values are encoded as Python `urlencode` does (`+` for a space)
 
 See [Authentication](/authentication) for the HMAC signing process, and [Place an on-chain order](/guides/on-chain-first-order) for the signed create flow.
+
+## Trade from a bot without your wallet key
+
+<Note>
+  API trading keys are coming soon and are not live on `https://api.futuur.com`.
+</Note>
+
+If you log in with email or Magic, you cannot export the owner wallet key, so a bot cannot sign orders with it. Use an API trading key instead:
+
+1. Get the HMAC pair in **Settings** → **API keys**, as in [From the website](#from-the-website). The bot uses it to authenticate requests. `POST /api-keys/derive/` does not work here, because derive needs the owner signature.
+2. Create a trading key in **Settings** → **API** → **Trading keys**. Your wallet signs once, and the private key is shown once.
+3. Give the bot the trading key and sign each order with it in place of the owner key.
+
+See [Session keys](/concepts/session-keys#api-trading-keys) and [Session keys for developers](/guides/session-keys#api-trading-keys).
 
 <Warning>
   Never log or commit the HMAC private key or the owner wallet key. Store them in environment variables or a secret manager.

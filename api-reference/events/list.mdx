@@ -1,9 +1,9 @@
 ---
-title: "List events"
-description: "Retrieve a paginated list of prediction market events with optional filters."
+title: 'List events'
+description: 'Retrieve a paginated list of prediction market events with optional filters.'
 ---
 
-Retrieve a list of prediction market events. Filter by category, tag, search term, currency mode, date range, and status. Results are paginated.
+Retrieve a list of prediction market events. You can filter by category, tag, search term, currency mode, resolution status, and more. This endpoint does not require authentication.
 
 ## Endpoint
 
@@ -25,6 +25,10 @@ HMAC headers are optional. Send them to use `hide_my_bets` and `only_markets_i_f
   Case-insensitive search across the event title, market names, categories, and tags. Maximum 100 characters.
 </ParamField>
 
+<ParamField query="currency_mode" type="string" default="play_money">
+  Filter by currency mode: `play_money` or `real_money`. Defaults to `play_money`. With `real_money`, the list keeps only events with `real_currency_available: true` and drops events that are restricted in the country of your IP address.
+</ParamField>
+
 <ParamField query="categories" type="string">
   Comma-separated category IDs. A root category includes its descendants. An event matches any listed category. Unknown IDs are ignored. Read IDs from the `category` array of any event.
 </ParamField>
@@ -37,26 +41,6 @@ HMAC headers are optional. Send them to use `hide_my_bets` and `only_markets_i_f
   Comma-separated tag slug or name, up to 10. An event matches if it has any listed tag. Matching is case-insensitive. A name follows the request language; a slug does not. More than 10 tags returns `400` with code `max_length`.
 </ParamField>
 
-<ParamField query="currency_mode" type="string" default="play_money">
-  Filter by currency mode: `play_money` or `real_money`. Defaults to `play_money`. With `real_money`, the list keeps only events with `real_currency_available: true` and drops events that are restricted in the country of your IP address.
-</ParamField>
-
-<ParamField query="bet_end_date_after" type="string">
-  Inclusive lower bound for `bet_end_date`, ISO 8601 with timezone (e.g., `2026-11-01T00:00:00Z`). Events without `bet_end_date` are excluded. Combines with the list status window: open and pending resolution, unless `live`, `resolved_only`, or `pending_resolution` is set. A value without a timezone returns `400`.
-</ParamField>
-
-<ParamField query="bet_end_date_before" type="string">
-  Inclusive upper bound for `bet_end_date`, ISO 8601 with timezone (e.g., `2026-11-01T00:00:00Z`). Events without `bet_end_date` are excluded. Combines with the list status window: open and pending resolution, unless `live`, `resolved_only`, or `pending_resolution` is set. A value without a timezone returns `400`. A value earlier than `bet_end_date_after` returns `400` with code `invalid_range`.
-</ParamField>
-
-<ParamField query="event_start_after" type="string">
-  ISO 8601 datetime. Return only events whose `event_start_date` is at or after this instant.
-</ParamField>
-
-<ParamField query="event_start_before" type="string">
-  ISO 8601 datetime. Return only events whose `event_start_date` is before this instant.
-</ParamField>
-
 <ParamField query="live" type="boolean" default="false">
   When `true`, return events that are live now or start within 12 hours: status `open` or `paused`, `event_start_date` no later than 12 hours from now, and `event_end_date` not yet passed.
 </ParamField>
@@ -67,6 +51,22 @@ HMAC headers are optional. Send them to use `hide_my_bets` and `only_markets_i_f
 
 <ParamField query="pending_resolution" type="boolean" default="false">
   When `true`, return unresolved events whose close time has passed: status `open` or `paused`, with `event_end_date` or `bet_end_date` in the past.
+</ParamField>
+
+<ParamField query="bet_end_date_after" type="string">
+  Inclusive lower bound for `bet_end_date`, ISO 8601 with a timezone (for example `2026-11-01T00:00:00Z`). Events without `bet_end_date` are excluded. Combines with the list status window: open and pending resolution, unless `live`, `resolved_only`, or `pending_resolution` is set. A value without a timezone returns `400`.
+</ParamField>
+
+<ParamField query="bet_end_date_before" type="string">
+  Inclusive upper bound for `bet_end_date`, ISO 8601 with a timezone (for example `2026-11-01T00:00:00Z`). Events without `bet_end_date` are excluded. Combines with the list status window: open and pending resolution, unless `live`, `resolved_only`, or `pending_resolution` is set. A value without a timezone returns `400`. A value earlier than `bet_end_date_after` returns `400` with code `invalid_range`.
+</ParamField>
+
+<ParamField query="event_start_after" type="string">
+  ISO 8601 datetime. Return only events whose `event_start_date` is at or after this instant.
+</ParamField>
+
+<ParamField query="event_start_before" type="string">
+  ISO 8601 datetime. Return only events whose `event_start_date` is before this instant.
 </ParamField>
 
 <ParamField query="hide_my_bets" type="boolean" default="false">
@@ -354,13 +354,12 @@ response = requests.get(
     params={
         "search": "US election",
         "currency_mode": "play_money",
-        "ordering": "-volume",
-        "limit": 10,
+        "limit": 5,
     },
 )
 
-data = response.json()
-for event in data["results"]:
+events = response.json()["results"]
+for event in events:
     print(event["id"], event["title"])
 ```
 
@@ -368,8 +367,7 @@ for event in data["results"]:
 curl -G "https://api.futuur.com/v2.0/events/" \
   --data-urlencode "search=US election" \
   --data-urlencode "currency_mode=play_money" \
-  --data-urlencode "ordering=-volume" \
-  --data-urlencode "limit=10"
+  --data-urlencode "limit=5"
 ```
 
 </CodeGroup>
@@ -378,9 +376,9 @@ curl -G "https://api.futuur.com/v2.0/events/" \
 {
   "pagination": {
     "total": 42,
-    "next": "https://api.futuur.com/v2.0/events/?limit=10&offset=10",
+    "next": "https://api.futuur.com/v2.0/events/?currency_mode=play_money&limit=5&offset=5&search=US+election",
     "previous": null,
-    "page_size": 10,
+    "page_size": 5,
     "offset": 0
   },
   "results": [

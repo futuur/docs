@@ -7,13 +7,13 @@ Account and trading endpoints require authentication. Public reads, such as even
 
 ## Get your API keys
 
-Get a public/private HMAC pair from **Settings** → **API keys**, or derive the same pair by signing with your wallet (coming soon, not live on `https://api.futuur.com`). Full steps and the wallet-derive payload are in [Get your API keys](/guides/get-api-keys).
+Get a public/private HMAC pair from **Settings** → **API keys**, or, coming soon, derive the same pair by signing with your wallet. Full steps and the wallet-derive payload are in [Get your API keys](/guides/get-api-keys).
 
 - **Public key** — included in every request as the `Key` header. Safe to log.
 - **Private key** — used to sign requests. Never share or log this value.
 
 <Note>
-  **Coming soon.** On the phase-one preview host, HMAC authenticates the HTTP request and nothing else. Every order in `OOM` or `USDC` also needs an EIP-712 `LimitOrderIntent` signed by your Safe owner key. HMAC never replaces that wallet signature. See [Environment](/environment) and [On-chain trading](/concepts/on-chain-trading).
+  On `https://api.futuur.com` today, HMAC authenticates every authenticated request. Coming soon: with on-chain trading, every order in `OOM` or `USDC` will also need an EIP-712 `LimitOrderIntent` signed by your Safe owner key. HMAC will never replace that wallet signature. See [On-chain trading](/concepts/on-chain-trading).
 </Note>
 
 ## Required headers
@@ -69,7 +69,7 @@ The server signs what it **parsed**, not the bytes you sent. For a JSON body, ea
 Form-encoded bodies and query strings are always strings and are signed exactly as sent. If a name repeats, the last value is signed.
 
 <Tip>
-  Send a form-encoded body, or a JSON body whose values are all strings (`"price": "0.42"`, `"shares": "3"`, `"chain_id": "84532"`). Then the signed text is the text you sent, in any language. Numeric, decimal, and boolean fields accept strings. Sign nested objects or arrays only from Python, where `str()` gives the server's form. The endpoints with nested bodies are `POST /orders/batch/`, `POST /orders/batch-update/`, `POST /orders/batch-cancel/`, and the Safe relay endpoints.
+  Send a form-encoded body, or a JSON body whose values are all strings (`"price": "0.42"`, `"shares": "3"`, `"market": "3801"`). Then the signed text is the text you sent, in any language. Numeric, decimal, and boolean fields accept strings. Sign nested objects or arrays only from Python, where `str()` gives the server's form. The endpoints with nested bodies are `POST /orders/batch/`, `POST /orders/batch-update/`, `POST /orders/batch-cancel/`, and the Safe relay endpoints.
 </Tip>
 
 ### Timestamp window
@@ -77,7 +77,7 @@ Form-encoded bodies and query strings are always strings and are signed exactly 
 Send `Timestamp` as an integer Unix time in seconds, taken when you sign. Keep your clock synchronized (NTP) and sign every request fresh.
 
 <Note>
-  **Coming soon: replay protection.** Enforcement of the timestamp window is rolling out. The phase-one preview host enforces it today. Once it is enforced on `https://api.futuur.com`, a `Timestamp` that is missing, is not an integer, or is more than **300 seconds** from the server clock in either direction is rejected with `401`. Send a current timestamp in seconds now so your client keeps working. Do not send milliseconds. See [Coming soon](/coming-soon).
+  **Coming soon: replay protection.** Enforcement of the timestamp window is rolling out and is not yet active on `https://api.futuur.com`. Once it is, a `Timestamp` that is missing, is not an integer, or is more than **300 seconds** from the server clock in either direction is rejected with `401`. Send a current timestamp in seconds now so your client keeps working. Do not send milliseconds. See [Coming soon](/coming-soon#hmac-timestamp-enforcement).
 </Note>
 
 ## Code examples
@@ -183,8 +183,6 @@ curl "https://api.futuur.com/v2.0/events/?category=5" \
 
 </CodeGroup>
 
-On the phase-one preview host (coming soon), replace the base URL with the one in [Environment](/environment).
-
 ## GET vs. POST requests
 
 - **GET requests**: sign the query string parameters plus `Key` and `Timestamp`.
@@ -216,7 +214,7 @@ Every HMAC failure returns the same status and code. The API does not tell you w
 | Unknown or deactivated public key | The `Key` header. Creating a new pair in **Settings** deactivates the old one. |
 | Signature mismatch | Sort order, `+` for spaces, `True` / `False` / `None`, a number the server parsed differently from your literal, a parameter you sent but did not sign, or the wrong private key. |
 
-Where [replay protection](#timestamp-window) is enforced, two more causes return the same `401` and code, with their own `detail`:
+Once [replay protection](#timestamp-window) is enforced, two more causes return the same `401` and code, with their own `detail`:
 
 | Cause | What to check |
 |-------|---------------|
@@ -232,10 +230,6 @@ Two cases look different:
 - After 300 failed HMAC attempts from one IP address within 60 seconds of the first failure, every request from that address that carries an `HMAC` header gets `429` with code `throttled` and `Retry-After: 60`. Correctly signed requests are refused too until that 60-second window ends. A request with an `HMAC` header and no `Key` header counts as a failure.
 
 See [Errors](/errors) for the response format and the full list of codes.
-
-<Note>
-  **Coming soon.** A key will work only while its account is active. If your account is deactivated, its keys will stop working and return `401` with code `authentication_failed`. Reactivating the account will not restore them: create a new pair. This is not live on `https://api.futuur.com`. See [Coming soon](/coming-soon#inactive-accounts-lose-api-access).
-</Note>
 
 <Warning>
   Never include your private key in client-side code or commit it to version control. Treat it with the same care as a password.

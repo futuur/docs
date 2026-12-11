@@ -7,11 +7,11 @@ Update multiple open limit orders in a single API call. Each update cancels the 
 
 Partial failures do not block successful updates in the same batch. If the replacement cannot be created, the original order is left as it was.
 
-Only `open` orders can be updated. An order that is `processing` returns `Order is being processed.` for that item. An order that is not yours or is already finished returns `Order not found or not updatable.`
+<Warning>
+  **Coming soon: on-chain currencies (`OOM`, `USDC`).** When on-chain trading launches, an on-chain order will only be accepted with its own signed `LimitOrderIntent`, and the per-Safe nonce allows one order per signature. An item without a valid intent will fail. The supported way to quote will be a loop over [`POST /orders/`](/api-reference/orders/create): signing context → sign → create, one order at a time. This is not yet available on `https://api.futuur.com`. See [Quote with a per-order loop](/api-reference/orders/batch-create#quote-with-a-per-order-loop).
+</Warning>
 
-<Note>
-  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Coming soon](/coming-soon) and [Place an on-chain order](/guides/on-chain-first-order).
-</Note>
+To requote an on-chain order, [cancel](/api-reference/orders/cancel) it and create a new signed order. Only `open` orders can be updated; an order that is `processing` returns `Order is being processed.` for that item. An order that is not yours or is already finished returns `Order not found or not updatable.`
 
 ## Endpoint
 

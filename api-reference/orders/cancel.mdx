@@ -3,7 +3,7 @@ title: 'Cancel order'
 description: 'Cancel an open limit order by its ID.'
 ---
 
-Cancel an open limit order. Only an order with status `open` can be canceled, including a `gtc` order that is partly filled (it stays `open`). Canceling stops the unfilled remainder; shares already filled stay filled. Your account email must be confirmed; otherwise the request returns `403 UserUnconfirmedEmail`.
+Cancel an open limit order. Only an order with status `open` can be canceled, including a `gtc` order that is partly filled (it stays `open`). Canceling stops the unfilled remainder; shares already filled stay filled. Canceling needs HMAC only, not a wallet signature. Your account email must be confirmed; otherwise the request returns `403 UserUnconfirmedEmail`.
 
 ## Endpoint
 

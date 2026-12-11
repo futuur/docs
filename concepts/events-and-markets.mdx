@@ -25,9 +25,10 @@ An event defines the question, the resolution criteria, and the timeframe. Key f
 | `markets` | Array of markets |
 | `bet_start_date` | When betting opens |
 | `bet_end_date` | When betting closes, or `null` |
+| `event_start_date` | When the underlying event starts (for live events), or `null` |
 | `resolve_date` | When the event was resolved, or `null` |
 | `available_currencies` | Currency codes you can trade the event in |
-| `markets_correlation` | Whether the event's markets influence each other: `linked` or `independent` (see below) |
+| `markets_correlation` | How markets relate to each other: `linked` or `independent` (see below) |
 | `resolution_mode` | How the event resolves: `exclusive` or `non_exclusive` (see below) |
 | `description` | Full question details and resolution criteria. Returned by [retrieve event](/api-reference/events/retrieve) only |
 
@@ -60,9 +61,32 @@ Each event carries its `category` chain and its `tags`. Use a category's `id` wi
   </Accordion>
 </AccordionGroup>
 
-### Markets correlation
+## Markets
 
-The `markets_correlation` field describes how the markets of an event relate to each other:
+Each market represents a possible outcome within an event. For example, in an election event, each candidate is a separate market. Each market has a long and a short position, labeled by `long_label` and `short_label` (such as `Yes` and `No`).
+
+Key fields on a market object include:
+
+| Field | Description |
+|---|---|
+| `id` | Unique identifier |
+| `title` | The outcome name |
+| `price` | Current price (probability) between 0 and 1 per currency, as an object keyed by currency code. For example `{"OOM": 0.52, "USDC": 0.5}` |
+| `status` | `active`, `resolved`, or `paused` |
+| `resolution` | The position the market resolved to (`long` or `short`), or `null` |
+| `long_label`, `short_label` | Display labels for the two positions, such as `Yes` and `No` |
+| `volume_play_money`, `volume_real_money` | Total trading volume per currency mode |
+| `volume_24h_play_money`, `volume_24h_real_money` | Trading volume over the last 24 hours per currency mode |
+| `liquidity_play_money` | Sum of shares in open orders (play money) |
+| `liquidity_real_money` | Sum of shares in open orders (real money) |
+| `depth_play_money` | Shares in orders priced 0.45–0.55 (play money) |
+| `depth_real_money` | Shares in orders priced 0.45–0.55 (real money) |
+
+Events and markets also carry `rail` and `ctf` fields. They relate to the on-chain rollout. See [On-chain trading](/concepts/on-chain-trading).
+
+## Markets correlation
+
+The `markets_correlation` field on an event describes how the markets within it relate to each other:
 
 <CardGroup cols={2}>
   <Card title="linked" icon="link">
@@ -73,7 +97,7 @@ The `markets_correlation` field describes how the markets of an event relate to 
   </Card>
 </CardGroup>
 
-The field is informative. It helps you decide how to price the markets of an event together. It does not change how orders match, and it does not make prices sum to 1. For how results are set, read `resolution_mode`.
+The field is informative. It helps you decide how to price the markets of an event together. It does not change how orders match, and it does not make prices sum to 1. For how results are set, read `resolution_mode` and [Resolution](/concepts/resolution).
 
 ### Resolution mode
 
@@ -84,32 +108,24 @@ The `resolution_mode` field tells you how the event resolves:
 | `exclusive` | One market wins. The event's `resolution` field holds the winning market ID. |
 | `non_exclusive` | Each market resolves on its own, to `long` or `short`. |
 
-## Markets
+## Positions: Long and Short
 
-A **market** represents a single tradeable outcome within an event. For example, in an election event, each candidate would be a separate market.
+When you place an order, you take a **position** on a market outcome:
 
-Key fields on a market object include:
+- **Long** — You believe this outcome will happen. You profit if the market resolves in favor of this outcome.
+- **Short** — You believe this outcome will not happen. You profit if the market resolves against this outcome.
 
-| Field | Description |
-|---|---|
-| `id` | Unique identifier |
-| `title` | The outcome name |
-| `price` | Current probability (0 to 1) per currency, as an object keyed by currency code. For example `{"OOM": 0.52, "USDC": 0.5}` |
-| `status` | `active`, `resolved`, or `paused` |
-| `resolution` | The position the market resolved to (`long` or `short`), or `null` |
-| `long_label`, `short_label` | Display labels for the two positions, such as `Yes` and `No` |
-| `volume_play_money`, `volume_real_money` | Total trading volume per currency mode |
-| `volume_24h_play_money`, `volume_24h_real_money` | Trading volume over the last 24 hours per currency mode |
+## Hourly Up/Down crypto events
 
-Events and markets also carry `rail` and `ctf` fields. They relate to the on-chain rollout. See [On-chain trading](/concepts/on-chain-trading).
+Hourly Up/Down crypto events are listed with Crypto Prices. Use the `category_slug` parameter to filter them:
 
-## Long vs short positions
+- `category_slug=bitcoin-hourly,ethereum-hourly,solana-hourly` returns those three series
+- `category_slug=crypto-prices` returns them together with the other Crypto Prices events
 
-When placing an order, you specify a **position**:
+The list includes unresolved events for up to 90 minutes after `bet_end_date`, so a series can return the hour that just closed and the current hour. Keep rows whose `bet_end_date` is still in the future to take only the hour that is still taking bets.
 
-| Position | Description |
-|---|---|
-| `long` | You believe this outcome **will** happen. You profit if the market resolves to Yes. |
-| `short` | You believe this outcome **will not** happen. You profit if the market resolves to No. |
+## Next steps
 
-For a binary market (Yes/No), going long on "Yes" is equivalent to going short on "No".
+- [Orders](/concepts/orders) — Learn how to place bids and asks
+- [Wagers](/concepts/wagers) — Understand your positions after orders fill
+- [List Events](/api-reference/events/list) — Browse available prediction markets

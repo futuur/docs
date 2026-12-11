@@ -1,14 +1,14 @@
 ---
 title: "On-chain trading"
-description: "How Futuur's CLOB matches orders off-chain and moves collateral on-chain in phase one."
+description: "How Futuur's CLOB will match orders off-chain and move collateral on-chain."
 tag: "Coming soon"
 ---
 
 <Note>
-  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement. Nothing on this page is live there. Phase one runs on the **preview host** on Base Sepolia (chain ID `84532`) so you can prepare. See [Environment](/environment) for the host, token, and pool addresses. See [Coming soon](/coming-soon) for everything that is not live yet.
+  **Coming soon.** On-chain trading is not yet available on `https://api.futuur.com`. Production still uses HMAC-only ledger settlement and does not accept the fields on this page. This page describes how on-chain trading will work.
 </Note>
 
-With on-chain trading, Futuur settles collateral on-chain. The book still matches off-chain. Collateral (OOM or USDC) moves on-chain at match. HMAC authenticates HTTP. A wallet signature authorizes every create.
+Futuur will settle collateral on-chain. The book still matches off-chain. Collateral (OOM or USDC) moves on-chain at match. HMAC authenticates HTTP. A wallet signature authorizes every create.
 
 ## How a bot trade works
 
@@ -56,9 +56,9 @@ A filled on-chain order without a collateral `Transfer` is a failure. The API do
 
 ## Settlement at match
 
-Phase one moves **collateral** (OOM or USDC) and keeps share balances in the Futuur database. A later cutover mints those positions as ERC-1155 outcome tokens. Matching stays the same CLOB either way.
+The first release moves **collateral** (OOM or USDC) and keeps share balances in the Futuur database. A later cutover mints those positions as ERC-1155 outcome tokens. Matching stays the same CLOB either way.
 
-| Match type | Collateral (phase one) | Outcome tokens (later) |
+| Match type | Collateral (first release) | Outcome tokens (later) |
 |---|---|---|
 | Bid vs ask | Bidder Safe → asker Safe (via the pool) | Transfer the filled ERC-1155 |
 | Bid vs bid (both-buy) | Each user Safe → pool | Split a complete set; each trader receives their side |
@@ -74,7 +74,7 @@ Only the **taker** pays a fee. The taker is the order that arrives second and cr
 taker fee = fee rate × shares × p × (1 − p)
 ```
 
-`p` is the price of the fill. The fee is highest at `p = 0.50` and falls toward zero at the extremes. The formula and the roles are the same as on production. See [Fees](/concepts/fees).
+`p` is the price of the fill. The fee is highest at `p = 0.50` and falls toward zero at the extremes. The formula and the roles are the same as for orders today. See [Fees](/concepts/fees).
 
 The fee rate is a platform setting per currency mode and can change. The current default is `0.05` (5%) for both `OOM` and `USDC`, and the examples below use it. Do not hard-code it: read `fee_rate` on your [fills](/api-reference/orders/fills).
 
@@ -92,18 +92,15 @@ The fee rate is a platform setting per currency mode and can change. The current
 
 ## Funding, withdrawals, and payouts
 
-| Action | What is available today |
+| Action | How it will work |
 |---|---|
-| **Deposit** | Transfer the token to your Safe address on the active chain. There is no deposit endpoint for Safe balances; `POST /deposits/request/` belongs to the legacy payment-gateway flow. Read the result with `GET /me/safe-wallet/?refresh=1` or [`GET /me/balances/`](/api-reference/me/balances). On the preview host, see [Get test funds](/environment#get-test-funds). |
+| **Deposit** | Transfer the token to your Safe address on the active chain. There is no deposit endpoint for Safe balances; `POST /deposits/request/` belongs to the legacy payment-gateway flow. Read the result with `GET /me/safe-wallet/?refresh=1` or [`GET /me/balances/`](/api-reference/me/balances). |
 | **Withdraw** | `USDC` only. Send a sponsored UserOperation from your Safe whose single call is `transfer(to, amount)` on the USDC token, through the relay: sponsor, sign, submit, then read the receipt. It needs a wallet sign-in session; an API key cannot withdraw. See [Withdraw from the Safe](/api-reference/me/safe#withdraw-from-the-safe). `OOM` cannot be withdrawn. `/withdrawals/` belongs to the legacy payment-gateway flow. |
-| **Resolution payout** | Automatic in phase one. When a market resolves, the pool pays each winning share 1 unit of collateral to your Safe. A canceled event refunds what you paid. A losing position pays nothing. Phase one has no claim call. |
+| **Resolution payout** | Automatic. When a market resolves, the pool pays each winning share 1 unit of collateral to your Safe. A canceled event refunds what you paid. A losing position pays nothing. There is no claim call. |
 
 **Legacy balances.** When you register a Safe, your old ledger balance moves to it as USDC. The old ledger balance is debited once the transfer confirms. From then on the legacy `/withdrawals/` flow rejects `USDC` and `USD` for your account (`403 WithdrawalBalanceMigratedToSafe`): withdraw from the Safe instead.
 
-**Other currencies.** What happens to balances that are not USDC depends on the host:
-
-- On production, the planned rule is that an account moves only once it holds **USDC only**. While you still hold balances, wagers, or orders in another currency, nothing is migrated. Registering the Safe returns `migration.reason: "conversion_required"`, the Safe wallet object reads `conversion_required: true`, and new real-money orders are refused with the code `conversion_required`. The move starts by itself once you hold only USDC.
-- On the preview host, that rule is off. Coins other than USD-denominated ones are converted at the stored exchange rate during the migration.
+**Other currencies.** An account moves only once it holds **USDC only**. While you still hold balances, wagers, or orders in another currency, nothing is migrated. Registering the Safe returns `migration.reason: "conversion_required"`, the Safe wallet object reads `conversion_required: true`, and new real-money orders are refused with the code `conversion_required`. The move starts by itself once you hold only USDC.
 
 **Move to USDC (coming soon).** A one-step conversion turns your other balances and positions into USDC: `GET /conversions/preview/` shows what it would do, `POST /conversions/convert_all/` runs it, and `GET /conversions/` lists what was converted. A conversion cannot be undone, so `convert_all` does not accept an API key. Run it signed in on the website. These endpoints are not enabled on `https://api.futuur.com` yet.
 
@@ -140,6 +137,12 @@ An order that is not yours returns `404`. For a live feed, use the [`order-updat
 
 HMAC never replaces the wallet signature. Get both credentials from [Get your API keys](/guides/get-api-keys). Canceling needs HMAC only.
 
+Coming soon: [session keys](/concepts/session-keys) let an interactive client sign orders with a throwaway key that the owner wallet authorizes once.
+
+### Trading from a bot without your wallet key
+
+Coming soon: if you log in with email or Magic, you cannot export the owner wallet key. Get an HMAC pair in **Settings** → **API keys**, create an [API trading key](/concepts/session-keys#api-trading-keys) in **Settings** → **API** → **Trading keys**, and sign orders with that key. The wallet signs once, when you create it. Setup is in [Get your API keys](/guides/get-api-keys#trade-from-a-bot-without-your-wallet-key).
+
 ## What stays the same
 
 - Events, markets, and the existing [order](/concepts/orders) and [wager](/concepts/wagers) resources
@@ -148,10 +151,10 @@ HMAC never replaces the wallet signature. Get both credentials from [Get your AP
 
 ## Not in this release
 
-These are not part of the phase-one order flow:
+These are not part of the first release:
 
 - Splitting a complete set. It is [documented only](/guides/split-before-quoting). For merging, see [Merge a complete set](/guides/merge-complete-set) for its own status
 - [Conditional / outcome tokens](/concepts/conditional-tokens) (ERC-1155 Yes/No positions; binaries and exclusive N≥3)
 - A dedicated exchange contract. Phase-one settlement uses the pool Safe
 - An official TypeScript or Python SDK
-- Base mainnet. Phase one runs on Base Sepolia only
+- Chains other than the one Futuur publishes at launch

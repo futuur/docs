@@ -5,9 +5,9 @@ description: "Submit between 1 and 20 limit orders in a single request."
 
 Create multiple limit orders in a single API call. Each item in the `orders` array is validated and matched independently — partial failures do not block successful orders in the same batch.
 
-<Note>
-  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Coming soon](/coming-soon) and [Place an on-chain order](/guides/on-chain-first-order).
-</Note>
+<Warning>
+  **Coming soon: on-chain currencies (`OOM`, `USDC`).** When on-chain trading launches, an on-chain order will only be accepted with its own signed `LimitOrderIntent`, and the per-Safe nonce allows one order per signature. An item without a valid intent will fail. The supported way to quote will be a loop over [`POST /orders/`](/api-reference/orders/create): signing context → sign → create, one order at a time. This is not yet available on `https://api.futuur.com`. See [Quote with a per-order loop](#quote-with-a-per-order-loop).
+</Warning>
 
 <Warning>
   **This endpoint replaces your quotes.** Before the first item on a market is created, **every open order you have on that event, market, and currency is canceled**, whatever the value of `cancel_conflicting_orders`. Their IDs come back in `cancelled_existing_order_ids`. If that item then fails, its cancellations are rolled back. Later items on the same market in the same batch do not cancel again.
@@ -49,10 +49,10 @@ POST https://api.futuur.com/v2.0/orders/batch/
       Position direction: `long` (the market resolves true) or `short` (against).
     </ResponseField>
     <ResponseField name="price" type="decimal">
-      Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order.
+      Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order, which will be rejected for `OOM` and `USDC` once on-chain trading launches (coming soon).
     </ResponseField>
     <ResponseField name="shares" type="decimal | string" required>
-      Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares and requires a `price`.
+      Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares (optionally capped by `max_shares`) and requires a `price`.
     </ResponseField>
     <ResponseField name="max_shares" type="decimal">
       Optional cap, only valid with `shares: "max"`. The order sells the smaller of this value and the sellable amount.
@@ -73,7 +73,7 @@ POST https://api.futuur.com/v2.0/orders/batch/
       ISO 8601 datetime after which the order no longer matches. `null` for no expiration.
     </ResponseField>
     <ResponseField name="cancel_conflicting_orders" type="boolean" default="false">
-      When `true`, your open orders that conflict with this one are canceled before it is placed: asks that reserve the shares an ask needs, or bids that reserve the balance a bid needs. This is separate from the replace behavior above, which always applies.
+      When `true`, your open orders that conflict with this one are canceled before it is placed: asks that reserve the shares an ask needs, or bids that reserve the balance a bid needs. This is separate from the replace behaviour above, which always applies.
     </ResponseField>
   </Expandable>
 </ParamField>
@@ -95,7 +95,7 @@ Returns `200 OK` with one result per submitted order, plus the IDs of your exist
       Created limit order, in the shape described in [Create order](/api-reference/orders/create#response). Present when `success` is `true`.
     </ResponseField>
     <ResponseField name="errors" type="any">
-      The reason this order failed. Present when `success` is `false`. It is a message string, or an object keyed by field name.
+      The reason this order failed. Present when `success` is `false`. It is a message string, or an object keyed by field name. A failed signed-intent check is an object with `detail` and, when there is one, `code`.
     </ResponseField>
     <ResponseField name="code" type="string">
       The error code of the failure, for example `NoSellableShares`. Present on a failed item only when the failure is a field validation error with a single code, such as `InvalidShares`, `InvalidSharesMax`, or `PriceRequired`. Balance, closed-market, `post_only`, and conflicting-order failures carry no `code`: read the message in `errors`. See [Errors](/errors).
@@ -186,6 +186,34 @@ curl --request POST \
   "cancelled_existing_order_ids": [10488, 10490]
 }
 ```
+
+## Quote with a per-order loop
+
+Coming soon: with on-chain trading, place each `OOM` and `USDC` quote with its own signed create. The nonce is sequential per Safe, so do not run these in parallel for one Safe.
+
+```python python
+# sign(), signing_context(), and sign_intent() are defined in the end-to-end example.
+quotes = [
+    {"market": "2231", "side": "bid", "position": "long", "price": "0.43", "shares": "13"},
+    {"market": "2231", "side": "bid", "position": "short", "price": "0.44", "shares": "13"},
+]
+
+for quote in quotes:
+    order = {**quote, "currency": "OOM"}
+    context = signing_context(order)              # POST /orders/signing-context/
+    body = {
+        **order,
+        "chain_id": str(context["chainId"]),
+        "order_intent_signature": sign_intent(context["eip712"]),
+        "order_intent_expiry": str(context["expiry"]),
+        "order_intent_nonce": str(context["nonce"]),
+        "max_usdc_raw": context["maxUsdcRaw"],
+    }
+    response = requests.post(f"{BASE}/orders/", json=body, headers=sign(body))
+    response.raise_for_status()                   # on an error, fetch a new context and sign again
+```
+
+Create requests are limited to 30 per minute per account. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).
 
 ## Rate limit
 

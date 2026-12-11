@@ -160,13 +160,13 @@ Returns a paginated list of limit order objects.
       ISO 8601 datetime when the order was created.
     </ResponseField>
     <ResponseField name="settlement_mode" type="string" required>
-      `ledger` or an empty string. Both mean the order settles on the Futuur ledger.
+      `ledger` or an empty string for an order that settles on the Futuur ledger. `onchain` for a signed on-chain order (coming soon).
     </ResponseField>
     <ResponseField name="settlement_status" type="string" required>
-      Empty for ledger orders. Reserved for [on-chain orders](/concepts/on-chain-trading), which are coming soon.
+      Empty for ledger orders. For [on-chain orders](/concepts/on-chain-trading) (coming soon), the on-chain state: `ready`, `approval_pending`, `settling`, `settled`, `failed`, or `none`. See [Settlement](/concepts/orders#settlement).
     </ResponseField>
     <ResponseField name="chain_id" type="integer">
-      `null` for ledger orders. Reserved for on-chain orders.
+      `null` for ledger orders. The chain of an on-chain order (coming soon).
     </ResponseField>
   </Expandable>
 </ResponseField>

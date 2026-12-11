@@ -139,6 +139,10 @@ Returns your account object. The fields most useful to API clients are listed be
   **Coming soon.** The response also has `safeAddress`, `safeWallet`, `onchain_allocation`, and `is_wallet_user`. They belong to [on-chain trading](/concepts/on-chain-trading), which is not live on `https://api.futuur.com` yet.
 </Note>
 
+## Register a Safe address
+
+Coming soon: if you use a [Safe](https://safe.global) smart account, you will register it with Futuur by calling [`POST /me/safe/`](/api-reference/me/safe). This is not yet available on `https://api.futuur.com`. The request body requires both a `safe_address` and a `chain_id`. On success, the response is the same `UserPrivate` object returned by `GET /me/`.
+
 ## Example
 
 ```bash

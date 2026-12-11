@@ -8,7 +8,7 @@ An **order** is an instruction to buy or sell shares in a market. When you place
 Orders are created via [`POST /orders/`](/api-reference/orders/create), listed via [`GET /orders/`](/api-reference/orders/list), and canceled via [`PATCH /orders/{id}/cancel/`](/api-reference/orders/cancel). You can also [cancel several orders](/api-reference/orders/batch-cancel) or [cancel everything](/api-reference/orders/cancel-all) in a single call. There is no endpoint that returns a single order by ID: filter [`GET /orders/`](/api-reference/orders/list) and read the fill fields on the order. To see each fill of an order, use [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
 
 <Note>
-  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Coming soon](/coming-soon) and [On-chain trading](/concepts/on-chain-trading).
+  Coming soon: orders in `OOM` and `USDC` will settle on-chain. Each create will carry an EIP-712 `LimitOrderIntent` signed by your Safe owner key, in addition to HMAC. Matching stays off-chain. This is not yet available on `https://api.futuur.com`. See [On-chain trading](/concepts/on-chain-trading).
 </Note>
 
 ## Order types
@@ -31,7 +31,7 @@ Orders are created via [`POST /orders/`](/api-reference/orders/create), listed v
   <Tab title="Immediate order (ioc)">
     Set `price` to the worst price you accept and `time_in_force` to `ioc` (immediate or cancel). The order fills what it can at that price or better inside the request, and the unfilled remainder is canceled. It never rests on the book and it does not match your own resting orders.
 
-    Use it to take liquidity with a price cap.
+    Use it to take liquidity with a price cap. With on-chain trading (coming soon), this is how you take liquidity.
 
     ```json
     {
@@ -60,8 +60,14 @@ Orders are created via [`POST /orders/`](/api-reference/orders/create), listed v
       "currency": "OOM"
     }
     ```
+
+    <Warning>
+      Coming soon: market orders will not be available in `OOM` or `USDC` with on-chain trading. The signed intent contains a price, so a priceless order is rejected with `price_required`. Use an `ioc` order with a price instead.
+    </Warning>
   </Tab>
 </Tabs>
+
+The examples show order fields only. When on-chain trading launches, you will add the signed-intent fields described in [Create order](/api-reference/orders/create).
 
 ### Post-only orders
 
@@ -97,6 +103,7 @@ The `position` field specifies which direction you are betting.
 | Price range | `0.01` to `0.99` |
 | Minimum size | More than `0.02` shares |
 | Minimum value | `0.01` in the order currency |
+| Share precision on-chain (coming soon) | `0.01`. Send at most two decimals in `shares` |
 
 ## Matching
 
@@ -137,7 +144,7 @@ How each type moves:
 - **`gtc`** — create returns `processing`. Matching runs after the response. The order then becomes `open` or `filled`. Partial fills keep it `open`. It ends as `filled`, `canceled`, or `expired`.
 - **`ioc`** — matching runs inside the create request. The order ends as `filled`, `partial_filled_cancelled`, or `canceled` (nothing filled). The create response can still show `processing` while its fills settle; read the final state from [`GET /orders/`](/api-reference/orders/list). If matching cannot finish in the request, create returns `503 IOCUnavailable`. The order may have been saved and partly filled: the error message names its ID, status, and shares filled, so read it from `GET /orders/` before you send it again.
 
-An order leaves the book as `canceled` when you cancel it, when its event closes, or when a later order of yours sent with `cancel_conflicting_orders: true` needs the shares or balance it reserves.
+An order leaves the book as `canceled` when you cancel it, when its event closes, or when a later order of yours sent with `cancel_conflicting_orders: true` needs the shares or balance it reserves. With on-chain trading (coming soon), the platform also cancels a bid your Safe balance no longer covers.
 
 ### What you can cancel
 
@@ -155,11 +162,24 @@ Canceling stops the unmatched remainder. Shares already filled stay filled.
 
 To list these orders, use `status=expired` on [`GET /orders/`](/api-reference/orders/list). `status=canceled` returns them too.
 
+With on-chain trading (coming soon), `expired_at` will never be later than the `expiry` you sign: the API lowers `expired_at` to the signed expiry then.
+
 ### Settlement
 
 Orders on `https://api.futuur.com` settle on the Futuur ledger: a fill debits and credits your balance directly. For these orders `settlement_mode` is `ledger` or empty, `settlement_status` is empty, and `chain_id` is `null`.
 
-On-chain settlement is coming soon. See [On-chain trading](/concepts/on-chain-trading) for how `settlement_mode` and `settlement_status` behave there.
+Coming soon: with on-chain trading, matching and settlement are separate steps. The engine matches off-chain, then moves collateral on-chain **asynchronously**. Shares are credited only after the collateral transfer succeeds; until then the order can show `processing`. If the transfer fails, the match fails and no shares change hands.
+
+`settlement_mode` is `onchain` for these orders. `settlement_status` tracks the chain side:
+
+| `settlement_status` | Meaning |
+|---|---|
+| `ready` | The intent was verified. The order can match |
+| `approval_pending` | A bid is waiting for its pool allowance |
+| `settling` | A match of this order is being settled on-chain |
+| `settled` | The latest match settled. The order can still be `open` if it is only partly filled |
+| `failed` | On-chain settlement failed |
+| `none` or empty | Not an on-chain order |
 
 To follow fills without polling, subscribe to [`order-update`](/api-reference/websocket/channels-and-events#order-update) on your private channel.
 
@@ -187,9 +207,9 @@ Create and list return the same object.
 | `status` | string | See [Order lifecycle](#order-lifecycle) |
 | `expired_at` | string \| null | Expiration time |
 | `created` | string | Creation time |
-| `settlement_mode` | string | `ledger` or empty. See [Settlement](#settlement) |
-| `settlement_status` | string | Empty for ledger orders |
-| `chain_id` | integer \| null | `null` for ledger orders |
+| `settlement_mode` | string | `ledger` or empty for ledger orders. `onchain` for on-chain orders (coming soon). See [Settlement](#settlement) |
+| `settlement_status` | string | Empty for ledger orders. See [Settlement](#settlement) |
+| `chain_id` | integer \| null | `null` for ledger orders. Chain of an on-chain order (coming soon) |
 
 There is no `amount` field on the order.
 
@@ -199,7 +219,7 @@ There is no `amount` field on the order.
   <Accordion title="shares and amount">
     `shares` is the size of the order and is required. `amount` is an optional cross-check for the total; it does not size the order, and you can leave it out.
 
-    On an ask, `shares` can be the string `"max"` to sell everything you hold that is not reserved by your open asks, optionally capped with `max_shares`. `"max"` requires a `price`. The resolved quantity comes back in `shares_requested`.
+    On an ask, `shares` can be the string `"max"` to sell everything you hold that is not reserved by your open asks, optionally capped with `max_shares`. `"max"` requires a `price`. The resolved quantity comes back in `shares_requested`. With on-chain trading (coming soon), `"max"` cannot be relied on for `OOM` or `USDC`: the signed `sharesRaw` must equal the resolved quantity, so send an explicit share count.
   </Accordion>
   <Accordion title="expired_at">
     Set `expired_at` to an ISO 8601 datetime to stop the order from matching after that time. See [Expiration](#expiration).
@@ -238,6 +258,8 @@ There is no `amount` field on the order.
 | `cancel_conflicting_orders` | boolean | Cancel your conflicting open orders before placing |
 
 See [Create order](/api-reference/orders/create) for the full request reference. A filled order becomes a position: see [Wagers](/concepts/wagers) and, for what happens when the event ends, [Resolution](/concepts/resolution).
+
+Coming soon: the signed-intent fields for on-chain trading (`chain_id`, `order_intent_signature`, `order_intent_expiry`, `order_intent_nonce`, `max_usdc_raw`) are listed in [Create order](/api-reference/orders/create#signed-intent-fields-coming-soon).
 
 <Warning>
   Real money orders (USDC, USDT, USD) are restricted in some countries. See [Currencies](/concepts/currencies) for details.

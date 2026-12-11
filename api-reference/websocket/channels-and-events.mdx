@@ -3,17 +3,21 @@ title: "Channels and events"
 description: "Catalog of realtime channels and events for markets, order books, and account updates."
 ---
 
-This is the complete catalog of realtime channels and the events published on each. Terminology: **event** = a question; **market** = an outcome.
+This is the complete catalog of realtime channels and the events published on each. The WebSocket gateway and Pusher use the same channel names, event names, and payloads.
 
-The Futuur WebSocket gateway and the deprecated Pusher transport use the same channel names, event names, and payloads. On the gateway, each payload below is the `data` of a `message` frame. See [Overview](/api-reference/websocket/overview) to connect and [Gateway protocol](/api-reference/websocket/gateway-protocol) for frames and sequence numbers. Your private channel requires [Authorization](/api-reference/websocket/authorization).
+For connecting and subscribing, see [Overview](/api-reference/websocket/overview). Private channels require a token: see [Authorization](/api-reference/websocket/authorization).
+
+<Warning>
+  **Pusher is deprecated.** Pusher delivery to API users ends on **2027-03-18**. Use the gateway at `wss://realtime.futuur.com/v1`. See [Migrating from Pusher](/api-reference/websocket/overview#migrating-from-pusher).
+</Warning>
 
 ## Channels
 
 | Channel | Type | Auth | Purpose |
 |---------|------|------|---------|
-| `event` | public | none | Global feed of the activity of every event: prices, volumes, new markets, status, comments, live data |
-| `event-{event_id}` | public | none | Per-event feed: order-book top-N, best bid/ask, market status, prices, new markets, live data, comments |
-| `private-user-{user_id}` | private | Token from [`POST /realtime/auth/`](/api-reference/websocket/authorization) | Per-user balance, deposit, order, and position updates |
+| `event` | public | none | Global feed of event and market activity |
+| `event-{event_id}` | public | none | Per-event BBO, order-book, status, price, new-market, live-data, and comment updates |
+| `private-user-{user_id}` | private | Token from `POST https://api.futuur.com/v2.0/realtime/auth/` | Per-user balance, deposit, order, and position updates |
 
 The `event` channel carries the activity of every event, so it is a high-volume feed. If you follow specific events, subscribe to `event-{event_id}` for each of them instead.
 
@@ -34,24 +38,24 @@ The `event` channel carries the activity of every event, so it is a high-volume 
 | `position-update` | `private-user-{user_id}` | The user's wager shares change |
 
 <Note>
-  Full-depth order-book pushes are **not** emitted. `order-book-update` carries top-N levels per market. For depth beyond top-N, call the REST [order book](/api-reference/markets/order-book) API.
+  `price-change`, `new-market`, `live-data-update`, and `new-comment` are also published on `event-{event_id}`, with the same payload as on `event`. Before this change they were only on `event`. The global `event` channel is unchanged.
 </Note>
 
-On the gateway, a fresh subscribe returns a snapshot with the latest `order-book-update`, `best-prices-change`, `market-status-change`, `price-change`, `live-data-update`, and `balance-change` messages. The other events arrive live only. See [Snapshot on subscribe](/api-reference/websocket/gateway-protocol#snapshot-on-subscribe).
+<Note>
+  Full-depth `order-book-snapshot` pushes are **not** emitted. `order-book-update` carries top-N levels per market. For depth beyond top-N, call the REST [order book](/api-reference/markets/order-book) API.
+</Note>
+
+On the gateway, each payload below is the `data` of a `message` frame. A fresh subscribe returns a snapshot with the latest `order-book-update`, `best-prices-change`, `market-status-change`, `price-change`, `live-data-update`, and `balance-change` messages. The other events arrive live only. See [Snapshot on subscribe](/api-reference/websocket/overview#snapshot-on-subscribe).
 
 ## Event channel (public)
 
-Global public feed on channel `event`. No authentication is required. Every event in this section is published here and also on the per-event channel `event-{event_id}`, with the same payload.
+Global public feed on channel `event`. No authentication is required. Every event below is published here, and also on the per-event channel `event-{event_id}` with the same payload.
 
 ### best-prices-change
 
 Emitted when the best bid/ask of a **wagerable** market changes. Non-wagerable markets are skipped. The payload is the touch only and carries no size. Level size is `total_shares` on `order-book-update`.
 
-Subscribe to `event-{event_id}` so a quoting bot avoids the global `event` fanout:
-
-```json
-{"op":"subscribe","channel":"event-1234"}
-```
+Also published on `event-{event_id}` with the same payload, so quoting bots can avoid the global `event` fanout.
 
 <ResponseField name="market_id" type="integer">Market ID.</ResponseField>
 <ResponseField name="event_id" type="integer">Event ID.</ResponseField>
@@ -62,7 +66,7 @@ Subscribe to `event-{event_id}` so a quoting bot avoids the global `event` fanou
 
 ### price-change
 
-Emitted when an event's price or volume state changes. `currency_mode` controls the ordering of `markets` in the payload.
+Emitted when an event's price or volume state changes. `currency_mode` controls the ordering of `markets` in the payload. Published on both `event` and `event-{event_id}`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -92,7 +96,7 @@ Each element of `markets`:
 
 ### new-market
 
-Emitted when a new market is added to an event.
+Emitted when a new market is added to an event. Published on both `event` and `event-{event_id}`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -108,7 +112,7 @@ Emitted when a new market is added to an event.
 
 ### live-data-update
 
-Emitted when an event's live data changes.
+Emitted when an event's live data changes. Published on both `event` and `event-{event_id}`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -123,7 +127,7 @@ Emitted when an event's live data changes.
 
 ### market-status-change
 
-Emitted on `event` and `event-{event_id}` when tradability fields change (`status`, bet window, or market `disabled`). Use this to start or stop quoting. Do not rely on best bid/ask alone.
+Emitted on `event` and `event-{event_id}` when tradability fields change (`status`, bet window, or market `disabled`). Use this to start or stop quoting — do not rely on BBO alone.
 
 A change can be scoped to one market or to the whole event. For an event-level change, `market_id` is `null` and the other fields describe the event.
 
@@ -141,7 +145,7 @@ A change can be scoped to one market or to the whole event. For an event-level c
 
 ### new-comment
 
-Emitted when a user posts a comment. Sent with a ~5s delay so replicas can catch up before clients refetch.
+Emitted when a user posts a comment. Sent with a ~5s delay so replicas can catch up before clients refetch. Published on both `event` and `event-{event_id}`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -153,15 +157,15 @@ Emitted when a user posts a comment. Sent with a ~5s delay so replicas can catch
 
 ## Per-event channel (public)
 
-Channel name pattern: `event-{event_id}`, for example `event-1234`. No authentication is required.
+Channel name pattern: `event-{event_id}` (e.g. `event-1234`). No authentication is required.
 
-Events on this channel: `order-book-update`, plus every event of the global channel for this event — `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, and `new-comment`. Their payloads are the same as on `event`. Only `order-book-update` is exclusive to this channel.
+Events on this channel: `order-book-update`, `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, and `new-comment`. Apart from `order-book-update`, which is only here, they have the same payloads as on `event`.
 
 ### order-book-update
 
 Absolute top-N (default 5) bid/ask levels for the affected market — one message per market. The legacy refetch ping (`{ endpoint, question, currency }`) and the separate `order-book-delta` event are removed; use this payload only.
 
-For depth beyond top-N, call [`GET /markets/{id}/book/`](/api-reference/markets/order-book).
+For depth beyond top-N, call [GET /markets/{id}/book/](/api-reference/markets/order-book).
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -174,31 +178,9 @@ For depth beyond top-N, call [`GET /markets/{id}/book/`](/api-reference/markets/
 | `bid` | array | Bid levels: `{ price, total_shares, total_amount }` |
 | `timestamp` | string | Emission timestamp |
 
-A gateway `message` frame for this event:
-
-```json
-{
-  "type": "message",
-  "channel": "event-1234",
-  "event": "order-book-update",
-  "seq": 58,
-  "ts": 1763470000123,
-  "data": {
-    "market_id": 1,
-    "event_id": 1234,
-    "currency": "USDC",
-    "currency_mode": "real_money",
-    "top_n": 5,
-    "ask": [{"price": 0.55, "total_shares": 10, "total_amount": 5.5}],
-    "bid": [{"price": 0.52, "total_shares": 8, "total_amount": 4.16}],
-    "timestamp": "2026-11-18T12:46:40.123456+00:00"
-  }
-}
-```
-
 ## Private user channel
 
-Channel name pattern: `private-user-{user_id}`. Request a token from `POST https://api.futuur.com/v2.0/realtime/auth/` and send it as `auth` when you subscribe. See [Authorization](/api-reference/websocket/authorization).
+Channel name pattern: `private-user-{user_id}`. Requires a token from `POST https://api.futuur.com/v2.0/realtime/auth/`. You can only subscribe to your own channel. See [Authorization](/api-reference/websocket/authorization).
 
 ```json
 {"op":"subscribe","channel":"private-user-9","auth":"<token>"}
@@ -256,22 +238,6 @@ The `status` values here are not the REST [order statuses](/concepts/orders#orde
 | `expired_at` | string | Only when the order has an expiry. ISO 8601 |
 | `is_system_initiated` | boolean | Only on `canceled` and `expired`, and not on every one. Whether the system, not you, canceled the order |
 
-```javascript
-function onMessage(frame) {
-  if (frame.type !== "message" || frame.event !== "order-update") return;
-  const data = frame.data;
-  if (data.status === "pending" || data.status === "open") {
-    // create / open ack — sync resting order
-  }
-  if (data.status === "filled" || data.status === "partial_filled") {
-    // handle fill
-  }
-  if (data.status === "canceled" || data.status === "expired") {
-    // remove from local open-orders model
-  }
-}
-```
-
 ### position-update
 
 Emitted when a user's wager shares change. Use for inventory sync.
@@ -289,9 +255,7 @@ Emitted when a user's wager shares change. Use for inventory sync.
 
 ## Related
 
-- [Overview](/api-reference/websocket/overview) — connect to the gateway
-- [Gateway protocol](/api-reference/websocket/gateway-protocol) — frames, sequence numbers, snapshot, and resume
-- [Authorization](/api-reference/websocket/authorization) — private channel tokens
-- [Pusher (legacy)](/api-reference/websocket/pusher) — deprecated transport, until 2027-03-18
+- [Overview](/api-reference/websocket/overview) — connect, subscribe, snapshots, and resume
+- [Authorization](/api-reference/websocket/authorization) — token for the private channel
 - [Order book](/api-reference/markets/order-book) — REST endpoint for full depth beyond top-N
 - [Reading the order book](/guides/reading-the-order-book) — interpret bid/ask depth

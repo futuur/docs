@@ -10,7 +10,7 @@ The Futuur API enforces rate limits to ensure fair access and platform stability
 ### All HMAC requests
 
 | Window | Limit | Counted |
-|--------|-------|---------|
+|--------|-------|--------|
 | Per minute | 2,000 requests | Per account, fixed UTC minute |
 | Per day | 1,000,000 requests | Per account, fixed UTC day |
 
@@ -25,31 +25,20 @@ These apply on top of the account-wide limits.
 | `POST /orders/`, `POST /orders/batch/`, `POST /orders/batch-update/` | **30 requests per minute**, shared by the three endpoints | Per account |
 | `PATCH /orders/{id}/cancel/`, `POST /orders/batch-cancel/`, `POST /orders/cancel-all/` | 2,000 requests per minute, shared by the three endpoints | Per account |
 | [`POST /realtime/auth/`](/api-reference/websocket/authorization) | 30 requests per minute | Per account |
+| `POST /api-keys/derive/` (coming soon) | 30 requests per minute | Per IP address |
+| `POST /me/safe/` (coming soon) | 20 requests per minute | Per account |
+| `POST /me/safe/sponsor-user-operation/`, `/me/safe/submit-user-operation/`, `/me/safe/enable-trading/`, `/me/safe/pimlico-rpc/` (coming soon) | 60 requests per minute, shared | Per account |
 | Failed HMAC authentication | 300 failures in 60 seconds | Per IP address |
 
 <Warning>
-  Order creation is the tight limit. You can send 30 create requests per minute, not 2,000. A batch request counts as **one** request, whatever the number of orders in it (up to 20). Cancels and reads do not count against the 30. Size a quoting loop around that number.
+  Order creation is the tight limit. You can send 30 create requests per minute, not 2,000. A batch request counts as **one** request, whatever the number of orders in it (up to 20). `POST /orders/signing-context/`, cancels, and reads do not count against the 30. Size a quoting loop around that number.
 </Warning>
 
 The per-endpoint limits use a rolling 60-second window. The account-wide limits reset on the UTC minute and the UTC day.
 
-### On-chain endpoints (coming soon)
-
-<Note>
-  **Coming soon.** These endpoints belong to on-chain trading and are not live on `https://api.futuur.com`. See [Coming soon](/coming-soon) and [Environment](/environment).
-</Note>
-
-| Endpoints | Limit | Scope |
-|-----------|-------|-------|
-| `POST /api-keys/derive/` | 30 requests per minute | Per IP address |
-| `POST /me/safe/` | 20 requests per minute. Closed to API keys (`403 permission_denied`) | Per account |
-| `POST /me/safe/sponsor-user-operation/`, `/me/safe/submit-user-operation/`, `/me/safe/enable-trading/`, `/me/safe/pimlico-rpc/` | 60 requests per minute, shared | Per account |
-
-`POST /orders/signing-context/` does not count against the order-creation limit.
-
 ## What happens when you exceed a limit
 
-When you exceed a rate limit, the API returns HTTP `429 Too Many Requests` with code `throttled` and a `Retry-After` header giving the seconds to wait. Back off until the indicated time. After you hit the daily limit, `Retry-After` can be several hours.
+When you exceed a rate limit, the API returns HTTP **429 Too Many Requests** with code `throttled` and a `Retry-After` header giving the seconds to wait. Back off until the indicated time. After you hit the daily limit, `Retry-After` can be several hours.
 
 ```json 429 Too Many Requests
 {
@@ -64,9 +53,7 @@ When you exceed a rate limit, the API returns HTTP `429 Too Many Requests` with 
 }
 ```
 
-<Warning>
-  Requests carrying HMAC headers that fail authentication are also limited per IP. The 60-second window starts at the first failure. After 300 failures in that window, every request from that address that carries an `HMAC` header gets `429` with `Retry-After: 60`, including correctly signed ones.
-</Warning>
+Requests carrying HMAC headers that fail authentication are also limited per IP, and sustained abuse is rate-limited at the network edge. The 60-second window starts at the first failure. After 300 failures in that window, every request from that address that carries an `HMAC` header gets `429` with `Retry-After: 60`, including correctly signed ones.
 
 ## Retrying a POST
 
@@ -74,38 +61,13 @@ When you exceed a rate limit, the API returns HTTP `429 Too Many Requests` with 
 
 The API keeps a successful response for 24 hours. It does not keep an error response, so you can retry with the same key after a failure.
 
-<Note>
-  **Coming soon.** On the phase-one preview host a signed order can only be accepted once: the first create consumes its nonce. A retry after a timeout returns `order_intent_nonce_stale` when the first attempt went through. List your orders before you sign again.
-</Note>
+## Tips for high-frequency clients
 
-## Best practices
+- **Use caching to your advantage.** Order book and event detail reads are served from cache. By default they return the public payload; pass `include_mine=1` only on the calls where you actually need your own orders or wagers embedded, so the rest of your polling stays on the fast path.
+- **Prefer polling intervals of 1 second or more per resource.** Responses are cached for a few seconds server-side, so faster polling returns the same data while consuming your quota.
+- **Batch operations when possible.** Use batch endpoints for creating, updating, or canceling multiple orders in a single request.
+- **Back off on `429`.** Wait the number of seconds in `Retry-After` before you retry. HMAC headers carry a timestamp, so build fresh headers for every retry.
 
-**Use the `include_mine` parameter wisely.** Order book and event detail reads are served from cache. By default they return the public payload; pass `include_mine=1` only on the calls where you actually need your own orders or wagers embedded, so the rest of your polling stays on the fast path.
+## Need higher limits?
 
-**Prefer polling intervals of 1 second or more.** Responses are cached for a few seconds server-side, so faster polling returns the same data while consuming your quota.
-
-**Cache responses where possible.** Market data like event listings and price history does not change every second. Cache responses and serve them from memory rather than re-fetching on every operation.
-
-**Use exponential backoff on 429 responses.** If you receive a `429`, wait before retrying. Start with a short delay (e.g., 1 second) and double it on each successive failure, up to a maximum wait time.
-
-```python python
-import time
-import requests
-
-def request_with_backoff(url, headers, max_retries=5):
-    delay = 1
-    for attempt in range(max_retries):
-        response = requests.get(url, headers=headers)
-        if response.status_code == 429:
-            retry_after = response.headers.get('Retry-After')
-            wait_time = int(retry_after) if retry_after else delay
-            time.sleep(wait_time)
-            delay = min(delay * 2, 60)  # cap at 60 seconds
-            continue
-        return response
-    return response
-```
-
-<Note>
-  HMAC headers carry a timestamp, so build fresh headers for every retry instead of reusing the ones from the first attempt.
-</Note>
+For more detailed information about the various available endpoints, the expected input parameters, the response format, error codes to anticipate, and more, please refer to our detailed API documentation or contact our support team at support@futuur.com.

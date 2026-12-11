@@ -17,9 +17,9 @@ POST https://api.futuur.com/v2.0/orders/
   This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers on every request. See the [authentication guide](/authentication) for signing instructions.
 </Note>
 
-<Note>
-  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Coming soon](/coming-soon) and [Place an on-chain order](/guides/on-chain-first-order).
-</Note>
+<Warning>
+  Coming soon: with on-chain trading, every order in `OOM` or `USDC` will also need to carry a signed `LimitOrderIntent`. See the [signed intent fields](#signed-intent-fields-coming-soon) below. They are not yet available on `https://api.futuur.com`, which does not accept them.
+</Warning>
 
 ## Headers
 
@@ -44,9 +44,9 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 </ParamField>
 
 <ParamField body="shares" type="decimal | string" required>
-  Number of shares to buy or sell. Must be greater than `0.02`.
+  Number of shares to buy or sell. Must be greater than `0.02`. With on-chain trading (coming soon), use at most two decimals for `OOM` and `USDC`: the signed intent counts shares in units of `0.01`.
 
-  On an ask, the string `"max"` sells the shares you hold minus the shares reserved by your open asks. The resolved quantity is returned in `shares_requested`. `"max"` requires a `price`, is rejected on a bid (`InvalidSharesMax`), and returns `NoSellableShares` when there is nothing to sell.
+  On an ask, the string `"max"` sells the shares you hold minus the shares reserved by your open asks. The resolved quantity is returned in `shares_requested`. `"max"` requires a `price`, is rejected on a bid (`InvalidSharesMax`), and returns `NoSellableShares` when there is nothing to sell. With on-chain trading (coming soon), for `OOM` and `USDC` **send an explicit share count**: the signed `sharesRaw` must equal the quantity `"max"` resolves to, which you cannot know for certain when you sign. A mismatch fails the signature check.
 
   A create without `shares` is rejected with `InvalidShares`.
 </ParamField>
@@ -58,7 +58,7 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 <ParamField body="price" type="decimal">
   Limit price as a probability, from `0.01` to `0.99`, in steps of `0.01`. A price with more than two decimals is rejected.
 
-  `null` or omitted makes a market order. A market order with nothing to match returns `OrderBookNoMatchingOrders`, and it is never listed by [List orders](/api-reference/orders/list). To take liquidity with a price cap, send a price with `time_in_force: "ioc"`.
+  `null` or omitted makes a market order. A market order with nothing to match returns `OrderBookNoMatchingOrders`, and it is never listed by [List orders](/api-reference/orders/list). To take liquidity with a price cap, send a price with `time_in_force: "ioc"`. Coming soon: with on-chain trading, market orders will be rejected for `OOM` and `USDC` with `price_required`.
 </ParamField>
 
 <ParamField body="position" type="string" default="long">
@@ -74,7 +74,7 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 </ParamField>
 
 <ParamField body="expired_at" type="string">
-  ISO 8601 datetime after which the order no longer matches. `null` for none. See [Expiration](/concepts/orders#expiration).
+  ISO 8601 datetime after which the order no longer matches. `null` for none. See [Expiration](/concepts/orders#expiration). Coming soon: for a signed on-chain order the API lowers it to the signed `expiry` if it is later or missing.
 </ParamField>
 
 <ParamField body="cancel_conflicting_orders" type="boolean" default="false">
@@ -87,6 +87,40 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 <ParamField body="amount" type="decimal">
   Optional. Your expected total, used only as a cross-check. It does not size the order. Leave it out unless you want the create to fail when the book moved.
 </ParamField>
+
+### Signed intent fields (coming soon)
+
+<Note>
+  **Coming soon.** These fields are not yet available on `https://api.futuur.com`. Do not send them to the live endpoint.
+</Note>
+
+They will be required for `OOM` and `USDC` with on-chain trading. Take the values from [`POST /orders/signing-context/`](/guides/on-chain-first-order) and the signature you made over its `eip712` payload.
+
+<ParamField body="order_intent_signature" type="string" required>
+  Hex EIP-712 signature of the `LimitOrderIntent`, made by the Safe owner EOA.
+</ParamField>
+
+<ParamField body="order_intent_expiry" type="integer" required>
+  The `expiry` you signed (Unix seconds). Must be in the future.
+</ParamField>
+
+<ParamField body="order_intent_nonce" type="integer">
+  The `nonce` you signed. Send it. When omitted, the API assumes the Safe's current nonce. A nonce another order already used returns `order_intent_nonce_stale`; a nonce above the current one returns `order_intent_nonce_not_issued`.
+</ParamField>
+
+<ParamField body="max_usdc_raw" type="integer">
+  The `maxUsdcRaw` you signed, in raw token units (6 decimals). Send it. It follows the live book, so this is how the API verifies the amount you actually signed. A value below what the order needs now returns `max_usdc_raw_too_low`. It is `0` for asks.
+</ParamField>
+
+<ParamField body="chain_id" type="integer">
+  Optional. Defaults to the active chain.
+</ParamField>
+
+The intent covers `market`, `side`, `position`, `price`, `shares`, the nonce, the expiry, and `maxUsdcRaw`. The order you send must match what you signed in every one of them, or the signature does not verify.
+
+<Warning>
+  The nonce is one counter per Safe and each accepted order uses the next value. Run **signing context → sign → create** one order at a time per Safe. Two orders signed from the same signing context cannot both be accepted. After any failed create, fetch a new signing context before signing again.
+</Warning>
 
 ## Response
 
@@ -165,15 +199,15 @@ Returns `201 Created` with the order object. A `gtc` order is returned as `proce
 </ResponseField>
 
 <ResponseField name="settlement_mode" type="string" required>
-  `ledger` or an empty string. Both mean the order settles on the Futuur ledger.
+  `ledger` or an empty string for an order that settles on the Futuur ledger. `onchain` for a signed on-chain order (coming soon).
 </ResponseField>
 
 <ResponseField name="settlement_status" type="string" required>
-  Empty for ledger orders. Reserved for [on-chain orders](/concepts/on-chain-trading), which are coming soon.
+  Empty for ledger orders. For [on-chain orders](/concepts/on-chain-trading) (coming soon), the on-chain state: `ready`, `approval_pending`, `settling`, `settled`, `failed`, or `none`. See [Settlement](/concepts/orders#settlement).
 </ResponseField>
 
 <ResponseField name="chain_id" type="integer">
-  `null` for ledger orders. Reserved for on-chain orders.
+  `null` for ledger orders. The chain of an on-chain order (coming soon).
 </ResponseField>
 
 There is no `amount` field in the response, and the timestamp is `created`, not `created_at`.
@@ -184,6 +218,12 @@ Errors use the format in [Errors](/errors), which lists every code with its HTTP
 
 | Status | Code | Description |
 | --- | --- | --- |
+| 400 | `order_intent_nonce_stale` | The signed nonce was already used. Fetch a new signing context and sign again. |
+| 400 | `order_intent_nonce_not_issued` | `order_intent_nonce` is above the Safe's next nonce. |
+| 400 | `max_usdc_raw_too_low` | The book moved and the signed cap no longer covers the order. Sign again. |
+| 400 | `insufficient_onchain_available` | The Safe balance does not cover this bid next to your other open bids on the market. |
+| 400 | `order_intent_expired` | The signed expiry is in the past. |
+| 400 | `price_required` | A market order in an on-chain currency. |
 | 400 | `InvalidShares` | `shares` is not greater than `0.02`. |
 | 403 | `InvalidShares` | `shares` is missing. |
 | 400 | `PriceRequired` | `ioc` or `shares: "max"` without a price. |
@@ -202,10 +242,15 @@ Errors use the format in [Errors](/errors), which lists every code with its HTTP
 | 429 | `throttled` | More than 30 creates in a minute. [Batch create](/api-reference/orders/batch-create) and [Batch update](/api-reference/orders/batch-update) requests count toward the same limit. See [Rate limits](/rate-limits). |
 | 503 | `IOCUnavailable` | The `ioc` match could not finish. The order may have been saved and partly filled: the message names its ID, status, and shares filled. Read it from [List orders](/api-reference/orders/list) before you send it again. |
 | 503 | `trading_halted` | Trading is paused. |
+| 503 | `site_maintenance` | Futuur is in maintenance. Wait the seconds in the `Retry-After` header, then retry. See [Errors](/errors#authentication-and-limits). |
+
+<Note>
+  The `order_intent_*`, `max_usdc_raw`, `price_required`, and `insufficient_onchain_available` codes belong to on-chain trading, which is coming soon. They arrive in a `400` as the `detail` of the entry whose `attr` is `"code"`. See [On-chain order errors look different](/errors#on-chain-order-errors-look-different).
+</Note>
 
 ## Example
 
-An `ioc` bid in play money. The body uses string values, so the HMAC string is built from exactly these strings.
+A `gtc` bid in play money. The body uses string values, so the HMAC string is built from exactly these strings.
 
 <CodeGroup>
 
@@ -223,7 +268,7 @@ curl --request POST \
     "currency": "OOM",
     "price": "0.42",
     "shares": "3",
-    "time_in_force": "ioc"
+    "time_in_force": "gtc"
   }'
 ```
 
@@ -257,7 +302,7 @@ curl --request POST \
   "expired_at": null,
   "status": "processing",
   "created": "2026-04-08T00:00:00Z",
-  "time_in_force": "ioc",
+  "time_in_force": "gtc",
   "post_only": false,
   "average_price": null,
   "proceeds": null,
@@ -268,3 +313,5 @@ curl --request POST \
 ```
 
 For a step-by-step walkthrough, see [Placing a bet](/guides/placing-a-bet).
+
+Coming soon: for the signed on-chain flow in runnable Python, see [End-to-end Python bot](/guides/on-chain-bot-example).

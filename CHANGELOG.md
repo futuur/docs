@@ -2,36 +2,72 @@
 
 ## 2026-12-11 — Production accuracy pass
 
-Checked every page against the production backend code and made the pages agree with each other. On-chain trading, wallet derive, and the Safe endpoints stay Coming soon.
+Checked every page against the production backend code and made the pages agree with each other, on top of the entries below. On-chain trading, wallet derive, session keys, and the Safe endpoints stay Coming soon and keep the wording of the earlier entries: no test-host details.
 
 ### Added
 
 - New pages: `quickstart.mdx`, `concepts/fees.mdx`, `concepts/resolution.mdx`, `coming-soon.mdx`, `guides/pagination-and-filtering.mdx`, `guides/market-making.mdx`, `api-reference/orders/fills.mdx`, `api-reference/events/chart.mdx`, `api-reference/events/news-events.mdx`.
-- Realtime: the Futuur WebSocket gateway (`wss://realtime.futuur.com/v1`) is now the documented transport, with `api-reference/websocket/gateway-protocol.mdx` and token authorization through `POST /realtime/auth/`. Pusher moved to `api-reference/websocket/pusher.mdx` as legacy. Pusher delivery to API users ends on 2027-03-18.
-- `errors.mdx` — `POST /realtime/auth/` errors, `OrderBookNoMatchingOrders`, `site_maintenance`, `database_conflict`, `deprecated_api_version`, the `offset` limit, four wallet-derive codes, and (Coming soon) `conversion_required`, `account_excluded_from_onchain`, and `paymaster_busy`.
-- `rate-limits.mdx` — `POST /realtime/auth/` (30 per minute).
+- `errors.mdx` — a table of `POST /realtime/auth/` errors, `OrderBookNoMatchingOrders`, `database_conflict`, `deprecated_api_version`, the `offset` limit, four wallet-derive codes, and (Coming soon) `conversion_required`, `account_excluded_from_onchain`, and `paymaster_busy`.
+- `rate-limits.mdx` — `POST /realtime/auth/` (30 per minute) and the `429` response body.
+- `environment.mdx` — `GET /orders/{id}/fills/` listed as live.
 - `api-reference/orders/create.mdx` and related pages — `post_only`.
-- `snippets/constants.mdx` — realtime gateway URL and auth URL.
-- Cross-links to the new pages from the home page, the introduction, the order and wager concepts, the list endpoints, and the Coming soon notes.
+- Cross-links to the new pages from the home page, the introduction, the order and wager concepts, and the list endpoints.
 
 ### Fixed
 
 - Response shapes: lists return `{pagination, results}`, decimals are JSON numbers, a market has `title`, and `price` is an object keyed by currency.
 - Pagination: a `limit` above 500 is capped at 500 without an error. Only an `offset` above 10,000 returns `400`.
-- `authentication.mdx` — public reads need no authentication. The 300-second `Timestamp` window is not enforced on production yet (Coming soon). The failed-authentication block lasts 60 seconds and returns `Retry-After: 60`.
-- `rate-limits.mdx` — create, batch create, and batch update share the 30-per-minute limit, and a batch counts as one request. The three cancel endpoints share one 2,000-per-minute bucket. Successful idempotent responses are kept for 24 hours.
-- `errors.mdx` — match on `code`, not on `type`. `MakerOnlyOrder` covers `post_only`. `OrderBookConflictingOrders` covers bids. After `IOCUnavailable` the order may have been saved. Not every on-chain error is a `400`.
-- Fees: `concepts/orders.mdx` links to `concepts/fees.mdx`. The on-chain page gives its rates as current defaults that can change.
-- `GET /orders/{id}/fills/` exists. No page says otherwise.
-- `guides/get-api-keys.mdx` — **Real money trading** is on by default for API keys. Wallet derive (Coming soon) documents the version 2 `DeriveApiKey` message.
-- `guides/mcp.mdx` — the `claude mcp add` command and the project config path.
+- `authentication.mdx` — the 300-second `Timestamp` window is not enforced on production yet (Coming soon). Without credentials, order writes return `403 UserUnconfirmedEmail` and `GET /orders/` returns `200` with an empty list. The failed-authentication block lasts 60 seconds and returns `Retry-After: 60`.
+- `rate-limits.mdx` — a batch counts as one request against the 30-per-minute create limit. The three cancel endpoints share one 2,000-per-minute bucket. Retrying a `POST` is described through `Idempotency-Key` (successful responses are kept for 24 hours); the 1-second `wager_action_duplicated` rule does not apply to order endpoints and was removed.
+- `errors.mdx` — match on `code`, not on `type`. `MakerOnlyOrder` covers `post_only`. `OrderBookConflictingOrders` covers bids. After `IOCUnavailable` the order may have been saved. Not every on-chain error is a `400`. `POST /realtime/auth/` and `POST /pusher/auth/` answer `401` and `429` in the standard format.
+- `guides/get-api-keys.mdx` — wallet derive (Coming soon) documents the version 2 `DeriveApiKey` message with `site`.
+- `guides/mcp.mdx` — `-e` options go before `--` in the `claude mcp add` command; local scope and the `.mcp.json` project config path.
 - Event and market terminology, and sentence-case headings, across the pages.
 
 ### Changed
 
-- Coming soon: every on-chain page carries the tag and opens with the Coming soon note, which links to `coming-soon.mdx`. On-chain sections on live pages are labelled the same way. `environment.mdx` notes that the preview host has no WebSocket gateway.
 - Removed the duplicate `api-reference/events/tax.mdx`. `api-reference/events/get-tax.mdx` is the page for that endpoint.
 - `README.md` — replaced the Mintlify starter text with a README for this repository.
+
+## 2026-11-19 — API trading keys (coming soon)
+
+Documented API trading keys: a session key made for a bot. Users who cannot export their wallet key (email or Magic login), or who do not want the owner key on a server, sign one delegation and run a bot with the trading key. They are coming soon and are not on `https://api.futuur.com`, so they are documented in the existing session key pages and not in API Reference.
+
+### Added
+
+- `concepts/session-keys.mdx` — API trading keys section: `purpose: "api"`, who holds the key, 180-day default lifetime, up to 5 live keys per Safe counted apart from browser sessions, and never evicted by browser sessions.
+- `guides/session-keys.mdx` — `purpose` and `label` on prepare and create, `GET /me/session-delegations/` to list live keys, revoking an API trading key, and the new `purpose`, `label`, and `created_at` response fields.
+- `guides/get-api-keys.mdx`, `concepts/on-chain-trading.mdx` — "Trade from a bot without your wallet key" path.
+- `errors.mdx` — `api_trading_key_limit`, `session_purpose_invalid`, and `session_label_invalid`.
+
+## 2026-11-18 — WebSocket gateway, Pusher deprecated
+
+The realtime docs now lead with Futuur's WebSocket gateway at `wss://realtime.futuur.com/v1`. Pusher is deprecated and keeps working until 2027-03-18, after which only the gateway delivers realtime data to API users.
+
+### Changed
+
+- `api-reference/websocket/overview.mdx` — the gateway: connect, frames, message envelope, snapshot, `since`, `reset`, gaps, errors, close codes, limits, Python and JavaScript examples, and a "Migrating from Pusher" section. Pusher client setup is kept as deprecated.
+- `api-reference/websocket/authorization.mdx` — private channel tokens from `POST /realtime/auth/` with HMAC signing (Python and Node.js), a private channel example, and the Pusher authorization marked deprecated.
+- `api-reference/websocket/channels-and-events.mdx` — `price-change`, `new-market`, `live-data-update`, and `new-comment` are also published on `event-{event_id}`. Pusher-only snippets removed.
+- `errors.mdx`, `introduction.mdx`, `guides/reading-the-order-book.mdx` — point at the gateway.
+- `snippets/constants.mdx` — adds `realtimeUrl` and `realtimeAuthUrl`.
+- `WS-CHANGELOG.md` — gateway and deprecation entry.
+
+## 2026-11-18 — Session keys (coming soon)
+
+Documented session keys: the Safe owner signs one delegation, then a throwaway key signs Web3 orders. They are coming soon and are not on `https://api.futuur.com`, so the endpoints are documented in a guide and not in API Reference. Both new pages are tagged Coming soon.
+
+### Added
+
+- `concepts/session-keys.mdx` — what a session key is, what it can and cannot do, lifetime, limits (per-order cap, rolling budget, price guard), revoking, security notes, and how the website uses it. Tagged Coming soon.
+- `guides/session-keys.mdx` — `POST /me/session-delegations/prepare/`, `POST /me/session-delegations/`, `GET /me/session-delegations/active/`, `DELETE /me/session-delegations/{id}/`, signing orders with the session key, and a Python example. Tagged Coming soon.
+- `errors.mdx` — Session key errors: the five `session_*` order codes and the codes returned while creating a session.
+
+### Changed
+
+- `concepts/on-chain-trading.mdx`, `guides/on-chain-first-order.mdx` — link to the session key pages.
+- `docs.json`: On-chain trading group includes `concepts/session-keys` and `guides/session-keys`.
+- `AGENTS.md` — session keys are no longer listed under Polymarket-only products we do not have.
 
 ## 2026-11-03 — Phase-one accuracy pass
 

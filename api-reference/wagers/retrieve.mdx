@@ -84,7 +84,7 @@ Returns the wager object from [List wagers](/api-reference/wagers/list), plus `a
 </ResponseField>
 
 <ResponseField name="active_purchases" type="object[]">
-  The purchases that make up the open position.
+  The purchases that make up the open position. This endpoint returns every active purchase. [List wagers](/api-reference/wagers/list#active-purchases-are-capped) returns only the 20 newest per wager.
 </ResponseField>
 
 <ResponseField name="roi" type="number">

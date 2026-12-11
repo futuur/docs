@@ -32,7 +32,7 @@ One response can hold several entries, for example one per invalid field.
 ### On-chain order errors look different
 
 <Note>
-  **Coming soon.** Signed on-chain orders are not live on `https://api.futuur.com`. See [Coming soon](/coming-soon) and [Environment](/environment).
+  **Coming soon.** On-chain trading is not yet available on `https://api.futuur.com`. This section describes how its errors will look.
 </Note>
 
 Most errors raised by the signed-order checks are sent as a `400` with **two** entries. The first carries the message. The second has `attr: "code"` and puts the code in `detail`. Both entries have `code: "invalid"`.
@@ -55,7 +55,7 @@ Most errors raised by the signed-order checks are sent as a `400` with **two** e
 }
 ```
 
-To read the code, look for the entry with `attr == "code"` and take its `detail`. Some on-chain errors have no such entry; match those on the message entry (`attr == "detail"`).
+To read the code of a `400`, look for the entry with `attr == "code"` and take its `detail`. Some on-chain errors have no such entry; match those on the message entry (`attr == "detail"`).
 
 ```python python
 def onchain_code(response_json):
@@ -69,25 +69,27 @@ def onchain_code(response_json):
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
-| 401 | `authentication_failed` | Any HMAC failure: unknown or deactivated key, wrong signature. Where [replay protection](/authentication#timestamp-window) is enforced, also a missing, malformed, or stale `Timestamp` | Check the [signing rules](/authentication). Sync your clock |
+| 401 | `authentication_failed` | Any HMAC failure: unknown or deactivated key, wrong signature. Once [replay protection](/authentication#timestamp-window) is enforced, also a missing, malformed, or stale `Timestamp` | Check the [signing rules](/authentication). Sync your clock |
 | 401 | `not_authenticated` | No credentials, or the `HMAC` / `Key` header is missing, on `/me/*`, `/orders/{id}/fills/`, `/wagers/rebates/`, `/realtime/auth/`, or `/pusher/auth/` | Send all three headers |
-| 403 | `permission_denied` | The action is closed to API keys. `detail` reads `This action is not available to API keys.` | Do it signed in on the website |
-| 403 | `UserUnconfirmedEmail` | The account email is not confirmed. Also returned when an order create, update, or cancel (single or batch) has no credentials | Confirm the email. Send all three headers |
+| 403 | `permission_denied` | The action is closed to API keys, for example `POST /me/safe/`. `detail` reads `This action is not available to API keys.` | Do it signed in with your wallet in the web app |
+| 403 | `UserUnconfirmedEmail` | The account email is not confirmed. Also returned when an order create, update, or cancel (single or batch) has no credentials | Confirm the email, then retry. Send all three headers |
 | 404 | `not_found` | The object does not exist, is not yours, or is not in a state the endpoint acts on | See the endpoint page |
 | 400 | `invalid` | On a list endpoint, `offset` is above 10,000. `attr` is `offset`. A `limit` above 500 is not an error: the response is capped at 500 rows. See [Pagination and filtering](/guides/pagination-and-filtering) | Narrow the list with filters or ordering instead of paging deeper |
 | 409 | `idempotency_key_in_progress` | The same `Idempotency-Key` request is still running | Wait for the first response |
 | 426 | `deprecated_api_version` | The path uses a retired API version (`/v1/` through `/v1.4/`) | Move to `https://api.futuur.com/v2.0` |
 | 429 | `throttled` | A [rate limit](/rate-limits) was exceeded | Wait `Retry-After` seconds |
+| 403 | `WithdrawalPromoCodeLocked` | `POST /withdrawals/request/` asks for promo code credit that is still locked. The `detail` reads `<amount> of your balance is promo code credit. You need <n> more resolved bets before you can withdraw it.` | Withdraw only the unlocked part of the balance, or wait until you have placed the bets the message asks for |
 | 503 | `trading_halted` | Trading is paused for everyone | Poll `GET /trading-status/` and retry when `trading_halted` is `false` |
-| 503 | `site_maintenance` | The whole site, including the API, is paused for maintenance. The response has `Retry-After: 30` | Wait `Retry-After` seconds, then retry |
-| 503 | `database_conflict` | The request lost a temporary conflict with another request. The response has `Retry-After: 2`. Part of the request may already be saved | For an order create or cancel, list your orders before you send it again |
+| 503 | `site_maintenance` | Futuur is in maintenance and the whole API is paused. A few routes stay up, for example `GET /trading-status/`. The response has a `Retry-After: 30` header and `attr: null`. The `detail` is the maintenance message, or `Futuur is down for maintenance.` | Wait the number of seconds in `Retry-After`, then retry. Do not retry in a tight loop |
+| 503 | `database_conflict` | The request lost a temporary conflict with another request. The response has a `Retry-After: 2` header. Part of the request may already be saved | For an order create or cancel, list your orders before you send it again |
+| 503 | `RealMoneyGeoUnavailable` | A real-money action that checks your country, such as a deposit or a real-money bet, could not be checked because Futuur cannot determine your country right now. `detail`: `We could not verify your location right now. Please try again in a minute.` Play money is not affected | Retry in a minute |
 
 `GET /orders/` without credentials is not an error. It returns `200` with an empty list.
 
 ## Wallet-derived API keys
 
 <Note>
-  **Coming soon.** `POST /api-keys/derive/` is not live on `https://api.futuur.com`. See [Coming soon](/coming-soon) and [Environment](/environment).
+  **Coming soon.** `POST /api-keys/derive/` is not yet available on `https://api.futuur.com`. See [Get your API keys](/guides/get-api-keys#from-your-wallet).
 </Note>
 
 Returned by `POST /api-keys/derive/`. These responses use `type: "client_error"`, including the `400` ones.
@@ -99,15 +101,15 @@ Returned by `POST /api-keys/derive/`. These responses use `type: "client_error"`
 | 400 | `api_key_derive_address_mismatch` | The signature recovers to a different address than `address`, or the typed data you signed matches neither accepted `DeriveApiKey` message (version 2 or version 1) | Sign with the owner key, on the active chain ID, with the exact fields in [Get your API keys](/guides/get-api-keys#eip-712-typed-data) |
 | 400 | `api_key_derive_replay` | The same `timestamp` and `nonce` were already used | Change `nonce` or wait a second |
 | 400 | `api_key_derive_signer_unknown` | No Futuur account has this wallet address | Sign in with the wallet once in the web app |
-| 400 | `api_key_derive_site_required` | You signed the version 1 message and the environment accepts only version 2, which names the `site` | Sign the version 2 message |
-| 400 | `api_key_derive_wrong_chain` | The environment accepts only its own chain and the body `chain_id` names another | Leave `chain_id` out |
-| 403 | `api_key_derive_disabled` | Wallet derive is turned off in this environment | Create keys in **Settings** → **API keys** |
+| 400 | `api_key_derive_site_required` | You signed the version 1 message and the API accepts only version 2, which names the `site` | Sign the version 2 message |
+| 400 | `api_key_derive_wrong_chain` | The body `chain_id` names a chain other than the active one | Leave `chain_id` out |
+| 403 | `api_key_derive_disabled` | Wallet derive is turned off | Create keys in **Settings** → **API keys** |
 | 403 | `api_key_derive_user_inactive` | The account that owns the wallet is inactive | Contact Futuur |
 | 403 | `public_api_access_blocked` | API access is blocked for the account | Contact Futuur |
 
 ## Order validation
 
-Returned by `POST /orders/`. On the preview host (coming soon), these checks run before any signature check. In batch endpoints the same errors appear inside each item's `errors` instead of as an HTTP error.
+Returned by `POST /orders/` before any signature check. In batch endpoints the same errors appear inside each item's `errors` instead of as an HTTP error.
 
 | Status | Code | `attr` | Cause | What to do |
 |---|---|---|---|---|
@@ -122,7 +124,7 @@ Returned by `POST /orders/`. On the preview host (coming soon), these checks run
 | 403 | `OutcomeDisabled` | — | The market is disabled, awaiting resolution | Stop quoting |
 | 403 | `InvalidPrice` | `price` | The price rounds to `0.00` or `1.00` | Use `0.01` to `0.99` |
 | 403 | `OrderBookMinAmountNotAllowed` | `amount` | The order is worth less than `0.01` | Increase shares or price |
-| 403 | `UserNotEnoughBalance` | `amount` | No account for the currency, or not enough balance. On the preview host (coming soon), also when the Safe is not deployed or holds no OOM | Check `GET /me/balances/`. On the preview host, fund the Safe. See [Environment](/environment) |
+| 403 | `UserNotEnoughBalance` | `amount` | No account for the currency, or not enough balance. Coming soon, with on-chain trading: also when the Safe is not deployed or holds no OOM | Check `GET /me/balances/`. With on-chain trading, fund the Safe |
 | 403 | `RealMoneyBetNotAllowed` | — | The event does not allow real money, or **Real money trading** is off for the API key | Turn it on in **Settings** → **API keys** |
 | 403 | `UserBlockedBets` | — | The account is blocked from trading | Contact Futuur |
 | 403 | `OrderBookNotWagerForAsk` | `shares` | An ask without an open position on that market and side | Check `GET /wagers/` |
@@ -131,26 +133,26 @@ Returned by `POST /orders/`. On the preview host (coming soon), these checks run
 | 403 | `OrderBookInvalidAmount` | `amount` | You sent `amount` and it no longer matches the book | Omit `amount`, or requote |
 | 403 | `MakerOnlyOrder` | — | The order has `post_only: true`, or the account may only place resting orders, and the order would cross the book, has no price, or is `ioc` | Reprice so it does not cross, or remove `post_only` |
 | 403 | `OrderBookNoMatchingOrders` | — | A market order (`price: null`) found nothing to match. The order was canceled | Send an `ioc` order with a price, or a resting `gtc` order |
-| 503 | `IOCUnavailable` | — | An `ioc` order could not finish matching inside the request. The order may have been saved, and part of it may have filled. When it was, `detail` names the order ID, its status, and the shares filled | Look the order up in [`GET /orders/`](/api-reference/orders/list) before you send it again. On the preview host (coming soon), fetch a new signing context first |
+| 503 | `IOCUnavailable` | — | An `ioc` order could not finish matching inside the request. The order may have been saved, and part of it may have filled. When it was, `detail` names the order ID, its status, and the shares filled | Look the order up in [`GET /orders/`](/api-reference/orders/list) before you send it again. With on-chain trading (coming soon), fetch a new signing context first |
 
 ## On-chain order errors
 
 <Note>
-  **Coming soon.** These errors are not live on `https://api.futuur.com`. See [Coming soon](/coming-soon) and [Environment](/environment).
+  **Coming soon.** On-chain trading is not yet available on `https://api.futuur.com`. These errors describe how it will work.
 </Note>
 
-Returned by `POST /orders/` on the phase-one preview host, in the [two-entry form](#on-chain-order-errors-look-different). They are `400` unless the table gives another status.
+Returned by `POST /orders/` with on-chain trading, in the [two-entry form](#on-chain-order-errors-look-different). They are `400` unless the table gives another status.
 
 | Code | Cause | What to do |
 |---|---|---|
-| `order_intent_signature_required` | The order is in `OOM` or `USDC` and has no `order_intent_signature`. Message: `order_intent_signature is required for on-chain limit orders.` | Sign a `LimitOrderIntent` |
+| `order_intent_signature_required` | The order is in `OOM` or `USDC` and has no `order_intent_signature`. Message: `order_intent_signature is required for on-chain limit orders.` The code entry can be absent; match on the message | Sign a `LimitOrderIntent` |
 | `price_required` | A market order (`price: null`). An intent signs a price | Send a price with `time_in_force: "ioc"` |
 | `order_intent_expired` | `order_intent_expiry` is in the past | Fetch a new signing context and sign again |
 | `order_intent_nonce_stale` | The signed nonce was already used by another order on this Safe | Fetch a new signing context and sign again |
 | `order_intent_nonce_not_issued` | `order_intent_nonce` is higher than the Safe's next nonce | Use the `nonce` from the signing context |
 | `max_usdc_raw_too_low` | The signed `maxUsdcRaw` is below what the order needs now. The book moved | Fetch a new signing context and sign again |
 | `insufficient_onchain_available` | The Safe balance, minus what your other open bids on this market reserve, does not cover this bid | Fund the Safe, cancel bids, or reduce size |
-| `conversion_required` | The account still holds balances, wagers, or orders in a currency other than USDC. `POST /orders/signing-context/` returns the same code as an error on `currency` | Move them to USDC first. See [Legacy balances](/concepts/on-chain-trading#funding-withdrawals-and-payouts) |
+| `conversion_required` | The account still holds balances, wagers, or orders in a currency other than USDC. `POST /orders/signing-context/` returns the same code as an error on `currency` | Move them to USDC first. See [On-chain trading](/concepts/on-chain-trading) |
 | `account_excluded_from_onchain` (`403`) | The account is excluded from on-chain trading. The Safe endpoints and complete-set merge return the same code | Contact Futuur |
 | `trading_not_enabled` | The pool has no allowance and no approval was supplied. Also the code of every `POST /me/safe/enable-trading/` failure | [Enable trading](/api-reference/me/safe#enable-trading) |
 
@@ -171,12 +173,41 @@ The Safe relay endpoints can also answer `503` with code `paymaster_busy` and a 
   After any failed create, fetch a new signing context before you sign again. Do not reuse the previous nonce or `maxUsdcRaw`.
 </Tip>
 
+## Session key errors
+
+Session keys are coming soon and are not live on `https://api.futuur.com`. See [Session keys](/concepts/session-keys) and the [developer guide](/guides/session-keys). All codes are `400` in the [two-entry form](#on-chain-order-errors-look-different). Where session keys are off, the `/me/session-delegations/` endpoints return `404`.
+
+Returned by `POST /orders/` when an order is signed by a session key:
+
+| Code | Cause | What to do |
+|---|---|---|
+| `session_revoked` | The session was revoked | Register a new session, or sign with the owner wallet |
+| `session_expired` | The session has passed its `expiry` | Register a new session, or sign with the owner wallet |
+| `session_scope_exceeded` | The order is over the per-order cap, or its currency or chain is not the one the session covers | Sign this order with the owner wallet |
+| `session_price_guard` | The limit price is too far from the market price | Move the price, or sign with the owner wallet |
+| `session_budget_exceeded` | The session used up its rolling budget | Sign this order with the owner wallet, or wait for the window to restart |
+
+Returned by `POST /me/session-delegations/prepare/` and `POST /me/session-delegations/`:
+
+| Code | Cause | What to do |
+|---|---|---|
+| `session_wallet_invalid` | No deployed Safe on that chain, or no owner wallet on the account | Register and deploy the Safe |
+| `session_currency_invalid` | `currency` is not an on-chain currency | Use `OOM` or `USDC` |
+| `session_key_invalid` | `session_key` is not a valid address, is the zero address, is your Safe or owner address, or was used before | Generate a new key |
+| `session_expiry_invalid` | `expiry` is in the past or too far ahead | Prepare again and send the returned `expiry` |
+| `session_cap_invalid` | `max_maker_amount` is zero or above the per-order cap | Send the `maxMakerAmount` from prepare |
+| `session_nonce_invalid` | `nonce` is not higher than every nonce used for this Safe, or the nonce or key is already registered | Prepare again |
+| `session_signature_invalid` | `owner_signature` is malformed, or does not recover to the Safe owner address | Sign the `eip712` from prepare, as returned, with the owner key |
+| `session_purpose_invalid` | `purpose` is not `browser` or `api` | Send `browser` or `api` |
+| `session_label_invalid` | `label` is longer than 64 characters | Shorten the label |
+| `api_trading_key_limit` | `POST /me/session-delegations/` with `purpose: "api"`, and your Safe already has 5 live API trading keys | Revoke a key, then register again |
+
 ## Cancel
 
-| Status | Code | `attr` | Cause | What to do |
-|---|---|---|---|---|
-| 404 | `not_found` | — | `PATCH /orders/{id}/cancel/` on an order that is not yours, is already `filled`, `partial_filled`, or `canceled`, or whose event is no longer open | Treat as already closed. Confirm with `GET /orders/?status=...` |
-| 403 | `LimitOrderBeingProcessing` | `status` | The order is `processing` (being matched) | Retry shortly |
+| Status | Code | Cause | What to do |
+|---|---|---|---|
+| 404 | `not_found` | `PATCH /orders/{id}/cancel/` on an order that is not yours, is already `filled`, `partial_filled`, or `canceled`, or whose event is no longer open | Treat as already closed. Confirm with `GET /orders/?status=...` |
+| 403 | `LimitOrderBeingProcessing` | The order is `processing` (being matched) | Retry shortly |
 
 Batch cancel and cancel-all report per-order results in a `200` response instead.
 
@@ -184,11 +215,11 @@ Batch cancel and cancel-all report per-order results in a `200` response instead
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
-| 403 | `onchain_sell_requires_limit_order` | Coming soon, not live on `https://api.futuur.com`. `PATCH /wagers/{id}/` on a position held on-chain | Sell with a signed `ask` order |
+| 403 | `onchain_sell_requires_limit_order` | Coming soon, with on-chain trading: `PATCH /wagers/{id}/` on a position held on-chain | Sell with a signed `ask` order |
 
 ## Websocket authorization
 
-[`POST /realtime/auth/`](/api-reference/websocket/authorization) returns the token for your private channel on the WebSocket gateway.
+[`POST /realtime/auth/`](/api-reference/websocket/authorization) returns the token for your private channel on the WebSocket gateway. Its own checks answer with a plain `{"detail": "..."}` body, not the format above.
 
 | Status | Body | Cause | What to do |
 |---|---|---|---|
@@ -198,8 +229,12 @@ Batch cancel and cancel-all report per-order results in a `200` response instead
 | 429 | Standard format, `throttled` | More than 30 token requests per minute for your account, or an account-wide [rate limit](/rate-limits) | Wait `Retry-After` seconds. One token per connection is enough |
 | 503 | `{"detail": "..."}` | Realtime is temporarily not available | Retry later. Poll REST meanwhile |
 
-The legacy `POST /pusher/auth/` (Pusher, until 2027-03-18) requires authentication. Without valid credentials it answers `401` in the standard format above (`not_authenticated` or `authentication_failed`). Its own checks answer with a plain `{"detail": "..."}` body instead: `400` when `channel_name` or `socket_id` is missing, and `403` for a private channel that is not your own `private-user-{user_id}`.
+The gateway reports its own errors in `error` frames. See [Errors](/api-reference/websocket/overview#errors) in the WebSocket overview.
+
+The deprecated `POST /pusher/auth/` (Pusher delivery ends on 2027-03-18) requires authentication. Without valid credentials it answers `401` in the standard format above (`not_authenticated` or `authentication_failed`). Its own checks answer with a plain `{"detail": "..."}` body: `400` when `channel_name` or `socket_id` is missing, and `403` for a private channel that is not your own `private-user-{user_id}`.
 
 ## Server errors
 
 A `5xx` with `type: "server_error"` means the request did not complete. For an order create, list your orders before retrying: the order may exist.
+
+A `503` with code `site_maintenance`, `database_conflict`, or `RealMoneyGeoUnavailable` is temporary. Wait, then retry. See the [table above](#authentication-and-limits).
