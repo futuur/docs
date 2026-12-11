@@ -1,0 +1,109 @@
+---
+title: "Coming soon"
+description: "Public API features in progress that are not live on api.futuur.com yet, and what each one changes for your integration."
+tag: "Coming soon"
+---
+
+<Note>
+  **Coming soon.** Nothing on this page is live on `https://api.futuur.com`. Production still uses HMAC-only ledger settlement. This page has no dates. Details can change before a feature ships.
+</Note>
+
+This page lists the public features Futuur is working on, so you can plan ahead. Each section says what the feature is and what changes for you. Build against the live pages today. A page without a **Coming soon** tag describes production.
+
+## On-chain order book
+
+**What it is.** The order book keeps matching off-chain, and collateral moves on-chain when orders match. Your funds sit in a Safe that your wallet owns.
+
+**What changes for you.**
+
+- Two layers of authentication. HMAC keeps authenticating every HTTP request. A wallet signature authorizes each order: you sign an EIP-712 `LimitOrderIntent` with the owner wallet private key and send it with the order. HMAC never replaces the wallet signature.
+- Orders report on-chain settlement in `settlement_mode` and `settlement_status`, and settlement finishes after the create response returns.
+- You fund trading by transferring tokens to your Safe.
+
+**Read more.** [On-chain trading](/concepts/on-chain-trading), [Place your first on-chain order](/guides/on-chain-first-order).
+
+## Wallet-derived API keys
+
+**What it is.** A way to get your HMAC public/private key pair by signing an EIP-712 `DeriveApiKey` message with your owner wallet, without opening **Settings**.
+
+**What changes for you.** A bot can bootstrap its own HMAC credentials from the wallet it already controls. The derived pair signs HTTP requests the same way: `Key`, `Timestamp`, and `HMAC`, with SHA-512.
+
+**Read more.** [Get your API keys](/guides/get-api-keys).
+
+## Conditional tokens: split and merge
+
+**What it is.** Positions become outcome tokens you hold in your Safe. A complete set of every outcome of a market is worth one unit of collateral. You can **split** collateral into a complete set, and **merge** a complete set back into collateral.
+
+**What changes for you.**
+
+- Market makers can split first and then offer both sides from inventory.
+- Merging a complete set frees collateral without waiting for the event to resolve.
+- Winnings on these events are redeemed on-chain.
+
+**Read more.** [Conditional tokens](/concepts/conditional-tokens), [Merge a complete set](/guides/merge-complete-set), [Split before quoting](/guides/split-before-quoting).
+
+## Moving balances to USDC
+
+**What it is.** Real-money trading is consolidating on `USDC`. Balances and open positions in other real-money currencies move to USDC in one step.
+
+**What changes for you.**
+
+- New orders in `USDT` and `USD` will be refused with `400` and code `order_currency_closed`. Replacing an existing order in those currencies counts as a new order.
+- You can still cancel an existing order in `USDT` or `USD`.
+- Orders in `USDC` and in play money (`OOM`) are not affected.
+- A position that moved to USDC leaves its original wager with status `converted`.
+
+**How to prepare.** Send real-money orders in `USDC`. Read the currency from each order and wager instead of assuming one. See [Currencies](/concepts/currencies).
+
+## Upcoming crypto Up/Down windows
+
+**What it is.** Recurring crypto Up/Down events are created ahead of their trading window. You will be able to list the windows that have not started yet with `upcoming=true` on [`GET /events/`](/api-reference/events/list).
+
+**What changes for you.**
+
+- `upcoming=true` returns only windows that have not started. Each one is `paused`, has a `bet_start_date` in the future, and has `is_wagerable: false`.
+- `event_extra_data.price_pending` is `true` on these events: the price to beat is set when the window starts.
+- Results are ordered by `bet_start_date`, soonest first. The `ordering` parameter is ignored.
+- `upcoming` takes the place of `live`, `resolved_only`, and `pending_resolution`. Category, tag, and currency mode filters still apply.
+- The default event list does not change: it keeps returning only events whose trading has started.
+
+**How to prepare.** Use `upcoming=true` to learn the next event IDs early and subscribe to them. Wait for `is_wagerable: true` before you send orders.
+
+## Oracle resolution for crypto events
+
+**What it is.** Recurring crypto Up/Down events will resolve from an on-chain-verified oracle price. The opening price and the closing price of a window will come from the same source.
+
+**What changes for you.** The price source that decides these events changes. If you model these markets against a reference price, expect small differences between price sources to decide close windows.
+
+**Read more.** [Resolution](/concepts/resolution#coming-soon).
+
+## HMAC timestamp enforcement
+
+**What it is.** Replay protection for signed requests. The `Timestamp` header is already part of every signature. The API will also check that it is recent.
+
+**What changes for you.**
+
+- `Timestamp` must be an integer Unix time in **seconds**. A value in milliseconds, an ISO 8601 date, or a missing header will fail.
+- The timestamp must be close to the server clock. In the current build the window is 300 seconds in either direction.
+- A request that fails the check gets `401` with code `authentication_failed`.
+
+**How to prepare.** Do these now. They already work on production.
+
+- Send `Timestamp` as `int(time.time())`.
+- Keep your clock synchronized with NTP.
+- Sign every request fresh. Do not reuse headers for a retry.
+
+See [Authentication](/authentication).
+
+## Suggestion intake rate limits
+
+**What it is.** Messages you send to Futuur through `POST /suggestions/` (event suggestions, bug reports, feedback, and result disputes) will be rate limited per account and per client address.
+
+**What changes for you.** A client that sends many messages in a short time will get `429` with code `throttled` and a `Retry-After` header. Result disputes from a signed-in account count against that account's own limit. Normal use is not affected.
+
+**How to prepare.** Send messages from an authenticated account, and handle `429` the way [Rate limits](/rate-limits) describes.
+
+## How to follow changes
+
+- A page tagged **Coming soon** describes something that is not live on `https://api.futuur.com`.
+- The schema at `https://api.futuur.com/docs/schema/` is the source of truth for live endpoints.

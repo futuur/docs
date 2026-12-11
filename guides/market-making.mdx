@@ -1,0 +1,190 @@
+---
+title: "Market making"
+description: "Quote both sides of a market on the live API: read the book, replace quotes in batches, stay inside the rate limits, and track rebates."
+---
+
+This guide ties together the endpoints a market maker uses on `https://api.futuur.com`. It links to the reference pages for request and response details. Read [Orders](/concepts/orders) and [Fees](/concepts/fees) first.
+
+<Note>
+  Develop against play money (`OOM`) first. The order endpoints work the same way in both currency modes.
+</Note>
+
+## The quoting loop
+
+<Steps>
+  <Step title="Read the book">
+    Fetch the [order book](/api-reference/markets/order-book) of each market you quote, or keep it current over [websocket](/api-reference/websocket/overview).
+  </Step>
+  <Step title="Compute your quotes">
+    Choose a bid and an offer around your fair price. Prices use a tick of `0.01` between `0.01` and `0.99`.
+  </Step>
+  <Step title="Replace your quotes">
+    Send both sides in one [batch create](/api-reference/orders/batch-create) with `post_only`.
+  </Step>
+  <Step title="Track fills">
+    Listen for `order-update` on your private channel and adjust.
+  </Step>
+  <Step title="Pull quotes when needed">
+    Use [cancel all](/api-reference/orders/cancel-all) to leave a market, an event, or everything at once.
+  </Step>
+</Steps>
+
+## Read the book
+
+[`GET /markets/{id}/book/`](/api-reference/markets/order-book) returns aggregated `bid` and `ask` levels for one market. `currency_mode` is required, and each currency mode has its own book.
+
+- The book is a view of one position. `position=long` is the default. An order on the other position appears mirrored: a bid for `short` at `0.40` shows as an ask for `long` at `0.60`.
+- Public reads are served from a short-lived cache, so very fast polling returns the same data.
+- With HMAC headers, add `include_mine=1` to get your own size at each level (`total_user_shares`). Leave it off on hot polling so the read stays on the cached path.
+
+See [Reading the order book](/guides/reading-the-order-book) for a walkthrough.
+
+## Quote both sides
+
+You can only sell shares you hold. To quote two-sided without inventory, place two bids on the same market:
+
+| Your quote | Order to send |
+|---|---|
+| Bid at `0.45` | `side: "bid"`, `position: "long"`, `price: "0.45"` |
+| Offer at `0.55` | `side: "bid"`, `position: "short"`, `price: "0.45"` (`1 − 0.55`) |
+
+A bid for `long` and a bid for `short` on the same market match each other when their prices add up to `1` or more. Once you hold shares, you can also offer them with `side: "ask"`.
+
+### Stay a maker with `post_only`
+
+Set `post_only: true` on an order to make sure it only adds liquidity. The API rejects the order with `403` and code `MakerOnlyOrder` when:
+
+- it would cross the book and trade right away, or
+- it has no `price`, or
+- its `time_in_force` is `ioc`.
+
+The check reads the book at that moment. It does not reserve liquidity, so treat it as a guard, not a guarantee, when the book moves fast. `post_only` is accepted on create, batch create, and batch update, and the order object returns it.
+
+## Replace quotes in batches
+
+Order creation is the tight rate limit. Batches let one request carry up to 20 orders.
+
+| Task | Endpoint | Notes |
+|---|---|---|
+| Place or replace quotes | [`POST /orders/batch/`](/api-reference/orders/batch-create) | 1 to 20 orders. Returns `200` with one result per item, even when items fail |
+| Reprice or resize | [`POST /orders/batch-update/`](/api-reference/orders/batch-update) | 1 to 20 updates. Each update cancels the order and creates a replacement with a new `id` |
+| Cancel by ID | [`POST /orders/batch-cancel/`](/api-reference/orders/batch-cancel) | One result per ID |
+| Cancel everything | [`POST /orders/cancel-all/`](/api-reference/orders/cancel-all) | Optional `event` or `market` filter |
+
+<Warning>
+  Batch create replaces, it does not add. The first item for a market and currency cancels **all** your active orders on that market in that currency before it places the new one. Send every quote for a market in the same batch. The response lists the orders it canceled in `cancelled_existing_order_ids`.
+</Warning>
+
+Check every item of a batch response. Each result has `index` and `success`. A successful item carries the created `order`. A failed item carries `errors`, and can carry a `code`.
+
+```python python
+import requests
+
+# sign() is the helper from the quickstart.
+BASE = "https://api.futuur.com/v2.0"
+MARKET_ID = "67890"
+
+body = {
+    "orders": [
+        {"market": MARKET_ID, "side": "bid", "position": "long", "price": "0.45",
+         "shares": "50", "currency": "OOM", "post_only": True},
+        {"market": MARKET_ID, "side": "bid", "position": "short", "price": "0.45",
+         "shares": "50", "currency": "OOM", "post_only": True},
+    ]
+}
+
+response = requests.post(f"{BASE}/orders/batch/", json=body, headers=sign(body))
+payload = response.json()
+
+for result in payload["results"]:
+    if result["success"]:
+        print("placed", result["order"]["id"], result["order"]["status"])
+    else:
+        print("failed", result["index"], result.get("code"), result["errors"])
+
+print("replaced", payload["cancelled_existing_order_ids"])
+```
+
+<Note>
+  A batch body is nested, and the signature covers the server's text form of the `orders` list. The Python `sign()` helper from the [quickstart](/quickstart) produces that form. In other languages, read [How values become text](/authentication#how-values-become-text) first.
+</Note>
+
+### Batch update
+
+A batch update item needs the order `id` and at least one of `price`, `shares`, `max_shares`, `market`, `side`, `position`, `currency`, `time_in_force`, `expired_at`, or `post_only`. Fields you leave out keep the value of the existing order, including `post_only` and `time_in_force`.
+
+The replacement is a new order with a new `id`. Store the new `id` from the response.
+
+### Conflicting orders
+
+An order fails with `OrderBookConflictingOrders` when your other open orders already reserve what it needs:
+
+- An **ask** conflicts when your open asks already reserve the shares.
+- A **bid** conflicts when your open bids already reserve the balance.
+
+Set `cancel_conflicting_orders: true` to let the API cancel the conflicting orders and place the new one. For a bid, the canceled orders can be on other events. Leave it `false` if you would rather handle the error yourself.
+
+## Cancel fast
+
+Cancels have their own, much larger rate limit than creates, so you can always pull quotes.
+
+- [`POST /orders/cancel-all/`](/api-reference/orders/cancel-all) with no body cancels every open order you have. Add `market` or `event` to narrow it.
+- The response has two lists. `canceled_order_ids` are canceled. `processing_order_ids` were being matched and were **not** canceled. Send the call again for those.
+- An order in `processing` cannot be canceled yet. A single cancel answers `403` with code `LimitOrderBeingProcessing`.
+- A fill that happened before the cancel stands.
+
+When a market resolves or is cancelled, your open orders on it are canceled for you. See [Resolution](/concepts/resolution).
+
+## Rate limits that matter
+
+| Limit | What it means for a quoting loop |
+|---|---|
+| Order creation | The tightest limit. `POST /orders/`, `POST /orders/batch/`, and `POST /orders/batch-update/` share one bucket per account. A batch of up to 20 orders counts as one request |
+| Cancels | A separate, larger limit for cancel, batch cancel, and cancel all |
+| All requests | Per-minute and per-day limits per account, shared by all your keys |
+
+The numbers are in [Rate limits](/rate-limits). Size your loop from them:
+
+- Quote a market with one batch per cycle, not one request per order.
+- Requote only when your prices change by at least a tick.
+- On `429`, wait the number of seconds in `Retry-After`. Cancels count against their own limit, not the order creation limit.
+
+`POST /orders/`, `POST /orders/batch/`, and `POST /orders/batch-update/` accept an optional `Idempotency-Key` header, so you can retry after a timeout without placing orders twice. See [Retrying a POST](/rate-limits#retrying-a-post).
+
+## Realtime updates
+
+Use websocket updates in place of polling. See the [overview](/api-reference/websocket/overview) for the connection and [Channels and events](/api-reference/websocket/channels-and-events) for the payloads.
+
+| Event | Channel | Use it for |
+|---|---|---|
+| `order-book-update` | Per event, public | The top 5 levels of the book |
+| `best-prices-change` | Public | The best bid and ask |
+| `order-update` | Your private channel | Your orders opening, filling, and canceling |
+| `position-update` | Your private channel | Your positions changing |
+| `balance-change` | Your private channel | A signal to re-read your balances |
+
+Reconcile over REST on a timer and after every reconnect: list your open orders with [`GET /orders/`](/api-reference/orders/list) and compare them with your local state.
+
+## Fees and rebates
+
+Your resting orders pay no fee. A resting **bid** that is filled earns a rebate, which is a share of the fee the taker paid. See [Fees](/concepts/fees) for the formula and the cases with no rebate.
+
+- [`GET /wagers/rebates/`](/api-reference/wagers/rebates) returns `rebates_earned` and `taker_fees_paid` per currency. Filter by `date` or `event`.
+- [`GET /orders/{id}/fills/`](/api-reference/orders/fills) returns each fill of an order with `liquidity_role`, `fee`, and `rebate`.
+
+An `ioc` order never trades against your own resting orders. A `gtc` order that crosses the book is a taker for that part and pays the fee, which is the reason to quote with `post_only`.
+
+## Checklist
+
+- Sign every request fresh. Do not reuse headers on a retry.
+- Send decimals as strings (`"0.45"`, `"50"`).
+- Keep one batch per market and include every quote of that market in it.
+- Read each batch item result. A `200` does not mean every order was placed.
+- Handle `processing_order_ids` after cancel all.
+- Keep a kill switch that calls cancel all with no filters.
+
+## On-chain quoting
+
+<Note>
+  **Coming soon.** On-chain quoting is not live on `https://api.futuur.com`. On the on-chain order book, each order also carries a wallet signature, and you will be able to split collateral into a complete set of shares to offer both sides from inventory. See [On-chain trading](/concepts/on-chain-trading) and [Split before quoting](/guides/split-before-quoting).
+</Note>

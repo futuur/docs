@@ -33,7 +33,7 @@ There is one fee rate per currency mode: one for play money (`OOM`) and one for 
 
 | You want | Read |
 |---|---|
-| The rate charged on one of your fills | `fee_rate` on each row of `GET /orders/{id}/fills/` |
+| The rate charged on one of your fills | `fee_rate` on each row of [`GET /orders/{id}/fills/`](/api-reference/orders/fills) |
 | The fee to take liquidity right now | `total_fees` and `cumulative_fees` on each level of the [order book](/api-reference/markets/order-book). They are computed with the current rate for the `currency_mode` you request |
 | What you paid in total | `taker_fees_paid` from [`GET /wagers/rebates/`](/api-reference/wagers/rebates) |
 
@@ -75,7 +75,7 @@ The response always has the `OOM` and `USDC` keys. Fees in other currencies are 
 
 ### Per fill
 
-`GET /orders/{id}/fills/` returns one row per fill of one of your orders.
+[`GET /orders/{id}/fills/`](/api-reference/orders/fills) returns one row per fill of one of your orders.
 
 | Field | Description |
 |---|---|

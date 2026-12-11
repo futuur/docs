@@ -168,7 +168,7 @@ A resolved event can be reversed when its result was wrong.
 A reversed event then resolves again with the corrected result, or is cancelled. Your wagers settle again at that point, under the rules above.
 
 <Tip>
-  Do not treat `won` as final in your own accounting the moment you see it. Subscribe to [`position-update`](/api-reference/websocket/channels-and-events#position-update) on your private channel, or re-read [`GET /wagers/`](/api-reference/wagers/list), to catch a reversal.
+  Do not treat `won` as final in your own accounting the moment you see it. Re-read [`GET /wagers/`](/api-reference/wagers/list) and the event `status` to catch a reversal.
 </Tip>
 
 ## Coming soon

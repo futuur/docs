@@ -36,12 +36,12 @@
             "group": "Get Started",
             "pages": [
               "introduction",
+              "quickstart",
               "environment",
               "guides/get-api-keys",
               "authentication",
               "rate-limits",
-              "errors",
-              "guides/mcp"
+              "errors"
             ]
           },
           {
@@ -49,13 +49,16 @@
             "pages": [
               "concepts/events-and-markets",
               "concepts/orders",
+              "concepts/fees",
               "concepts/wagers",
+              "concepts/resolution",
               "concepts/currencies"
             ]
           },
           {
             "group": "On-chain trading",
             "pages": [
+              "coming-soon",
               "concepts/on-chain-trading",
               "concepts/conditional-tokens",
               "guides/on-chain-first-order",
@@ -66,12 +69,13 @@
             "group": "Guides",
             "pages": [
               "guides/mcp",
-              "guides/get-api-keys",
+              "guides/pagination-and-filtering",
               "guides/placing-a-bet",
               "guides/selling-a-position",
               "guides/merge-complete-set",
               "guides/split-before-quoting",
-              "guides/reading-the-order-book"
+              "guides/reading-the-order-book",
+              "guides/market-making"
             ]
           }
         ]
@@ -87,6 +91,8 @@
               "api-reference/events/actions",
               "api-reference/events/get-tax",
               "api-reference/events/price-history",
+              "api-reference/events/chart",
+              "api-reference/events/news-events",
               "api-reference/events/related-events",
               "api-reference/events/wagers"
             ]
@@ -101,6 +107,7 @@
             "group": "Orders",
             "pages": [
               "api-reference/orders/list",
+              "api-reference/orders/fills",
               "api-reference/orders/create",
               "api-reference/orders/batch-create",
               "api-reference/orders/batch-update",
@@ -130,8 +137,10 @@
             "group": "Realtime (websockets)",
             "pages": [
               "api-reference/websocket/overview",
+              "api-reference/websocket/gateway-protocol",
               "api-reference/websocket/authorization",
-              "api-reference/websocket/channels-and-events"
+              "api-reference/websocket/channels-and-events",
+              "api-reference/websocket/pusher"
             ]
           }
         ]
