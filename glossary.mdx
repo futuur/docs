@@ -1,0 +1,142 @@
+---
+title: "Glossary"
+description: "Every term of art used in the Futuur API docs, in one or two lines each, with a link to the page that explains it."
+---
+
+Terms are grouped by topic and listed alphabetically inside each group. Field and status names are shown as they appear in API responses.
+
+## Renamed terms
+
+Older API versions (v1.0 and v1.5) and some code use different names. Use the current names in new code.
+
+| Current term | Older name | Notes |
+|---|---|---|
+| **Event** | Question | Responses still use `question` in a few older fields. See [Events and markets](/concepts/events-and-markets) |
+| **Market** | Outcome | The API calls it `markets`. See [Events and markets](/concepts/events-and-markets) |
+| `long` and `short` | `l` and `s` | The API returns the full words. See [Orders](/concepts/orders#position-long-vs-short) |
+
+## Events and markets
+
+| Term | Meaning |
+|---|---|
+| **`bet_start_date`, `bet_end_date`** | When betting opens and closes on an event. An event past `bet_end_date` can still read `open` until it is resolved. See [Resolution and settlement](/concepts/resolution-and-settlement) |
+| **Cancelled event** | An event Futuur called off. Each position is refunded the amount it paid. See [Resolution and settlement](/concepts/resolution-and-settlement#cancelled-events) |
+| **`canonical_currency`** | The currency in which all real money bets on an event settle, for example `USDC`. See [Events and markets](/concepts/events-and-markets) |
+| **Category, `category_slug`** | A group of events, for example `crypto-prices`. Filter the events list with `category_slug`. See [List events](/api-reference/events/list) |
+| **Event** | Something with a result that you can trade on, for example a price at a set time. It holds one or more markets. See [Events and markets](/concepts/events-and-markets) |
+| **`event_extra_data`** | Free-form data on an event. On the crypto series it holds the price to beat. See [Crypto Up/Down series](/concepts/crypto-up-down) |
+| **`is_wagerable`** | `true` when the event is `open` and the current time is inside its betting window. Check it before you place an order. See [Resolution and settlement](/concepts/resolution-and-settlement) |
+| **Market** | One outcome of an event that you trade `long` or `short`. See [Events and markets](/concepts/events-and-markets) |
+| **`markets_correlation`** | How the markets of an event relate: `independent` or `linked`. See [List events](/api-reference/events/list) |
+| **Price to beat** | The starting price of a crypto Up/Down window. Up wins if the close is at or above it. See [Crypto Up/Down series](/concepts/crypto-up-down) |
+| **Resolution** | The result of an event or market. A winning share pays 1 and a losing share pays 0. See [Resolution and settlement](/concepts/resolution-and-settlement) |
+| **`resolution_mode`** | `exclusive` (one market wins) or `non_exclusive` (each market resolves on its own). See [Resolution and settlement](/concepts/resolution-and-settlement) |
+| **Reversal** | A resolved event whose result is withdrawn and decided again. The event reads `reversed`. See [Resolution and settlement](/concepts/resolution-and-settlement#reversal) |
+| **Status (event and market)** | Event: `open`, `paused`, `stopped`, `resolved`, `cancelled`, `reversed`. Market: `active`, `paused`, `stopped`, `resolved`, `cancelled`, `reversed`. See [Resolution and settlement](/concepts/resolution-and-settlement) |
+| **Tag** | A label on an event. Filter the events list with `tag`. See [List events](/api-reference/events/list) |
+| **Up/Down series** | The recurring Bitcoin, Ethereum, and Solana events that ask whether the price closes at or above its start. See [Crypto Up/Down series](/concepts/crypto-up-down) |
+
+## Trading
+
+| Term | Meaning |
+|---|---|
+| **AMM (automated market maker)** | The platform's own market maker. It posts orders on the book like any other trader. See [Orders](/concepts/orders#matching) |
+| **`ask`** | A sell order. You sell shares you already hold. See [Orders](/concepts/orders#side-bid-vs-ask) |
+| **`bid`** | A buy order. See [Orders](/concepts/orders#side-bid-vs-ask) |
+| **Complementary both-buy** | A bid long and a bid short on one market whose prices sum to 1 or more. They match each other without an ask. See [On-chain trading](/concepts/on-chain-trading#matching) |
+| **Depth** | Shares resting at prices from `0.45` to `0.55`, in `depth_play_money` and `depth_real_money`. See [Reading the order book](/guides/reading-the-order-book) |
+| **Fee, `fee_rate`** | The taker fee on a fill and the rate it used. See [Fees and maker rebates](/concepts/fees) |
+| **Fill** | One match between two orders. An order can have many fills. See [Order fills](/api-reference/orders/fills) |
+| **`gtc` (good till canceled)** | The default `time_in_force`. An unfilled remainder rests on the book. See [Orders](/concepts/orders#order-types) |
+| **`ioc` (immediate or cancel)** | A `time_in_force` that fills what it can inside the request and cancels the rest. It never rests. See [Orders](/concepts/orders#order-types) |
+| **Limit order** | An order with a price. It rests until it fills or you cancel it. See [Orders](/concepts/orders) |
+| **Liquidity** | Shares resting in open orders, in `liquidity_play_money` and `liquidity_real_money`. See [Reading the order book](/guides/reading-the-order-book) |
+| **`liquidity_role`** | `maker` or `taker` on a fill. See [Fees and maker rebates](/concepts/fees) |
+| **Maker** | The trader whose order was already resting when another order crossed it. See [Fees and maker rebates](/concepts/fees) |
+| **Maker rebate** | The part of the taker fee paid back to a resting bid that is filled. See [Fees and maker rebates](/concepts/fees) |
+| **Market order** | An order with `price: null` that takes the best available prices. Real money only. See [Orders](/concepts/orders#order-types) |
+| **Matching** | Orders match by best price, then by time. See [Orders](/concepts/orders#matching) |
+| **Order** | An instruction to buy or sell shares of a market at a price. See [Orders](/concepts/orders) |
+| **Order book** | The resting bids and asks of a market, by price level. See [Order book](/api-reference/markets/order-book) |
+| **Position (`long`, `short`)** | `long` bets the market happens. `short` bets against it. See [Orders](/concepts/orders#position-long-vs-short) |
+| **Post-only (`post_only`)** | An order that may only rest. It is rejected with `MakerOnlyOrder` if it would take. See [Orders](/concepts/orders#post-only-orders) |
+| **Price** | The cost of one share, from `0.01` to `0.99`. It reads as a probability. See [Prediction markets 101](/concepts/prediction-markets-101) |
+| **Share** | The unit you trade. Each winning share pays 1. See [Prediction markets 101](/concepts/prediction-markets-101) |
+| **Spread** | The gap between the best bid and the best ask. See [Reading the order book](/guides/reading-the-order-book) |
+| **Taker** | The trader whose order arrived second and crossed a resting order. The taker pays the fee. See [Fees and maker rebates](/concepts/fees) |
+| **Tick size** | The price step, `0.01`. See [Orders](/concepts/orders#price-and-size-rules) |
+| **`time_in_force`** | `gtc` or `ioc`. See [Orders](/concepts/orders#order-types) |
+
+## Order and wager states
+
+| Term | Meaning |
+|---|---|
+| **`expired`** | An order that ended because `expired_at` passed. See [Orders](/concepts/orders#expiration) |
+| **`expired_at`** | The time after which an order no longer matches. See [Orders](/concepts/orders#expiration) |
+| **Idempotency-Key** | A header that makes a repeat of a create that succeeded return the first result instead of a second order. See [API conventions](/api-conventions#idempotency-keys) |
+| **Order status** | `processing`, `open`, `filled`, `partial_filled_cancelled`, `partial_filled`, `canceled`, `expired`. See [Orders](/concepts/orders#order-lifecycle) |
+| **`payout_status`** | For `OOM`: `pending`, `sending`, or `paid`. See [Wagers](/concepts/wagers#play-money-payouts) |
+| **`proceeds`** | Net cash of the fills where an order was the taker. See [Fees and maker rebates](/concepts/fees) |
+| **`processing`** | An order accepted and being matched, or whose match is settling. It cannot be canceled. See [Orders](/concepts/orders#what-you-can-cancel) |
+| **Wager** | Your position in one market, in one currency. See [Wagers](/concepts/wagers) |
+| **Wager action** | One entry in a wager's history: `purchase`, `sale`, `win`, `lose`, `cancel`, `reverse`, and others. See [Retrieve wager](/api-reference/wagers/retrieve) |
+| **Wager status** | `purchased`, `sold`, `won`, `lost`, `cancelled`, `disabled`, `converted`. See [Wagers](/concepts/wagers#wager-statuses) |
+
+## Currencies and money
+
+| Term | Meaning |
+|---|---|
+| **`currency_mode`** | `play_money` or `real_money`. It chooses which prices and books you read. See [Currencies](/concepts/currencies) |
+| **Ledger** | The Futuur database that holds balances and settles real money today. See [Currencies](/concepts/currencies) |
+| **`OOM`** | Play money. It has no value and cannot be withdrawn. It settles on chain. See [Currencies](/concepts/currencies) |
+| **Play money** | Trading with `OOM`. See [Currencies](/concepts/currencies) |
+| **Pool** | The on-chain contract through which `OOM` collateral moves at a match and that pays winners. See [On-chain trading](/concepts/on-chain-trading) |
+| **Real money** | Trading with `USDC`, `USDT`, or `USD`, subject to country restrictions. See [Currencies](/concepts/currencies) |
+| **`USDC`** | A dollar stablecoin and the main real money currency. See [Currencies](/concepts/currencies) |
+
+## Authentication and limits
+
+| Term | Meaning |
+|---|---|
+| **HMAC** | The signature on every private request: headers `Key`, `Timestamp`, and `HMAC`, signed with SHA-512. See [Authentication](/authentication) |
+| **HMAC public key, private key** | The key pair you create in **Settings**. The public key goes in `Key`. The private key signs and stays secret. See [Get your API keys](/guides/get-api-keys) |
+| **L1 and L2** | L1 is the wallet signature on an order. L2 is HMAC on the HTTP request. HMAC never replaces the wallet signature. See [On-chain trading](/concepts/on-chain-trading#two-layer-auth) |
+| **Rate limit, `429`, `Retry-After`** | Request caps per account and per endpoint. See [Rate limits](/rate-limits) |
+| **Site maintenance, trading halt** | `503 site_maintenance` pauses the API. `trading_halted` pauses orders. `GET /trading-status/` reports the halt. See [Errors](/errors) |
+| **Timestamp window** | How far the `Timestamp` header can differ from the server clock. See [Authentication](/authentication#timestamp-window) |
+
+## On-chain trading
+
+| Term | Meaning |
+|---|---|
+| **Base** | The network where play money settles, Base mainnet, chain ID `8453`. See [Environment](/environment) |
+| **EIP-712** | The standard for the typed data your wallet signs. See [On-chain trading](/concepts/on-chain-trading) |
+| **`LimitOrderIntent`** | The EIP-712 message an owner wallet signs to authorize one `OOM` order. See [Place an on-chain order](/guides/on-chain-first-order#step-2-sign-limitorderintent) |
+| **`maxUsdcRaw`** | The most collateral a signed bid may spend, fee included. See [Place an on-chain order](/guides/on-chain-first-order) |
+| **Nonce** | A counter that stops a signed order from being replayed. See [Place an on-chain order](/guides/on-chain-first-order#nonces) |
+| **Owner wallet** | The wallet that owns your Safe and signs orders. See [Get your API keys](/guides/get-api-keys) |
+| **Safe** | The smart wallet that holds your collateral. See [Safe wallet](/api-reference/me/safe) |
+| **Settlement (`settlement_mode`, `settlement_status`)** | Collateral moves on chain after a match. The order tracks the chain side. See [Orders](/concepts/orders#settlement) |
+| **Signing context** | The API response that gives you the data to sign for an order, from `POST /orders/signing-context/`. See [Place an on-chain order](/guides/on-chain-first-order#step-1-get-a-signing-context) |
+
+## Coming soon
+
+| Term | Meaning |
+|---|---|
+| **API trading key** | A session key made for a bot. See [Session keys](/concepts/session-keys#api-trading-keys) |
+| **Complete set** | One long and one short share of the same market. A set is worth 1 whatever happens. See [Merge a complete set](/guides/merge-complete-set) |
+| **Conditional tokens** | ERC-1155 outcome tokens that will represent your positions. See [Conditional tokens](/concepts/conditional-tokens) |
+| **Merge, split, redeem** | Merge returns a complete set to collateral. Split makes a set from collateral. Redeem exchanges a winning token after resolution. See [Conditional tokens](/concepts/conditional-tokens) |
+| **Session key** | A throwaway key that your owner wallet authorizes once to sign orders. See [Session keys](/concepts/session-keys) |
+
+## Realtime
+
+| Term | Meaning |
+|---|---|
+| **Channel** | A named stream you subscribe to, for example `event-{event_id}` or `private-user-{user_id}`. See [Channels and events](/api-reference/websocket/channels-and-events) |
+| **Gateway** | Futuur's WebSocket service at `wss://realtime.futuur.com/v1`. See [WebSocket overview](/api-reference/websocket/overview) |
+| **Pusher** | The older realtime provider. It is deprecated and ends on 2027-03-18. See [WebSocket overview](/api-reference/websocket/overview#migrating-from-pusher) |
+| **Reset** | A message that tells you to refetch state over REST. See [WebSocket overview](/api-reference/websocket/overview) |
+| **`seq`** | A per-channel sequence number on every message. See [WebSocket overview](/api-reference/websocket/overview) |
+| **`since`** | A subscribe option that resumes after your last `seq`. See [WebSocket overview](/api-reference/websocket/overview) |
+| **Snapshot** | The latest state sent when you subscribe. See [WebSocket overview](/api-reference/websocket/overview) |

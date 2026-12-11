@@ -1,9 +1,9 @@
 ---
 title: "Reading the order book"
-description: "How to read and interpret the order book for a prediction market."
+description: "How to read the order book of a prediction market: levels, spread, fees, your own orders, and the cost of a trade."
 ---
 
-The order book shows all open buy (bid) and sell (ask) orders for a market outcome, aggregated by price level. Use it to understand where the market is trading and to pick a good price for a limit order.
+The order book shows all open buy (bid) and sell (ask) orders for a market, aggregated by price level. Use it to understand where the market is trading, to estimate what a trade costs, and to pick a good price for a limit order.
 
 <Note>
   All examples use `https://api.futuur.com/v2.0`. The order book endpoint does not require authentication.
@@ -13,35 +13,39 @@ The order book shows all open buy (bid) and sell (ask) orders for a market outco
 
 The order book aggregates open orders at each price level into two sides:
 
-- **Bids** (`bid` in the response) — buyers willing to pay up to a certain price (buy orders)
-- **Asks** (`ask` in the response) — sellers willing to accept at least a certain price (sell orders)
+- **Bids** (`bid` in the response) are buyers willing to pay up to a certain price. They are sorted from the highest price down.
+- **Asks** (`ask` in the response) are sellers willing to accept at least a certain price. They are sorted from the lowest price up.
 
-Each level shows the quantity available and the cumulative depth of the book up to that price. This tells you how much liquidity exists and at what prices.
+The first entry of each side is the best price, the one a new order meets first. Each level shows the quantity resting at that price and the cumulative depth up to it, so you can see how much liquidity exists and at what prices. Prices have 2 decimals.
+
+A market with no resting orders returns empty `bid` and `ask` arrays.
 
 ## Understanding liquidity and depth
 
-The API provides several measures of market size. All three count **shares**, not currency:
+The API provides several measures of market size. All of them count **shares**, not currency:
 
-| Field | Description |
-|---|---|
-| `liquidity_play_money` / `liquidity_real_money` | Sum of shares resting in open orders at every price level |
-| `depth_play_money` / `depth_real_money` | Sum of shares in orders priced from 0.45 to 0.55 only |
-| `total_shares` | Shares resting at a specific price level |
-| `cumulative_shares` | Running total of shares in execution order (asks from lowest, bids from highest) |
+| Field | Where | Description |
+|---|---|---|
+| `total_shares` | Order book level | Shares resting at one price level |
+| `cumulative_shares` | Order book level | Running total of shares in execution order (asks from lowest, bids from highest) |
+| `liquidity_play_money` / `liquidity_real_money` | Market object | Sum of shares resting in open orders at every price level |
+| `depth_play_money` / `depth_real_money` | Market object | Sum of shares in orders priced from 0.45 to 0.55 only |
+
+`liquidity_*` and `depth_*` come with each market in [List events](/api-reference/events/list#market-object) and [Retrieve event](/api-reference/events/retrieve). They can be `null` for a market that has no summary yet.
 
 The order book also returns trading activity:
 
 | Field | Description |
 |---|---|
-| `last_price` | Price of the most recent trade |
-| `last_trade_at` | Timestamp of the most recent trade |
-| `last_trade_taker_side` | Whether the taker was a buyer or seller |
-| `volume_24h` | Rolling 24-hour trading volume |
+| `last_price` | Price of the most recent settled trade in this view. `null` when the market has not traded in this currency mode |
+| `last_trade_at` | Time of that trade. It can be older than 24 hours |
+| `last_trade_taker_side` | `bid` if a buyer crossed the spread, `ask` if a seller did |
+| `volume_24h` | Rolling 24-hour trading volume. Play money is in `OOM`, real money on a USD basis |
 | `trades_24h` | Number of trades in the last 24 hours |
 
 ## Fetching the order book
 
-Call `GET /markets/{id}/book/` with the required `currency_mode` parameter and the market ID in the path.
+Call `GET /markets/{id}/book/` with the required `currency_mode` parameter and the market ID in the path. Get market IDs from `markets[].id` on an event. There is no endpoint that lists markets on their own.
 
 <CodeGroup>
 
@@ -73,16 +77,20 @@ curl -G "https://api.futuur.com/v2.0/markets/67890/book/" \
 | Parameter | Type | Description |
 |---|---|---|
 | `id` (path) | integer | The market ID to query |
-| `currency_mode` | string | `play_money` or `real_money` |
+| `currency_mode` | string | `play_money` or `real_money`. Omitting it returns `400` |
 
 ### Optional parameters
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
-| `position` | string | `long` | `long` for long order book, `short` for short order book |
-| `include_mine` | boolean | `false` | With HMAC headers, set to `1` to see your own size at each level |
+| `position` | string | `long` | `long` for the long book, `short` for the short book |
+| `include_mine` | boolean | `false` | With HMAC headers, set to `1` to add your own size at each level |
+
+See the [Order book reference](/api-reference/markets/order-book) for every field.
 
 ## Example response
+
+The fees in this example use a 5% taker fee rate.
 
 ```json
 {
@@ -90,29 +98,44 @@ curl -G "https://api.futuur.com/v2.0/markets/67890/book/" \
     {
       "price": 0.62,
       "total_shares": 500.0,
+      "total_amount": 304.11,
+      "total_fees": 5.89,
       "cumulative_shares": 500.0,
-      "total_amount": 310.0,
-      "total_fees": 0.0
+      "cumulative_amount": 304.11,
+      "cumulative_fees": 5.89
     },
     {
       "price": 0.60,
       "total_shares": 300.0,
+      "total_amount": 176.40,
+      "total_fees": 3.60,
       "cumulative_shares": 800.0,
-      "total_amount": 180.0,
-      "total_fees": 0.0
+      "cumulative_amount": 480.51,
+      "cumulative_fees": 9.49
     }
   ],
   "ask": [
     {
       "price": 0.65,
       "total_shares": 200.0,
+      "total_amount": 132.28,
+      "total_fees": 2.28,
       "cumulative_shares": 200.0,
-      "total_amount": 130.0,
-      "total_fees": 0.0
+      "cumulative_amount": 132.28,
+      "cumulative_fees": 2.28
+    },
+    {
+      "price": 0.67,
+      "total_shares": 100.0,
+      "total_amount": 68.11,
+      "total_fees": 1.11,
+      "cumulative_shares": 300.0,
+      "cumulative_amount": 200.38,
+      "cumulative_fees": 3.38
     }
   ],
   "last_price": 0.63,
-  "last_trade_at": "2024-01-15T10:30:00Z",
+  "last_trade_at": "2026-12-11T10:30:00Z",
   "last_trade_taker_side": "bid",
   "volume_24h": 15000.0,
   "trades_24h": 42
@@ -127,23 +150,62 @@ The **spread** is the difference between the best ask (lowest sell price) and th
 - Best ask: 0.65
 - Spread: 0.03 (3 cents)
 
-A tighter spread indicates more liquid markets. Use the spread to decide whether to place a market order (accept current prices) or a limit order (wait for better prices).
+A tighter spread indicates more liquid markets. Use the spread to decide whether to place an order that crosses it (accept the current price and pay the taker fee) or a limit order that rests inside it (wait for a better price).
+
+## Reading amounts and fees
+
+Only the taker pays a fee, so each level shows what it would cost to take it:
+
+```
+total_fees = total_shares * fee rate * price * (1 - price)
+ask total_amount = total_shares * price + total_fees
+bid total_amount = total_shares * price - total_fees
+```
+
+On an ask level, `total_amount` is what you pay to buy the whole level. On a bid level, it is what you receive for selling the whole level into it. The fee rate is currently 5%. It is a platform setting that can change. The fee of a trade you made is `fee_rate` on its fill. See [On-chain trading](/concepts/on-chain-trading#fees) for the fee and maker reward rules.
+
+### Worked example: buy 250 shares
+
+Use the ask side above. To buy 250 shares you take all 200 shares at 0.65 and 50 shares of the 100 at 0.67.
+
+| Step | Shares | Price | Cost | Fee |
+|---|---|---|---|---|
+| Level 1, 0.65 | 200 | 0.65 | 130.00 | 0.05 x 200 x 0.65 x 0.35 = 2.28 |
+| Level 2, 0.67 (part) | 50 | 0.67 | 33.50 | 0.05 x 50 x 0.67 x 0.33 = 0.55 |
+| Total | 250 | about 0.654 | 163.50 | 2.83 |
+
+You pay about 166.33 for 250 shares, an average of about 0.665 per share with the fee. The `cumulative_*` fields on level 2 cover all 100 shares of the level, so for a partial level take the shares you need from `total_shares` and apply the price and the fee formula yourself.
+
+## Short book
+
+`position=short` returns the same book seen from the short side. A resting order on the other position appears at price `1 - p` on the opposite side. For example, a long bid at 0.62 shows in the short book as an ask at 0.38. Use it when you want to buy or sell the short position. `last_price` is mirrored the same way.
+
+## Your own orders
+
+Add `include_mine=1` on an HMAC request to see your own resting size at each level:
+
+| Field | Description |
+|---|---|
+| `total_user_shares` | Shares of your own resting orders at this level, still unfilled |
+| `total_user_shares_requested` | The original size of those orders, before any partial fill |
+
+Without `include_mine=1` these fields are not in the response, even when the request is signed. A signed request without it is served the cached public book, which is faster. See [rate limits](/rate-limits) for polling advice.
 
 ## Realtime updates
 
 For live order book updates, use the WebSocket gateway instead of polling this REST endpoint:
 
-- `best-prices-change` — pushes the best bid and ask prices
-- `order-book-update` — pushes the top 5 levels of one market, with `total_shares` at each price
+- `best-prices-change` pushes the best bid and ask prices
+- `order-book-update` pushes the top 5 levels of one market, with `total_shares` at each price
 
 See [WebSocket overview](/api-reference/websocket/overview) for connection details.
 
 <Tip>
-  Responses are cached for a few seconds server-side. Polling faster than once per second returns the same data while consuming your rate limit quota.
+  The public book is cached for up to 50 seconds and is refreshed when the book changes. Polling the REST book in a tight loop mostly returns the same data and uses your rate limit quota. Use the WebSocket channels for live changes.
 </Tip>
 
 ## Next steps
 
-- [Placing a bet](/guides/placing-a-bet) — use order book data to place informed orders
-- [Selling a position](/guides/selling-a-position) — check the book before exiting
-- [WebSocket overview](/api-reference/websocket/overview) — subscribe to live updates
+- [Placing a bet](/guides/placing-a-bet) to use order book data to place informed orders
+- [Selling a position](/guides/selling-a-position) to check the book before exiting
+- [WebSocket overview](/api-reference/websocket/overview) to subscribe to live updates

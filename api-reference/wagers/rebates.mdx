@@ -29,7 +29,7 @@ GET https://api.futuur.com/v2.0/wagers/rebates/
 
 ## Response
 
-The response has one object for `OOM` and one for `USDC`. Both are always present. A total with no fills is `"0"`.
+The response has one object for `OOM` and one for `USDC`. Both are always present. A total with no fills is `"0"`. Fees on other real money currencies (`USDT` and `USD`) are not included. Totals cover all your fills that match `date` and `event`, with no paging.
 
 <ResponseField name="OOM" type="object" required>
   <Expandable title="properties">
@@ -45,6 +45,14 @@ The response has one object for `OOM` and one for `USDC`. Both are always presen
 <ResponseField name="USDC" type="object" required>
   Same fields as `OOM`.
 </ResponseField>
+
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `invalid` | `date` is not a valid `YYYY-MM-DD` date, or `event` is not an integer. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
 
 ## Example
 

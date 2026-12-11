@@ -1,0 +1,158 @@
+---
+title: "Fees and maker rebates"
+description: "Who pays a fee, the fee formula with worked examples, which fills earn a maker rebate, and which API fields report the amount actually charged."
+---
+
+Futuur charges one trading fee: the **taker fee**. The fee is taken when your order crosses a resting order. Part of it goes back to the trader whose resting bid was filled, as a **maker rebate**. Placing, resting, and canceling orders cost nothing.
+
+<Info>
+  Fee rates are platform settings and can change. The figures on this page are the **current** values. The amount charged on any fill is always the one reported on that fill: read `fee_rate`, `maker_reward_rate`, `fee`, and `rebate` from the API instead of hard-coding a rate. See [Where the charged fee appears](#where-the-charged-fee-appears).
+</Info>
+
+## Who pays and who earns
+
+| Role | When | What happens |
+|---|---|---|
+| **Taker** | Your order arrives second and crosses a resting order. Every `ioc` order and market order is a taker. A `gtc` order is a taker for the part that fills when it arrives | Pays the fee. A taker `bid` pays more. A taker `ask` receives less |
+| **Maker** | Your order was already resting on the book when another order crossed it | Pays no fee. A resting `bid` earns a rebate. A resting `ask` earns nothing |
+| **Platform** | Every fill with a fee | Keeps what is left of the fee after the maker rebate |
+
+The fee applies in both trading modes. It is charged in the currency of the order, so `OOM` fills pay `OOM` and `USDC` fills pay `USDC`. The same real money rate applies to `USDC`, `USDT`, and `USD`. A [post-only order](/concepts/orders#post-only-orders) can never be a taker, so it never pays the fee.
+
+## The fee formula
+
+```
+taker fee = fee rate x shares x p x (1 - p)
+```
+
+`p` is the price per share of the fill, between `0` and `1`. The fee is a share of `p x (1 - p)`, so it is largest at `p = 0.50` and falls toward zero as the price nears `0.01` or `0.99`. It is symmetric: a fill at `0.30` and a fill at `0.70` cost the same per share.
+
+| Setting | Current value |
+|---|---|
+| Taker fee rate, play money (`OOM`) | 5% (`0.05`) |
+| Taker fee rate, real money (`USDC`) | 5% (`0.05`) |
+| Maker reward: share of the taker fee paid to a resting bid | 80% (`0.8`) |
+
+The fee rate is rounded to three decimals when the match is made. The fee is the same on every event: event fields such as `tax_play_money` and `tax_real_money` (see [Event tax](/api-reference/events/get-tax)) do not feed the taker fee, so do not use them to compute it.
+
+Fee per share at the current 5% rate:
+
+| Fill price `p` | `p x (1 - p)` | Fee per share | Fee on 100 shares |
+|---|---|---|---|
+| 0.05 | 0.0475 | 0.002375 | 0.2375 |
+| 0.10 | 0.0900 | 0.0045 | 0.45 |
+| 0.30 | 0.2100 | 0.0105 | 1.05 |
+| 0.50 | 0.2500 | 0.0125 | 1.25 |
+| 0.70 | 0.2100 | 0.0105 | 1.05 |
+| 0.90 | 0.0900 | 0.0045 | 0.45 |
+
+## What each side pays and receives
+
+For a fill of `shares` at price `p`, with `fee` as above:
+
+| Order | Cash effect |
+|---|---|
+| Taker `bid` | Pays `shares x p + fee` |
+| Taker `ask` | Receives `shares x p - fee` |
+| Maker `bid` | Pays `shares x p - rebate` |
+| Maker `ask` | Receives `shares x p` |
+
+The rebate is `maker reward x fee`, that is 80% of the taker fee on that fill. When two bids match each other (a bid long against a bid short whose prices sum to 1 or more), the order that arrived second is the taker and the resting bid earns the rebate. The fill price for the taker is the complement of the maker price: a taker bid short against a resting bid long at `0.55` fills at `0.45`.
+
+### Example 1: a taker buys from a resting ask
+
+You send an `ioc` bid for 100 long shares at `0.50`. It crosses a resting ask at `0.50`.
+
+| | Taker (you) | Maker (resting ask) |
+|---|---|---|
+| Gross, `100 x 0.50` | 50.00 | 50.00 |
+| Fee, `0.05 x 100 x 0.50 x 0.50` | 1.25 | 0 |
+| Rebate | 0 | 0 |
+| Cash effect | pays 51.25 | receives 50.00 |
+
+The platform keeps the whole 1.25, because a resting ask earns no rebate.
+
+### Example 2: a taker sells into a resting bid
+
+You send an `ioc` ask for 100 long shares at `0.50`. It crosses a resting bid at `0.50`.
+
+| | Taker (you) | Maker (resting bid) |
+|---|---|---|
+| Gross, `100 x 0.50` | 50.00 | 50.00 |
+| Fee, `0.05 x 100 x 0.50 x 0.50` | 1.25 | 0 |
+| Rebate, `0.8 x 1.25` | 0 | 1.00 |
+| Cash effect | receives 48.75 | pays 49.00 |
+
+The platform keeps `1.25 - 1.00 = 0.25`. Both sides report these amounts: your fill has `fee: 1.25` and `net: 48.75`, and the maker's fill has `rebate: 1.00` and `net: -49.00`.
+
+<Tip>
+  A fee shows up in the book before you trade. `GET /markets/{id}/book/` returns `total_fees` and `cumulative_fees` for each price level, computed with the current rate. For an ask level, `total_amount` is the cost to buy it with the fee. For a bid level, it is what you receive for selling into it. See [Order book](/api-reference/markets/order-book).
+</Tip>
+
+## Which fills earn the maker rebate
+
+A fill earns a rebate only when the order that was **resting** is a `bid`.
+
+| Resting order | Arriving order | Rebate to the resting order |
+|---|---|---|
+| `bid` | `ask` on the same market and position | Yes |
+| `bid` long | `bid` short on the same market, prices sum to 1 or more | Yes |
+| `bid` short | `bid` long on the same market, prices sum to 1 or more | Yes |
+| `ask` | `bid` | No |
+| `ask` | `ask` on the opposite position (both sell) | No |
+
+An order partly filled earns or pays on each fill as it happens. A maker `gtc` order that fills in several pieces gets a rebate on each piece that fills against an arriving order.
+
+Futuur does not charge a separate fee on profit today when a position wins or is sold. The trading fee on this page is the only one on a fill.
+
+## Where the charged fee appears
+
+Futuur stores the rates on each match at the moment it is made. Later rate changes never alter past fills, so these fields are the record of what you were charged.
+
+| Where | Fields | Notes |
+|---|---|---|
+| [`GET /orders/{id}/fills/`](/api-reference/orders/fills) | `liquidity_role`, `fee_rate`, `maker_reward_rate`, `fee`, `rebate`, `gross`, `net` | One row per fill. `price` is before the fee. `net` is your cash effect: a bid is negative, an ask is positive |
+| [`GET /wagers/{id}/`](/api-reference/wagers/retrieve) and [`GET /events/{id}/actions/`](/api-reference/events/actions) | `fill_id`, `order_id`, `side`, `liquidity_role`, `fee`, `rebate`, `fee_rate` | Per action. `null` when the action is not an order book fill. The action `price` already includes the fee, so use the fills endpoint for the price before the fee |
+| [`GET /orders/`](/api-reference/orders/list) | `proceeds` | Net cash of the fills where the order was the taker. `null` if it has no taker fill |
+| [`GET /portfolio/fills/`](/api-reference/portfolio/fills) | `role`, `fee` | A negative `fee` is a maker rebate |
+| [`GET /wagers/rebates/`](/api-reference/wagers/rebates) | `rebates_earned`, `taker_fees_paid` | Totals per currency for `OOM` and `USDC`. Filter by `date` or `event` |
+| [`GET /portfolio/maker/`](/api-reference/portfolio/maker) | `rebates_30d`, `rebates_daily`, `maker_volume_30d` | Your last 30 days as a maker |
+| `GET /me/` | `maker_rebate` | An account-level maker rebate figure. Use the endpoints above for exact amounts |
+
+<Warning>
+  `fee` is always zero or positive and `rebate` is always zero or positive on a fill row. In `GET /portfolio/fills/` the two share one field: a positive `fee` is a taker fee and a negative `fee` is a rebate.
+</Warning>
+
+### Reconcile a fill
+
+Take the fill from [`GET /orders/{id}/fills/`](/api-reference/orders/fills):
+
+```json
+{
+  "side": "bid",
+  "liquidity_role": "taker",
+  "price": 0.45,
+  "shares": 10.0,
+  "fee_rate": 0.05,
+  "maker_reward_rate": 0.8,
+  "fee": 0.12375,
+  "rebate": 0.0,
+  "gross": 4.5,
+  "net": -4.62375
+}
+```
+
+Check it: `0.05 x 10 x 0.45 x 0.55 = 0.12375`, and a taker bid pays `4.5 + 0.12375 = 4.62375`. If the resting order in that match was a bid (for example a bid short crossed through the complement), its fill shows `rebate: 0.099`, which is `0.8 x 0.12375`. A resting ask shows `rebate: 0`.
+
+## Fees and cancellations
+
+- A taker fee is part of what a bid paid. If an event is cancelled, the refund returns the amount your position paid, which includes the fees you paid as a taker and reflects any rebate you received. See [Resolution and settlement](/concepts/resolution-and-settlement#cancelled-events).
+- A canceled or expired order that never filled has no fee.
+- On `OOM` bids, the collateral you sign for (`maxUsdcRaw` in the signing context) already includes the fee. You do not need to compute it to sign.
+
+## Next steps
+
+- [Orders](/concepts/orders): sides, time in force, matching, and statuses
+- [Order fills](/api-reference/orders/fills): the per-fill record
+- [Rebates and taker fees](/api-reference/wagers/rebates): totals per currency
+- [Prediction markets 101](/concepts/prediction-markets-101): how prices, shares, and payouts fit together

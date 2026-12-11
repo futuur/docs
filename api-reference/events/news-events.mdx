@@ -1,0 +1,82 @@
+---
+title: "Event news"
+description: "Get the real-world news items drawn as dots on an event's price chart."
+---
+
+Return the news items that go with an event's price chart. Each item has a time, so you can place it on the [Event chart](/api-reference/events/chart) at the moment it happened.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/events/{id}/news_events/
+```
+
+## Authentication
+
+No authentication is required for this endpoint. HMAC headers are ignored.
+
+## Parameters
+
+<ParamField path="id" type="integer" required>
+  The event ID.
+</ParamField>
+
+The endpoint takes no query parameters and is not paginated. Futuur shows an `ordering` parameter for it in its generated schema, but it has no effect: items are always oldest first.
+
+## Response
+
+Returns an array, sorted by `exact_date` (oldest first). The array is empty when the event has `chart_news_enabled` set to `false`, which is the default, and when it has no news yet. Check `chart_news_enabled` on the [event](/api-reference/events/retrieve) to know whether to call this endpoint.
+
+<ResponseField name="id" type="integer" required>
+  News item ID.
+</ResponseField>
+
+<ResponseField name="title" type="string" required>
+  Headline. Maximum 255 characters.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  Short summary. Can be an empty string.
+</ResponseField>
+
+<ResponseField name="source" type="array" required>
+  Where the news came from.
+  <Expandable title="Source properties">
+    <ResponseField name="title" type="string" required>
+      Name of the publication.
+    </ResponseField>
+    <ResponseField name="url" type="string" required>
+      Link to the article. Always an `http` or `https` URL.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="exact_date" type="string" required>
+  When the news happened, ISO 8601 in UTC. Use it as the x position on the chart.
+</ResponseField>
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 404 | `not_found` | No event has this ID, or you cannot see it |
+
+## Example
+
+```bash cURL
+curl "https://api.futuur.com/v2.0/events/12345/news_events/"
+```
+
+```json Sample response
+[
+  {
+    "id": 8801,
+    "title": "Fed holds rates steady",
+    "description": "The central bank kept its target range unchanged and signaled one cut next year.",
+    "source": [
+      { "title": "Example Wire", "url": "https://news.example.com/fed-holds-rates" }
+    ],
+    "exact_date": "2026-12-10T19:00:00Z"
+  }
+]
+```

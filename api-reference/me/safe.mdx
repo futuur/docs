@@ -157,6 +157,10 @@ Returns `200 OK` with the Safe wallet object. If you have no Safe on that chain 
   Last migration error.
 </ResponseField>
 
+<ResponseField name="conversion_required" type="boolean">
+  `true` while the move of your old balance to this Safe waits for the account to hold only `USDC`. It is a state, not an error. The migration is coming soon, so it is `false` for most accounts today.
+</ResponseField>
+
 <ResponseField name="onchain_settlement_enabled" type="boolean">
   Whether real-money orders settle on chain. `false` today: real money on chain is coming soon.
 </ResponseField>
@@ -370,7 +374,7 @@ Returns `200 OK` with the paymaster's `pm_sponsorUserOperation` result, unchange
 POST https://api.futuur.com/v2.0/me/safe/submit-user-operation/
 ```
 
-Takes the same body with the **signed** UserOperation. Returns:
+Takes the same body with the **signed** UserOperation. It answers `202` with `status: "submission_unknown"` when the network does not confirm the send (see [Relay errors](#relay-errors)). Otherwise it returns:
 
 ```json Sample response (200 OK)
 {
@@ -437,7 +441,31 @@ A UserOperation that breaks a rule returns `400` with `This UserOperation is not
 
 Relay failures return `400` with the message in the entry whose `attr` is `detail`. When the bundler rejected the call, further entries whose `attr` starts with `pimlico` carry its error data.
 
+Two outcomes need care:
+
+| Code | Status | Meaning | What to do |
+|---|---|---|---|
+| `paymaster_busy` | `503` | The paymaster or bundler is busy or rate limited. Nothing was sent. The `detail` reads `The network is busy. Try again in a moment.` The response has a `Retry-After` header | Wait `Retry-After` seconds, then send the same request again |
+| `submission_unknown` | `202` on `submit-user-operation`, `503` on `pimlico-rpc` | A send could not be confirmed. The bundler may have accepted the UserOperation and it can still be mined. There is no `Retry-After` | **Do not send it again.** Read the receipt with `GET /me/safe/user-operation-receipt/` and the hash you got from the build step |
+
+On `submit-user-operation`, `submission_unknown` is normally a `202` with a body that carries the hash: `{"userOperationHash": "0x...", "status": "submission_unknown", "code": "submission_unknown", "detail": "..."}`. The `detail` says the network did not confirm whether the operation was accepted and tells you to check its status before you send another. Only when Futuur could not work out the hash does the endpoint answer `503` in the standard [error format](/errors#response-format). The `503` of `sponsor-user-operation` and `user-operation-receipt` also uses that format. On `POST /me/safe/pimlico-rpc/` both cases are JSON-RPC shaped, so smart-account clients can parse them. Read `error.data.reason`:
+
+```json 503 Service Unavailable
+{
+  "error": {
+    "code": -32005,
+    "message": "The network is busy. Try again in a moment.",
+    "data": { "reason": "paymaster_busy", "retry_after": 2 }
+  }
+}
+```
+
+On `pimlico-rpc`, for `submission_unknown` the body is `{"error": {"code": -32000, "message": "...", "data": {"reason": "submission_unknown", "userOperationHash": "0x..."}}}`. Use `userOperationHash` to read the receipt.
+
+Safe endpoints can also return `403` with `safe_staff_only` while Safe wallets are open only to staff accounts, and `403` with `account_excluded_from_onchain` for some platform-operated accounts. See [Errors](/errors#safe-wallet-and-relay-errors).
+
 ## Related
 
-- [Place an on-chain order](/guides/on-chain-first-order) — where these calls fit
-- [Errors](/errors) — error format and codes
+- [Place an on-chain order](/guides/on-chain-first-order): where these calls fit
+- [Errors](/errors): error format and codes
+- [Rate limits](/rate-limits): the Safe endpoints have limits of their own

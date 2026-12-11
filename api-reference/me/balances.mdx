@@ -12,6 +12,8 @@ Return the balances of your authenticated account. Each object in the response r
 | `OOM` | The `OOM` token balance of your Safe on chain. The API reads it again on each request. If the read fails, you get the last value it read. |
 | `USDC`, `USDT`, `USD` | The Futuur ledger |
 
+The response has one row per currency account that your user holds, sorted by currency code. Besides the currencies above, a row for an older currency can appear while your account still holds a balance in it. Do not assume a fixed list of currencies. For a balance in a specific currency, use the `currency` filter.
+
 `OOM` is `0` when you have no Safe yet or no `OOM` was minted to it. Log in on the website once to register and deploy your Safe.
 
 The `OOM` amount is the whole Safe balance. Open orders are not subtracted. To see what your open buy orders reserve on each market, use `onchain_allocation` on [`GET /me/`](/api-reference/me/information).
@@ -43,11 +45,11 @@ This endpoint requires HMAC-SHA512 authentication. Include the following headers
 Returns an array of balance objects.
 
 <ResponseField name="currency" type="string" required>
-  Currency code for this balance row (for example, `OOM`, `USDC`, `USDT`, `USD`).
+  Currency code for this balance row (for example, `OOM` or `USDC`).
 </ResponseField>
 
 <ResponseField name="amount" type="number" required>
-  Current balance amount in this currency.
+  Current balance amount in this currency. A JSON number.
 </ResponseField>
 
 <Tip>

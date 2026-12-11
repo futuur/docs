@@ -36,10 +36,12 @@
             "group": "Get Started",
             "pages": [
               "introduction",
+              "quickstart",
               "environment",
               "guides/get-api-keys",
               "authentication",
               "rate-limits",
+              "api-conventions",
               "errors",
               "guides/mcp"
             ]
@@ -47,10 +49,14 @@
           {
             "group": "Core Concepts",
             "pages": [
+              "concepts/prediction-markets-101",
               "concepts/events-and-markets",
               "concepts/orders",
               "concepts/wagers",
-              "concepts/currencies"
+              "concepts/currencies",
+              "concepts/fees",
+              "concepts/resolution-and-settlement",
+              "concepts/crypto-up-down"
             ]
           },
           {
@@ -67,13 +73,21 @@
           {
             "group": "Guides",
             "pages": [
-              "guides/mcp",
-              "guides/get-api-keys",
               "guides/placing-a-bet",
               "guides/selling-a-position",
               "guides/merge-complete-set",
               "guides/split-before-quoting",
-              "guides/reading-the-order-book"
+              "guides/reading-the-order-book",
+              "guides/market-making",
+              "guides/pagination-and-filtering"
+            ]
+          },
+          {
+            "group": "Resources",
+            "pages": [
+              "glossary",
+              "coming-soon",
+              "changelog"
             ]
           }
         ]
@@ -90,6 +104,7 @@
               "api-reference/events/get-tax",
               "api-reference/events/price-history",
               "api-reference/events/chart",
+              "api-reference/events/news-events",
               "api-reference/events/related-events",
               "api-reference/events/wagers"
             ]
@@ -136,8 +151,10 @@
             "pages": [
               "api-reference/me/information",
               "api-reference/me/balances",
+              "api-reference/me/balance",
               "api-reference/me/ranking",
-              "api-reference/me/safe"
+              "api-reference/me/safe",
+              "api-reference/me/avatar"
             ]
           },
           {

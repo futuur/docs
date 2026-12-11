@@ -1,0 +1,59 @@
+---
+title: "Coming soon"
+description: "Features that are built but not live on api.futuur.com yet, what each will let you do, and what to prepare."
+tag: "Coming soon"
+---
+
+<Note>
+  **Coming soon.** Nothing on this page is live on `https://api.futuur.com` unless a section says otherwise. Dates are not announced. For what is live today, see [Environment](/environment).
+</Note>
+
+Each section below says what the feature will let an API user do and what to prepare. Detailed pages exist for the first five.
+
+## Real money on chain
+
+Real money (`USDC`) orders will settle on chain on Base, like play money (`OOM`) does today. You will fund and withdraw `USDC` through your Safe, and your wallet will sign `USDC` orders. Play money goes first, so `OOM` is on chain while `USDC`, `USDT`, and `USD` still settle on the Futuur ledger. A signed `USDC` order is already accepted today and the API ignores the signature, so build one signing flow for both currencies. See [On-chain trading](/concepts/on-chain-trading) and [Currencies](/concepts/currencies).
+
+## Conditional tokens: split, merge, and redeem
+
+Your positions will also exist as outcome tokens you hold in your Safe. You will be able to split collateral into a Yes and No pair, merge a pair back, and redeem a winning token after resolution. Today your share balances stay in the Futuur database and the Pool pays winners automatically. Read [Conditional tokens](/concepts/conditional-tokens), [Split before quoting](/guides/split-before-quoting), and [Merge a complete set](/guides/merge-complete-set) to design your inventory handling.
+
+## Inventory merge
+
+Merging will return the overlap of your long and short shares on one market to collateral at 1 per set, without placing an order. At first only a limited set of accounts will be able to call it. If you quote both sides of a market, you will be able to free the collateral locked in overlapping shares. See [Merge a complete set](/guides/merge-complete-set).
+
+## Matching engine
+
+Futuur is building a new matching engine. It is not live. You do not need to change your requests for it, and this page will say so if that changes. Keep following [Orders](/concepts/orders) for how matching works today.
+
+## Session keys and API trading keys
+
+A session key will let a client sign orders with a throwaway key that your owner wallet authorizes once, so the owner key does not sign every order. An API trading key is a session key made for a bot, for users who cannot export their wallet key. Prepare by reading [Session keys](/concepts/session-keys) and the [session key guide](/guides/session-keys), and by keeping order signing in a module you can swap to a different key.
+
+## Crypto Up/Down windows created ahead of time
+
+The [Bitcoin, Ethereum, and Solana Up/Down series](/concepts/crypto-up-down) will create their next windows before they start. `GET /events/?upcoming=true` will list them: paused events with a future `bet_start_date`, `is_wagerable` set to `false`, and `price_pending` set to `true` in `event_extra_data`, soonest first. The price to beat is set and the event opens when its window starts, and a window that never gets a price is cancelled. The 5-minute, 15-minute, and hourly events will also open at the start of their window instead of a minute later. Prepare by skipping events where `is_wagerable` is `false` and by handling a cancelled window that has no positions.
+
+## Oracle resolution for crypto Up/Down events
+
+The crypto Up/Down series resolve from Binance candles today. Futuur will add an oracle price feed to decide them. When the oracle cannot decide, for example because the price is too close to the threshold or the feed is stale, the Binance rule decides as before. Read each event's `description` for how it resolves instead of assuming.
+
+## Resolution proposals and challenge windows
+
+For some events, a result will be proposed and held for a challenge window before the event resolves and pays on its own. The event payload already carries a `proposed_resolution` field. It is `null` while the feature is off, and holds the pending proposal and its challenge deadline when the feature is on. Prepare by treating `proposed_resolution` as optional and by not assuming a result is final until the event reads `resolved`. See [Resolution and settlement](/concepts/resolution-and-settlement).
+
+## Automatic end of expired orders
+
+Today an order past its `expired_at` stops matching, but it can keep reading `open` until you cancel it, and it then reads `expired`. Futuur will end such an order as `expired` at `expired_at`. The `expired` status and the `status=expired` filter already exist. Prepare by treating `expired` as a final status and by not relying on an order that is past its expiry. See [Orders](/concepts/orders#expiration).
+
+## API keys of a deactivated account
+
+When an account is deactivated, its HMAC API keys will stop working and its sign-in tokens will be deleted. Reactivating the account will not bring them back. The owner will have to sign in and create a new key. Prepare by alerting on `401` responses in your bot and by keeping the key rotation steps in [Get your API keys](/guides/get-api-keys) at hand.
+
+## Play money only for some imported events
+
+Futuur will be able to open the events of an import source in play money only. These events will report `real_currency_available` as `false` and will not take real money orders. Read `real_currency_available` and `available_currencies` on each event before you place a real money order.
+
+## Stay informed
+
+The [changelog](/changelog) lists changes when they ship. A feature leaves this page when it goes live.

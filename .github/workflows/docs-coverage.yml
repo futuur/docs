@@ -1,0 +1,158 @@
+name: Docs coverage
+
+# Compares the public OpenAPI schema with the docs (scripts/docs_coverage.py).
+#  - pull_request: fails when a PR leaves drift that scripts/docs_coverage_ignore.json does not allow.
+#  - schedule: weekly; opens or updates ONE issue titled "Docs coverage drift" when drift is found.
+#  - workflow_dispatch: runs the check; tick "open_issue" to also create or update the issue.
+
+on:
+  pull_request:
+    paths:
+      - "**/*.mdx"
+      - "docs.json"
+      - ".mintignore"
+      - "scripts/docs_coverage.py"
+      - "scripts/test_docs_coverage.py"
+      - "scripts/docs_coverage_ignore.json"
+      - ".github/workflows/docs-coverage.yml"
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      open_issue:
+        description: "Also create or update the Docs coverage drift issue"
+        type: boolean
+        default: false
+
+# Nothing is granted by default. Each job asks for what it needs.
+permissions: {}
+
+jobs:
+  check:
+    name: Check coverage
+    # The scheduled run only reports through the issue job below.
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A newer push to the same pull request replaces the run in progress.
+    concurrency:
+      group: docs-coverage-check-${{ github.ref }}
+      cancel-in-progress: true
+    # Pull requests from forks get a read-only token and no secrets, whatever is asked here.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Self-test the checker
+        run: python scripts/test_docs_coverage.py
+
+      - name: Check docs against the public schema
+        run: |
+          python scripts/docs_coverage.py --json docs-coverage.json --markdown docs-coverage.md
+        # The script prints the report and exits 1 when there is drift.
+
+      - name: Add the summary to the run page
+        if: always()
+        run: |
+          if [ -f docs-coverage.md ]; then cat docs-coverage.md >> "$GITHUB_STEP_SUMMARY"; fi
+
+  drift-issue:
+    name: Open or update the drift issue
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.open_issue)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: docs-coverage-drift-issue
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Build the drift report
+        run: |
+          python scripts/docs_coverage.py --report-only --json docs-coverage.json --markdown docs-coverage.md
+          cat docs-coverage.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open, update or close the issue
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const title = 'Docs coverage drift';
+            // Marks the issue as ours, so a human issue with the same title is never edited or closed.
+            const marker = '<!-- docs-coverage-drift -->';
+            const botLogin = 'github-actions[bot]';
+            const report = JSON.parse(fs.readFileSync('docs-coverage.json', 'utf8'));
+            const drift = report.counts.issues_total;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            // No run link or date in the body: the body only changes when the drift changes.
+            const footer = '\n\n---\nMaintained by the Docs coverage workflow. Fix the docs, or add a reasoned entry to `scripts/docs_coverage_ignore.json` for anything deliberately undocumented.';
+            const normalise = t => (t || '').replace(/\r\n/g, '\n').trim();
+
+            // The one open issue with this title, made by this workflow (pull requests also appear in this list).
+            const open = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              per_page: 100,
+            });
+            const mine = open
+              .filter(i => !i.pull_request && i.title === title && i.user && i.user.login === botLogin
+                && (i.body || '').includes(marker))
+              .sort((a, b) => a.number - b.number);
+            const existing = mine[0];
+            if (mine.length > 1) {
+              core.warning(`Several open drift issues: ${mine.map(i => '#' + i.number).join(', ')}. Updating #${existing.number} only.`);
+            }
+
+            if (drift === 0) {
+              if (existing) {
+                await github.rest.issues.createComment({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  issue_number: existing.number,
+                  body: `No drift found in [this run](${runUrl}). Closing.`,
+                });
+                await github.rest.issues.update({
+                  owner: context.repo.owner, repo: context.repo.repo,
+                  issue_number: existing.number, state: 'closed', state_reason: 'completed',
+                });
+                core.info(`Closed issue #${existing.number}`);
+              } else {
+                core.info('No drift found.');
+              }
+              return;
+            }
+
+            const body = `${marker}\n${fs.readFileSync('docs-coverage.md', 'utf8').trim()}${footer}\n`;
+            if (existing) {
+              if (normalise(existing.body) === normalise(body)) {
+                core.info(`Issue #${existing.number} is already up to date.`);
+                return;
+              }
+              await github.rest.issues.update({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: existing.number, body,
+              });
+              core.info(`Updated issue #${existing.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner, repo: context.repo.repo,
+                title, body,
+              });
+              core.info(`Opened issue #${created.data.number}`);
+            }

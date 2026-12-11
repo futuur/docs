@@ -1,0 +1,227 @@
+---
+title: "Changelog"
+description: "Dated changes to the Futuur API, the realtime WebSocket feed, and these docs, newest first."
+---
+
+Entries are labelled **API** for REST changes, **WebSocket** for changes to channels, event names, and payloads, and **Docs** for documentation-only changes. An entry describes the state on its date: a later entry can replace it. Features that are not live yet are listed on [Coming soon](/coming-soon).
+
+<Update label="2026-12-11" description="Play money trades on-chain" tags={["API", "On-chain"]}>
+  Play money (`OOM`) orders are now signed by your wallet and settle on-chain on Base (chain ID `8453`). Real money (`USDC`) works as before.
+
+  ### Changed
+
+  - Every `OOM` limit order needs an EIP-712 order intent. Call `POST /orders/signing-context/`, sign, then create the order. An unsigned order returns `400` with `order_intent_signature_required`. See [Place an on-chain order](/guides/on-chain-first-order).
+  - Selling `OOM` is a signed sell order.
+  - Before your first order, log in on the website once to get your Safe and turn on trading.
+  - [`GET /wagers/rebates/`](/api-reference/wagers/rebates) returns `rebates_earned` and `taker_fees_paid` for `OOM` and `USDC`.
+  - On-chain trading pages are no longer marked Coming soon.
+
+  ### Added
+
+  - A signed order example in Python: [End-to-end Python bot](/guides/on-chain-bot-example).
+  - Order fills: [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
+  - Portfolio endpoints and the [event chart](/api-reference/events/chart) endpoint.
+  - [Post-only orders](/concepts/orders#post-only-orders) and the `expired` order status.
+
+  ### Still coming soon
+
+  Real money on-chain, conditional tokens (split, merge, redeem), the Rust matching engine, and session keys, including API trading keys. See [Coming soon](/coming-soon).
+</Update>
+
+<Update label="2026-12-11" description="Play money on chain: realtime" tags={["WebSocket", "On-chain"]}>
+  - No new channels, event names, or payload fields.
+  - Play money (`OOM`) now settles on chain. `balance-change` also follows `OOM` changes confirmed on chain, such as a mint, a settled fill, or a resolution payout. Refetch [`GET /me/balances/`](/api-reference/me/balances).
+  - A sale lowers your shares only when it settles, a few seconds after the fill.
+</Update>
+
+<Update label="2026-11-19" description="API trading keys (coming soon)" tags={["API", "Docs", "Coming soon"]}>
+  Documented API trading keys: a session key made for a bot. Users who cannot export their wallet key (email or Magic login), or who do not want the owner key on a server, sign one delegation and run a bot with the trading key. They are coming soon and are not on `https://api.futuur.com`.
+
+  - [Session keys](/concepts/session-keys#api-trading-keys): `purpose: "api"`, who holds the key, the 180-day default lifetime, up to 5 live keys per Safe counted apart from browser sessions, and never evicted by browser sessions.
+  - [Sign orders with a session key](/guides/session-keys): `purpose` and `label` on prepare and create, `GET /me/session-delegations/` to list live keys, revoking an API trading key, and the new `purpose`, `label`, and `created_at` response fields.
+  - [Get your API keys](/guides/get-api-keys) and [On-chain trading](/concepts/on-chain-trading): the "Trade from a bot without your wallet key" path.
+  - [Errors](/errors): `api_trading_key_limit`, `session_purpose_invalid`, and `session_label_invalid`.
+</Update>
+
+<Update label="2026-11-18" description="WebSocket gateway, Pusher deprecated (action required before 2027-03-18)" tags={["WebSocket", "API", "Action required"]}>
+  Futuur's own WebSocket gateway is live at `wss://realtime.futuur.com/v1`. **Pusher is deprecated.** It keeps working unchanged until **2027-03-18**. On that date Futuur stops delivering realtime data to API users through Pusher, and only the gateway delivers it.
+
+  - The gateway carries the same channels, event names, and payloads as Pusher, plus a per-channel sequence number on every message, a snapshot of the latest state when you subscribe, and resume after a reconnect with `since`. See the [WebSocket overview](/api-reference/websocket/overview), including "Migrating from Pusher".
+  - New endpoint `POST /v2.0/realtime/auth/` (also `/v1.5/realtime/auth/`) returns a token, valid for 5 minutes, for your own `private-user-{id}` channel on the gateway. It replaces `POST /pusher/auth/` for the gateway. See [WebSocket authorization](/api-reference/websocket/authorization).
+  - `price-change`, `new-market`, `live-data-update`, and `new-comment` are now also sent to `event-{event_id}`, with the same payload as on `event`. The global `event` channel keeps everything it had, so you can subscribe to just the events you show.
+  - Payloads and event names are unchanged.
+  - The docs lead with the gateway: the [WebSocket overview](/api-reference/websocket/overview), [authorization](/api-reference/websocket/authorization), [channels and events](/api-reference/websocket/channels-and-events), [Errors](/errors), the [introduction](/introduction), and [Reading the order book](/guides/reading-the-order-book).
+</Update>
+
+<Update label="2026-11-18" description="Session keys (coming soon)" tags={["API", "Docs", "Coming soon"]}>
+  Documented session keys: the Safe owner signs one delegation, then a throwaway key signs Web3 orders. They are coming soon and are not on `https://api.futuur.com`, so the endpoints are documented in a guide and not in the API reference.
+
+  - [Session keys](/concepts/session-keys): what a session key is, what it can and cannot do, lifetime, limits (per-order cap, rolling budget, price guard), revoking, security notes, and how the website uses it.
+  - [Sign orders with a session key](/guides/session-keys): `POST /me/session-delegations/prepare/`, `POST /me/session-delegations/`, `GET /me/session-delegations/active/`, `DELETE /me/session-delegations/{id}/`, signing orders with the session key, and a Python example.
+  - [Errors](/errors): the five `session_*` order codes and the codes returned while creating a session.
+</Update>
+
+<Update label="2026-11-03" description="Phase-one accuracy pass" tags={["Docs", "Coming soon"]}>
+  Brought the docs in line with production, and the coming-soon on-chain pages in line with the phase-one build. At the time, on-chain trading stayed tagged Coming soon.
+
+  - Fixed: the Python example in [Authentication](/authentication) used `datetime.utcnow().timestamp()`, which sends a timestamp off by the machine's UTC offset. It now uses `int(time.time())`.
+  - Changed: matching is best price first, user or AMM. A resting user order wins only at an equal price. See [Orders](/concepts/orders#matching).
+  - Changed: common errors for on-chain orders include an ask larger than the position, because on-chain shares settle in 0.01 steps.
+  - Added: `time_in_force` (`gtc` default, `ioc`) on [Create order](/api-reference/orders/create). It was live and undocumented.
+</Update>
+
+<Update label="2026-10-27" description="Inventory merge (coming soon)" tags={["API", "Docs", "Coming soon"]}>
+  Documented the complete-set merge so API callers can prepare. It is not on `https://api.futuur.com` yet, so it is a guide and not an API reference page. Overlapping long and short shares on one market return collateral at 1 per set. Split-before-quoting is documented only and is not implemented.
+
+  - [Merge a complete set](/guides/merge-complete-set): `GET` and `POST /v2.0/inventory-merges/`, who may call, and the error codes. A resolved market is redeemed, not merged.
+  - [Split before quoting](/guides/split-before-quoting): split collateral into a YES+NO set before quoting. Phase one covers the merge half only.
+</Update>
+
+<Update label="2026-09-18" description="Conditional tokens (coming soon)" tags={["Docs", "Coming soon"]}>
+  Documented the coming-soon ERC-1155 outcome-token model (binary and exclusive events with three or more markets). At the time, production settled by HMAC-authenticated ledger only.
+
+  - [Conditional tokens](/concepts/conditional-tokens): two rails, Yes/No ERC-1155 tokens, convert, match shapes, and resolution.
+  - [On-chain trading](/concepts/on-chain-trading): complementary both-buy is per condition, and the settlement table separates first-cutover collateral from later outcome tokens.
+</Update>
+
+<Update label="2026-09-08" description="On-chain trading (coming soon)" tags={["Docs", "Coming soon"]}>
+  Documented the coming-soon on-chain builder flow. At the time, production remained HMAC-only with ledger settlement.
+
+  - [Get your API keys](/guides/get-api-keys): two credentials (HMAC pair and owner wallet), the Settings path, and wallet-signed `POST /v2.0/api-keys/derive/`.
+  - [On-chain trading](/concepts/on-chain-trading): CLOB matching, complementary both-buy, and on-chain settlement.
+  - [Place an on-chain order](/guides/on-chain-first-order): enable trading, get a signing context, sign `LimitOrderIntent`, create.
+  - Navigation: a new On-chain trading group, and the keys guide under Get Started and Guides.
+  - Cross-links and Coming soon notes added to the introduction, [Authentication](/authentication) (with a case-sensitive HMAC sort warning), [Orders](/concepts/orders), [Currencies](/concepts/currencies), [Create order](/api-reference/orders/create), and [Safe wallet](/api-reference/me/safe).
+</Update>
+
+<Update label="2026-07-10" description="Inline API URLs in examples" tags={["Docs"]}>
+  Examples now use the literal base URL `https://api.futuur.com/v2.0` instead of `{apiUrl}` template tags, because Mintlify does not interpolate imported constants inside code fences. All API reference pages, guides, [Authentication](/authentication), and the [introduction](/introduction) use versioned URLs.
+</Update>
+
+<Update label="2026-07-10" description="Realtime reference synced with the API schema" tags={["WebSocket", "Docs"]}>
+  Added the Pusher channel and event catalog, private channel HMAC authorization, and payload reference, aligned with the OpenAPI `Websocket` tag. The reference now lives under Realtime in the API Reference tab. The introduction links to it, and [Reading the order book](/guides/reading-the-order-book) gained a realtime section.
+</Update>
+
+<Update label="2026-06-25" description="Sync with the live API schema" tags={["API"]}>
+  ### Added
+
+  - [Event tax](/api-reference/events/get-tax): `GET /events/{id}/get_tax/`. No authentication.
+  - [Order book](/api-reference/markets/order-book): `GET /markets/{id}/book/`. It replaces the removed event-scoped order book endpoint.
+  - [Batch update orders](/api-reference/orders/batch-update): `POST /orders/batch-update/`. Updates 1 to 20 open limit orders in one request, with an optional `Idempotency-Key`.
+  - [Rebates and taker fees](/api-reference/wagers/rebates): `GET /wagers/rebates/`, with optional `date` and `event` filters.
+
+  ### Removed
+
+  - `GET /events/{id}/live_data/` was removed from the API. Live events use `live=true` on the list plus polling of retrieve.
+  - `GET /events/{id}/order_book/` was replaced by `GET /markets/{id}/book/`.
+
+  The order book examples in [Placing a bet](/guides/placing-a-bet), [Selling a position](/guides/selling-a-position), and [Reading the order book](/guides/reading-the-order-book) use the new endpoint.
+</Update>
+
+<Update label="2026-06-02" description="Wager schema alignment" tags={["API", "Docs"]}>
+  - [List wagers](/api-reference/wagers/list) and [Retrieve wager](/api-reference/wagers/retrieve) now match the `WagerList` and `WagerDetail` schemas. Invented fields were removed.
+  - [Event wagers](/api-reference/events/wagers) documents a non-paginated array response.
+  - [Wagers](/concepts/wagers) gained the `cancelled` status.
+  - The guides use `long` and `short` for `position`, and the order book array key is `bid`.
+</Update>
+
+<Update label="2026-05-29" description="Sync with the live API schema" tags={["API"]}>
+  ### Added
+
+  - `GET /events/{id}/live_data/` for live markets (removed again on 2026-06-25).
+  - [`GET /me/balances/`](/api-reference/me/balances): per-currency balances, with an optional `?currency=` filter.
+
+  ### Changed
+
+  - [List events](/api-reference/events/list) documents the `pagination` wrapper and the `EventList` fields. [Retrieve event](/api-reference/events/retrieve) matches `EventDetail`.
+  - Events use `resolution_mode` (`exclusive` or `non_exclusive`).
+  - [Account information](/api-reference/me/information) documents `wallet` (keyed by currency) and `email_confirmed` in place of flat balance fields.
+  - [List orders](/api-reference/orders/list) and [List wagers](/api-reference/wagers/list) use the `pagination` object with `total`, `next`, `previous`, `page_size`, and `offset`.
+  - [My ranking](/api-reference/me/ranking) returns a single `ranking` field.
+</Update>
+
+<Update label="2026-05-13" description="Sync with API v2.0" tags={["API"]}>
+  ### Added
+
+  - [Related events](/api-reference/events/related-events): `GET /events/{id}/related_events/`. No authentication.
+  - [Safe wallet](/api-reference/me/safe): `POST /me/safe/` with `safe_address` and `chain_id`.
+  - [Batch create orders](/api-reference/orders/batch-create): `POST /orders/batch/`. 1 to 20 limit orders per request, with `Idempotency-Key` and per-item results.
+  - [Batch cancel orders](/api-reference/orders/batch-cancel): `POST /orders/batch-cancel/`, with per-item results.
+  - [Cancel all orders](/api-reference/orders/cancel-all): `POST /orders/cancel-all/`, optionally scoped by `event` or `market`. It returns `canceled_order_ids` and `processing_order_ids`.
+
+  ### Changed
+
+  - The `position` enum is `long` and `short`. It was `l` and `s`.
+  - [Create order](/api-reference/orders/create) documents the optional `Idempotency-Key` header. A repeat POST with the same body returns the stored response.
+  - [Event actions](/api-reference/events/actions) documents `aggregate_by_orders` (default `true`).
+  - The order book arrays are `bid` and `ask`, and each level documents `total_fees` and `cumulative_fees`.
+</Update>
+
+<Update label="Before 2026-11-18" description="Market-maker and quoting support" tags={["WebSocket", "Action required"]}>
+  ### Breaking: `order-book-update` is now top-of-book per market
+
+  The legacy refetch ping (`{ endpoint, question, currency }`) is removed. `order-book-update` on `event-{event_id}` now carries absolute top-N bid and ask levels for the affected market, one message per market. The separate `order-book-delta` event name was dropped: use `order-book-update` only.
+
+  ```diff
+    channel.bind("order-book-update", function (data) {
+  -   // data = { endpoint: "book", question: <id>, currency: "USDC" }
+  -   refetchOrderBook(data.question, data.currency);
+  +   // data = { market_id, event_id, currency, currency_mode, top_n, ask[], bid[], timestamp }
+  +   applyTopOfBook(data.market_id, data.bid, data.ask);
+    });
+  - channel.bind("order-book-delta", ...); // removed
+  ```
+
+  Full-book snapshots stay disabled because of size limits. For depth beyond top-N, call the REST [order book](/api-reference/markets/order-book).
+
+  ### Added
+
+  - `best-prices-change` is also sent on `event-{event_id}`, with the same payload as on the global `event` channel.
+  - `market-status-change` on `event` and `event-{event_id}` reports tradability flips: `status`, the bet window, and a market's `disabled`.
+  - `order-update` acknowledges create and open with `pending` and `open`, in addition to fill, cancel, and expire.
+  - `position-update` on `private-user-{id}` reports inventory when wager shares change.
+
+  ### Migration checklist
+
+  - Update `order-book-update` handlers to the top-of-book payload, and remove any `order-book-delta` bindings.
+  - Optionally subscribe to `best-prices-change` on `event-{event_id}`.
+  - Optionally bind `market-status-change` to gate quoting.
+  - Optionally handle `order-update` with `status: pending` or `open` as create acknowledgements.
+  - Optionally bind `position-update` for inventory sync.
+
+  | Channel | Events |
+  |---|---|
+  | `event` | `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, `new-comment` |
+  | `event-{event_id}` | `order-book-update` (top-N per market), `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, `new-comment` |
+  | `private-user-{user_id}` | `balance-change`, `deposit-success`, `order-update`, `position-update` |
+</Update>
+
+<Update label="Earlier" description="Event-centric realtime rename" tags={["WebSocket", "Action required"]}>
+  Realtime messaging was reorganized around events (a question) instead of markets (an outcome). Private user channels are unchanged.
+
+  ### Breaking
+
+  - The public channel `market` was renamed `event`. The event names are unchanged: `best-prices-change`, `price-change`, `new-market`, `live-data-update`, and `new-comment`. Their payloads are unchanged too, except `price-change`.
+  - The order-book channel `order-book-{question_id}-{currency_mode}` became one channel per event: `event-{event_id}`.
+- The `price-change` payload was slimmed and some fields were renamed: `outcomes` is now `markets`, `wagers_count` is now `wagers_count_play_money`, and `wagers_count_canonical` is now `wagers_count_real_money`. The top-level fields `status_display`, `last_wager_play_money`, `last_wager_real_money`, `action`, and `affected_orders` were removed, and so was the per-market `shares`. See [Channels and events](/api-reference/websocket/channels-and-events#price-change).
+
+  ```diff
+  - var channel = pusher.subscribe("market");
+  + var channel = pusher.subscribe("event");
+
+  - pusher.subscribe("order-book-" + questionId + "-" + currencyMode);
+  + pusher.subscribe("event-" + eventId);
+  ```
+
+  ### Removed
+
+  - Per-side depth deltas on the old `market` channel.
+  - `order-book-snapshot` (full-book payload). It is not emitted because of size limits.
+  - The refetch-only ping `{ endpoint, question, currency }`. Top-N `order-book-update` replaced it.
+
+  ### Unchanged
+
+  - Private channel `private-user-{user_id}` and its events `balance-change`, `deposit-success`, and `order-update`: names, payloads, and authorization.
+  - `POST /pusher/user-auth/` and `POST /pusher/auth/`.
+  - `test-channel`. Nothing is published on it, and you can subscribe to it to test a connection.
+</Update>

@@ -1,9 +1,13 @@
 ---
 title: "Errors"
-description: "Error response format, HTTP statuses, and every error code the order and wallet endpoints return."
+description: "Error response format, HTTP statuses, and every error code the API returns, grouped by area with what your client should do."
 ---
 
-All API errors use one JSON shape. Read the HTTP status first, then `errors[].code`.
+All API errors use one JSON shape. Read the HTTP status first, then `errors[].code`. Each table below lists the status, the code, what causes it, and what your client should do.
+
+<Tip>
+  Not sure whether to resend a request after an error or a timeout? See [Retries after a timeout or a 5xx](/api-conventions#retries-after-a-timeout-or-a-5xx).
+</Tip>
 
 ## Response format
 
@@ -29,6 +33,12 @@ All API errors use one JSON shape. Read the HTTP status first, then `errors[].co
 
 One response can hold several entries, for example one per invalid field.
 
+A few responses differ slightly:
+
+- `POST /api-keys/derive/` sends `type: "client_error"` even for a `400`.
+- A `426` for a retired API version carries extra top-level keys. See [Authentication and limits](#authentication-and-limits).
+- Batch endpoints answer `200` and report failures per item. See [Order validation](#order-validation).
+
 ### On-chain order errors look different
 
 Errors raised by the signed-order checks are sent as a `400` with **two** entries. The first carries the message. The second has `attr: "code"` and puts the code in `detail`. Both entries have `code: "invalid"`.
@@ -53,6 +63,8 @@ Errors raised by the signed-order checks are sent as a `400` with **two** entrie
 
 To read the code of a `400`, look for the entry with `attr == "code"` and take its `detail`. Some on-chain errors have no such entry; match those on the message entry (`attr == "detail"`).
 
+A few `403` refusals on the Safe and on-chain order paths use the same two-entry layout, with `code: "permission_denied"` on both entries. The code is again the `detail` of the entry whose `attr` is `"code"`.
+
 ```python python
 def onchain_code(response_json):
     for error in response_json.get("errors", []):
@@ -65,21 +77,44 @@ def onchain_code(response_json):
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
-| 401 | `authentication_failed` | Any HMAC failure: unknown key, wrong signature, bad or stale `Timestamp` | Check the [signing rules](/authentication). Sync your clock |
+| 401 | `authentication_failed` | Any HMAC failure: unknown key, wrong signature, bad or stale `Timestamp`. The check runs only when the request carries the `HMAC` header, so a bad `Key` on its own is treated as no credentials | Check the [signing rules](/authentication). Sync your clock |
 | 401 | `not_authenticated` | No credentials, or the `HMAC` / `Key` header is missing | Send all three headers |
-| 403 | `permission_denied` | The action is closed to API keys (`POST /me/safe/`) | Do it signed in with your wallet in the web app |
-| 403 | `UserUnconfirmedEmail` | The account email is not confirmed | Confirm the email, then retry |
+| 403 | `permission_denied` | The action is closed to API keys (`POST /me/safe/`), or the account may not do it | Do it signed in with your wallet in the web app |
+| 403 | `UserUnconfirmedEmail` | The account email is not confirmed. `POST /orders/` and the single-order update and cancel also return this, instead of `401`, when you send no auth headers at all | Confirm the email, then retry. Check that all three headers are sent |
 | 404 | `not_found` | The object does not exist, is not yours, or is not in a state the endpoint acts on | See the endpoint page |
-| 409 | `idempotency_key_in_progress` | The same `Idempotency-Key` request is still running | Wait for the first response |
-| 429 | `throttled` | A [rate limit](/rate-limits) was exceeded | Wait `Retry-After` seconds |
+| 409 | `idempotency_key_in_progress` | The same `Idempotency-Key` request is still running | Wait, then send the same request again. See [Idempotency keys](/api-conventions#idempotency-keys) |
+| 426 | `deprecated_api_version` | The path starts with a retired version: `/v1/`, or `/v1.1/` to `/v1.4/`. The body also has `requested_version`, `current_version`, `documentation_url`, `swagger_ui_url`, `schema_url`, and `api_base_url`, and the response has a `Link` header to the documentation | Use `https://api.futuur.com/v2.0`. See [Versioning](/api-conventions#versioning) |
+| 429 | `throttled` | A [rate limit](/rate-limits) was exceeded. The `detail` also names the wait | Wait `Retry-After` seconds. The request was not processed |
 | 403 | `WithdrawalPromoCodeLocked` | `POST /withdrawals/request/` asks for promo code credit that is still locked. The `detail` reads `<amount> of your balance is promo code credit. You need <n> more resolved bets before you can withdraw it.` | Withdraw only the unlocked part of the balance, or wait until you have placed the bets the message asks for |
-| 503 | `trading_halted` | Trading is paused for everyone | Poll `GET /trading-status/` and retry when `trading_halted` is `false` |
+| 503 | `trading_halted` | Trading is paused for everyone, or for your account. Nothing was created | Poll `GET /trading-status/` and retry when `trading_halted` is `false`. Cancels still work |
 | 503 | `site_maintenance` | Futuur is in maintenance and the whole API is paused. A few routes stay up, for example `GET /trading-status/`. The response has a `Retry-After: 30` header and `attr: null`. The `detail` is the maintenance message, or `Futuur is down for maintenance.` | Wait the number of seconds in `Retry-After`, then retry. Do not retry in a tight loop |
 | 503 | `RealMoneyGeoUnavailable` | A real-money action that checks your country, such as a deposit or a real-money bet, could not be checked because Futuur cannot determine your country right now. `detail`: `We could not verify your location right now. Please try again in a minute.` Play money is not affected | Retry in a minute |
+| 503 | `database_conflict` | The request lost a race with another request in the database. `Retry-After: 2`. Part of it may already be saved, and the `detail` says so | For an order, list your orders first. Then retry after the wait |
+
+## Request validation
+
+These come from the request parser and the field checks. They apply to every endpoint that takes input.
+
+| Status | Code | `attr` | Cause | What to do |
+|---|---|---|---|---|
+| 400 | `required` | field | A required field is missing | Send it |
+| 400 | `null` | field | The field does not accept `null` | Send a value, or omit the field |
+| 400 | `blank` | field | An empty string where a value is needed | Send a value |
+| 400 | `invalid` | field | Wrong type or format: a non-numeric number, a malformed date or time. Also an `offset` above `10000` (`attr: "offset"`), see [Pagination](/api-conventions#pagination) | Fix the value. See [number and date formats](/api-conventions#number-and-date-formats) |
+| 400 | `invalid_choice` | field | A value outside the allowed list, for example `time_in_force` other than `gtc` or `ioc`, or an unknown `currency` | Use one of the values on the endpoint page |
+| 400 | `does_not_exist` | field | The ID in the field does not exist or is not visible to you, for example `market` | Check the ID |
+| 400 | `max_length`, `min_length` | field | A string is too long or too short | Shorten or lengthen it |
+| 400 | `max_value`, `min_value` | field | A number is outside its range | Stay in range |
+| 400 | `max_digits`, `max_decimal_places`, `max_whole_digits` | field | A decimal has too many digits. A `price` has at most 2 decimals | Round before you send |
+| 400 | `not_a_list`, `empty`, `incorrect_type` | field | A list or object field has the wrong shape | Match the endpoint page |
+| 400 | `parse_error` | `null` | The body is not valid JSON, or does not match its content type | Fix the body |
+| 405 | `method_not_allowed` | `null` | The path does not accept this HTTP method | Check the endpoint page |
+| 406 | `not_acceptable` | `null` | The `Accept` header asks for a format the API does not serve | Accept `application/json` |
+| 415 | `unsupported_media_type` | `null` | The `Content-Type` is not JSON, form-encoded, or multipart | Send `application/json` or `application/x-www-form-urlencoded` |
 
 ## Wallet-derived API keys
 
-Returned by `POST /api-keys/derive/`.
+Returned by `POST /api-keys/derive/`. The body uses `type: "client_error"` for every status here.
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
@@ -88,42 +123,46 @@ Returned by `POST /api-keys/derive/`.
 | 400 | `api_key_derive_address_mismatch` | The signature recovers to a different address than `address` | Sign with the owner key. Use chain ID `8453` and the [version 2 message](/guides/get-api-keys) |
 | 400 | `api_key_derive_replay` | The same `timestamp` and `nonce` were already used | Change `nonce` or wait a second |
 | 400 | `api_key_derive_signer_unknown` | No Futuur account has this wallet address | Sign in with the wallet once in the web app |
-| 400 | `api_key_derive_site_required` | You signed the version 1 message, which is not accepted | Sign the version 2 message, with `site` |
+| 400 | `api_key_derive_site_required` | Futuur accepts only the version 2 message and you signed version 1. Version 1 is accepted until Futuur turns this on | Sign the version 2 message, with `site` |
 | 400 | `api_key_derive_wrong_chain` | `chain_id` is not the chain Futuur runs on | Leave `chain_id` out |
 | 403 | `api_key_derive_disabled` | Wallet derive is not available | Create keys in **Settings** → **API keys** |
 | 403 | `api_key_derive_user_inactive` | The account is not active | Contact Futuur |
-| 403 | `public_api_access_blocked` | API access is blocked for the account | Contact Futuur |
+| 403 | `public_api_access_blocked` | Wallet derive is blocked for this account. It does not stop HMAC requests with a key you already hold | Contact Futuur |
 
 ## Order validation
 
-Returned by `POST /orders/` before any signature check. In batch endpoints the same errors appear inside each item's `errors` instead of as an HTTP error.
+Returned by `POST /orders/` before any signature check. In `POST /orders/batch/` and `POST /orders/batch-update/` the same errors appear inside each item instead of as an HTTP error: the batch answers `200`, and a failed item has `success: false`, an `errors` value (a message, or an object keyed by field), and sometimes a `code`. A failure that comes from a permission-style error carries the message only, so match those on the text. The [batch create reference](/api-reference/orders/batch-create) has the item shape.
 
 | Status | Code | `attr` | Cause | What to do |
 |---|---|---|---|---|
-| 400 | `required`, `invalid`, `invalid_choice`, `null` | field | A field is missing or malformed, for example a price with more than 2 decimals or outside the allowed digits | Fix the field |
-| 400 | `InvalidShares` | `shares` | `shares` is not greater than `0.02` | Send more than 0.02 shares |
-| 403 | `InvalidShares` | `shares` | `shares` is missing | Send `shares` |
+| 400 | `required`, `invalid`, `invalid_choice`, `null`, `does_not_exist` | field | A field is missing or malformed, for example a price with more than 2 decimals or outside the allowed digits. See [Request validation](#request-validation) | Fix the field |
+| 400 | `InvalidShares` | `shares` | `shares` is `0.02` or less. The `detail` reads `shares must be greater than 0.02.` | Send more than 0.02 shares |
+| 403 | `InvalidShares` | `shares` | `shares` is missing, for example when you sent only `amount`. The `detail` reads `Invalid number of shares provided. Minimum: 0.02.` | Send `shares`, greater than 0.02 |
+| 400 | `invalid_choice` | `time_in_force` | `time_in_force` is not `gtc` or `ioc` (any letter case) | Send `gtc` or `ioc` |
 | 400 | `PriceRequired` | `price` | `time_in_force` is `ioc`, or `shares` is `"max"`, and `price` is missing | Send a price |
-| 400 | `InvalidSharesMax` | `shares` or `max_shares` | `shares: "max"` on a bid, `max_shares` without `shares: "max"`, or `max_shares` not above zero | Use `"max"` only on asks |
+| 400 | `InvalidSharesMax` | `shares` or `max_shares` | `shares: "max"` on a bid, `max_shares` without `shares: "max"`, or `max_shares` not above `0.02` | Use `"max"` only on asks |
 | 400 | `NoSellableShares` | `shares` | `shares: "max"` found nothing to sell | Nothing to do |
-| 403 | `OrderBookNotEnabled` | — | The event has no order book | Pick another event |
-| 403 | `MarketClosed` | — | The event or market is not open for trading | Stop quoting. Watch `market-status-change` |
-| 403 | `OutcomeDisabled` | — | The market is disabled, awaiting resolution | Stop quoting |
-| 403 | `InvalidPrice` | `price` | The price rounds to `0.00` or `1.00` | Use `0.01` to `0.99` |
-| 403 | `OrderBookMinAmountNotAllowed` | `amount` | The order is worth less than `0.01` | Increase shares or price |
-| 403 | `UserNotEnoughBalance` | `amount` | No account for the currency, or for `OOM` the Safe is not deployed or holds no OOM | For `OOM`, sign in on the website once and check `GET /me/balances/?currency=OOM` |
-| 403 | `RealMoneyBetNotAllowed` | — | The event does not allow real money, or **Real money trading** is off for the API key | Turn it on in **Settings** → **API keys** |
-| 403 | `UserBlockedBets` | — | The account is blocked from trading | Contact Futuur |
+| 400 | `order_currency_closed` | `currency` | Futuur no longer accepts new orders in `USDT` or `USD`. This applies only after Futuur closes those currencies. The `detail` tells you to convert to `USDC` | Place the order in `USDC` |
+| 403 | `OrderBookNotEnabled` | null | The event has no order book | Pick another event |
+| 403 | `MarketClosed` | null | The event or market is not open for trading | Stop quoting. Watch `market-status-change` |
+| 403 | `OutcomeDisabled` | null | The market is disabled, awaiting resolution | Stop quoting |
+| 403 | `InvalidPrice` | `price` | A bid priced at `1.00` | Use `0.01` to `0.99` |
+| 403 | `OrderBookMinAmountNotAllowed` | `amount` | The order is worth less than `0.01`. The `detail` ends with the minimum | Increase shares or price |
+| 403 | `UserNotEnoughBalance` | `amount` | A real-money bid is larger than your balance, you have no account for the currency, or for `OOM` the Safe is not deployed or holds no `OOM` | Fund the account, or reduce the size. For `OOM`, sign in on the website once and check `GET /me/balances/?currency=OOM` |
+| 403 | `RealMoneyBetNotAllowed` | null | The event does not allow real money, or real money trading by API key is off for your account (`public_api_real_money_enabled` in [`GET /me/`](/api-reference/me/information) is `false`) | Turn on **Real money trading** in **Settings** → **API keys** |
+| 403 | `trading_staff_only` | null | Real-money orders are closed to ordinary accounts during a limited window. `detail`: `Real money trading is open only to staff accounts for now. Play money trading is available.` | Trade `OOM`, or retry when Futuur reopens real money |
+| 403 | `UserBlockedBets` | null | The account is blocked from placing real money orders (`block_bets` in [`GET /me/`](/api-reference/me/information) is `true`) | Contact Futuur |
 | 403 | `OrderBookNotWagerForAsk` | `shares` | An ask without an open position on that market and side | Check `GET /wagers/` |
 | 403 | `OrderBookNotEnoughSharesForAsk` | `shares` | The ask is larger than the position. Unsettled sales are subtracted | Sell fewer shares |
-| 403 | `OrderBookConflictingOrders` | — | Your open asks already reserve those shares | Cancel them, or send `cancel_conflicting_orders: true` |
+| 403 | `OrderBookConflictingOrders` | null | Your open orders conflict with this one. On an ask, your open asks already reserve those shares. On a real-money bid, your open bids already need the balance | Cancel them, or send `cancel_conflicting_orders: true` |
 | 403 | `OrderBookInvalidAmount` | `amount` | You sent `amount` and it no longer matches the book | Omit `amount`, or requote |
-| 403 | `MakerOnlyOrder` | — | A `post_only` order, or an account that may only place resting orders: the order would cross, has no price, or is `ioc` | Send a priced `gtc` order that does not cross |
-| 503 | `IOCUnavailable` | — | An `ioc` order could not finish matching inside the request. When the order was saved, the `detail` names its ID, status, and filled shares | Look it up in `GET /orders/` before you send it again. For `OOM`, use a new signing context |
+| 403 | `OrderBookNoMatchingOrders` | null | A market order (no `price`) found no liquidity. The order was canceled | Send a priced order, or wait for liquidity |
+| 403 | `MakerOnlyOrder` | null | A `post_only` order, or an account that may only place resting orders: the order would cross, has no price, or is `ioc` | Send a priced `gtc` order that does not cross |
+| 503 | `IOCUnavailable` | null | An `ioc` order could not finish matching inside the request. When the order was saved, the `detail` names its ID, status, and filled shares | Look it up in `GET /orders/` before you send it again. For `OOM`, use a new signing context |
 
 ## On-chain order errors
 
-Returned by `POST /orders/` for play money (`OOM`) orders, in the [two-entry form](#on-chain-order-errors-look-different). All are `400`.
+Returned by `POST /orders/` for play money (`OOM`) orders, in the [two-entry form](#on-chain-order-errors-look-different). All are `400` unless the table says otherwise.
 
 ```json 400 Bad Request
 {
@@ -148,11 +187,13 @@ Returned by `POST /orders/` for play money (`OOM`) orders, in the [two-entry for
 | `order_intent_signature_required` | An `OOM` order, bid or ask, has no `order_intent_signature` | [Sign a `LimitOrderIntent`](/guides/on-chain-first-order) |
 | `price_required` | A signed market order (`price: null`). An intent signs a price | Send a price with `time_in_force: "ioc"` |
 | `order_intent_expired` | `order_intent_expiry` is in the past | Fetch a new signing context and sign again |
-| `order_intent_nonce_stale` | The signed nonce was already used by another order on this Safe | Fetch a new signing context and sign again |
+| `order_intent_nonce_stale` | The signed nonce was already used by another order on this Safe | Fetch a new signing context and sign again. If you are resending after a timeout, list your orders first |
 | `order_intent_nonce_not_issued` | `order_intent_nonce` is higher than the Safe's next nonce | Use the `nonce` from the signing context |
 | `max_usdc_raw_too_low` | The signed `maxUsdcRaw` is below what the order needs now. The book moved | Fetch a new signing context and sign again |
 | `insufficient_onchain_available` | The Safe balance, minus what your other open bids on this market reserve, does not cover this bid | Fund the Safe, cancel bids, or reduce size |
-| `trading_not_enabled` | The pool has no allowance and no approval was supplied. Also the code of every `POST /me/safe/enable-trading/` failure | [Enable trading](/api-reference/me/safe#enable-trading) |
+| `account_excluded_from_onchain` | `403`. Some platform-operated accounts cannot trade on chain. `detail`: `This account is excluded from on-chain trading. It cannot place on-chain orders.` | Use another account |
+
+A bid without an approval operation is accepted at create. The approval is checked when the order matches, so `trading_not_enabled` is not returned by `POST /orders/`. It comes only from `POST /me/safe/enable-trading/`. See [Safe wallet and relay errors](#safe-wallet-and-relay-errors).
 
 On-chain errors without a code entry:
 
@@ -168,6 +209,36 @@ On-chain errors without a code entry:
 <Tip>
   After any failed create, fetch a new signing context before you sign again. Do not reuse the previous nonce or `maxUsdcRaw`.
 </Tip>
+
+<Note>
+  **Coming soon.** When real money (`USDC`) settles on chain, a signing-context request for a real-money order from an account that still holds balances, bets, or orders in other currencies is refused with the code `conversion_required` (`400`, on `currency`). `POST /orders/` does not return this code. The `detail` tells you to move the balance to `USDC` first. It does not apply to play money.
+</Note>
+
+## Order engine errors
+
+<Note>
+  **Coming soon.** These apply to events that run on the new matching engine, which is not live yet. They are listed so your client can handle them from day one.
+</Note>
+
+| Status | Code | Cause | What to do |
+|---|---|---|---|
+| 503 | `OrderEngineUnavailable` | The engine could not be reached. The order was not placed (a cancel was not applied) | Retry after a short wait |
+| 503 | `OrderOutcomeUnknown` | The order reached the engine, but the answer did not come back. It may be placed, and it may have traded. The `detail` names the order ID | **Do not send it again.** Look the order up by ID in `GET /orders/` |
+| 403 | `OrderRejectedByEngine` | The engine refused the order. The `detail` reads `The order was rejected: <reason>.` | Read the reason, fix the order, send a new one |
+
+## Safe wallet and relay errors
+
+Returned by the [Safe wallet endpoints](/api-reference/me/safe).
+
+| Status | Code | Cause | What to do |
+|---|---|---|---|
+| 403 | `safe_staff_only` | Safe wallets are not open to your account yet. Two-entry form. `detail`: `Safe wallets are open only to staff accounts for now.` | Wait until Safe wallets open to all accounts |
+| 403 | `account_excluded_from_onchain` | The account is excluded from on-chain trading. Two-entry form | Use another account |
+| 403 | `permission_denied` | `POST /me/safe/` called with an API key | Register the Safe signed in with your wallet |
+| 400 | `trading_not_enabled` | Any `POST /me/safe/enable-trading/` failure (the code is in the two-entry form). Read the message | See [Enable trading](/api-reference/me/safe#enable-trading) |
+| 400 | message only | A relay or registration check failed, for example `This UserOperation is not allowed through the relay` | See [Relay](/api-reference/me/safe#relay) |
+| 503 | `paymaster_busy` | The paymaster or bundler is busy. `Retry-After` has the wait. On `POST /me/safe/pimlico-rpc/` the body is JSON-RPC shaped: `{"error": {...}}` | Retry after the wait. Nothing was sent |
+| 202 | `submission_unknown` | `POST /me/safe/submit-user-operation/`: a UserOperation was sent and the network did not confirm it. The body has `userOperationHash`, `status` and `code` set to `submission_unknown`, and a `detail`. On `POST /me/safe/pimlico-rpc/` it is a `503` with a JSON-RPC error. It may still go through. No `Retry-After` | **Do not send it again.** Read the receipt with `GET /me/safe/user-operation-receipt/` |
 
 ## Session key errors
 
@@ -194,16 +265,42 @@ Returned by `POST /me/session-delegations/prepare/` and `POST /me/session-delega
 | `session_cap_invalid` | `max_maker_amount` is zero or above the per-order cap | Send the `maxMakerAmount` from prepare |
 | `session_nonce_invalid` | `nonce` is not higher than every nonce used for this Safe, or the nonce or key is already registered | Prepare again |
 | `session_signature_invalid` | `owner_signature` is malformed, or does not recover to the Safe owner address | Sign the `eip712` from prepare, as returned, with the owner key |
+| `session_scope_invalid` | The delegation to sign could not be built from the values sent | Prepare again and sign the `eip712` as returned |
 | `session_purpose_invalid` | `purpose` is not `browser` or `api` | Send `browser` or `api` |
 | `session_label_invalid` | `label` is longer than 64 characters | Shorten the label |
 | `api_trading_key_limit` | `POST /me/session-delegations/` with `purpose: "api"`, and your Safe already has 5 live API trading keys | Revoke a key, then register again |
 
+## Conditional token errors
+
+<Note>
+  **Coming soon.** Conditional tokens are not live yet. See [Conditional tokens](/concepts/conditional-tokens). These codes come back in the [two-entry form](#on-chain-order-errors-look-different) as `400`.
+</Note>
+
+Returned by `POST /orders/` for an event that settles on conditional tokens:
+
+| Code | Cause | What to do |
+|---|---|---|
+| `ctf_rail_disabled` | Conditional-token trading is not enabled | Trade another event |
+| `ctf_not_ready` | The event or market has no on-chain token IDs yet | Wait, then retry |
+| `ctf_currency_unsupported` | On-chain events trade `OOM` only | Use `OOM` |
+| `exchange_order_required` | `exchange_order` is missing | Send the order you signed |
+| `ctf_order_malformed`, `ctf_order_mismatch` | `exchange_order` is malformed, or it does not match the market, side, price, or shares of the request | Sign the typed data from the signing context, unchanged |
+| `ctf_signature_invalid`, `ctf_signature_type` | The signature is not valid, or `signatureType` is not `2` (Safe owner) or `3` (session key) | Sign again with the right key |
+| `ctf_order_duplicate` | This signed order was already submitted | Check your orders |
+| `ctf_approval_required` | The exchange is not approved to move your tokens. `POST /orders/signing-context/` reports `needs_ctf_approval` | Approve, then retry |
+| `ctf_insufficient_balance`, `ctf_insufficient_shares` | The Safe holds too little `OOM` or too few outcome tokens for this order plus your open orders | Fund the Safe or reduce size |
+| `ctf_no_safe` | No deployed Safe on the chain | Register and deploy the Safe |
+| `ctf_price_invalid`, `ctf_shares_invalid` | The price is not within `0.01` to `0.99` with two decimals, or the order is smaller than `0.01` shares | Fix the values |
+| `ctf_exchange_unavailable`, `ctf_rpc_unavailable`, `ctf_session_unavailable` | A chain read or the exchange lookup failed | Retry after a short wait |
+
+The `/me/ctf/` endpoints also answer `400`: `ctf_claim_unavailable` and `ctf_convert_unavailable` on the `-context` calls, and `ctf_claim_failed` and `ctf_convert_failed` on the submit calls. The message says why.
+
 ## Cancel
 
-| Status | Code | Cause | What to do |
-|---|---|---|---|
-| 404 | `not_found` | `PATCH /orders/{id}/cancel/` on an order that is not yours, is already `filled`, `partial_filled`, or `canceled`, or whose event is no longer open | Treat as already closed. Confirm with `GET /orders/?status=...` |
-| 403 | `LimitOrderBeingProcessing` | The order is `processing` (being matched) | Retry shortly |
+| Status | Code | `attr` | Cause | What to do |
+|---|---|---|---|---|
+| 404 | `not_found` | `null` | `PATCH /orders/{id}/cancel/` on an order that is not yours, is already `filled`, `partial_filled`, or `canceled`, or whose event is no longer open | Treat as already closed. Confirm with `GET /orders/?status=...` |
+| 403 | `LimitOrderBeingProcessing` | `status` | The order is `processing` (being matched) | Retry shortly |
 
 Batch cancel and cancel-all report per-order results in a `200` response instead.
 
@@ -215,12 +312,19 @@ Batch cancel and cancel-all report per-order results in a `200` response instead
 
 ## Websocket authorization
 
-`POST /realtime/auth/` answers with a plain `{"detail": "..."}` body, not the format above: `400` when `channel` is missing, `401` without valid credentials, `403` for a channel that is not your own `private-user-{user_id}`, and `429` when you request tokens too often (30 per minute per user). The gateway reports its own errors in `error` frames. See [Errors](/api-reference/websocket/overview#errors) in the WebSocket overview.
+`POST /realtime/auth/` answers most failures with a plain `{"detail": "..."}` body, not the format above: `400` when `channel` is missing, `403` for a channel that is not your own `private-user-{user_id}`, and `503` when realtime is not configured. A request without valid credentials is refused first, in the standard format (`not_authenticated` or `authentication_failed`). A `429`, when you request tokens too often (30 per minute per user), also uses the standard format with code `throttled`. The gateway reports its own errors in `error` frames. See [Errors](/api-reference/websocket/overview#errors) in the WebSocket overview.
 
-The deprecated `POST /pusher/auth/` (Pusher delivery ends on 2027-03-18) answers the same way: `400` when `channel_name` or `socket_id` is missing, `401` without valid credentials, and `403` for a private channel that is not your own `private-user-{user_id}`.
+The deprecated `POST /pusher/auth/` (Pusher delivery ends on 2027-03-18) behaves the same way: `400` when `channel_name` or `socket_id` is missing and `403` for a private channel that is not your own `private-user-{user_id}`, both with a plain `{"detail": "..."}` body. `POST /pusher/user-auth/` takes `socket_id` (or `socketId`) and answers `400` without it, and `503` with `Pusher is not configured` when Pusher is not set up. Without valid credentials, all three endpoints answer in the standard format.
 
 ## Server errors
 
-A `5xx` with `type: "server_error"` means the request did not complete. For an order create, list your orders before retrying: the order may exist.
+A `5xx` with `type: "server_error"` means the request did not complete. For an order create, list your orders before retrying: the order may exist. The exceptions are the `503` codes that say nothing was done (`trading_halted`, `site_maintenance`).
+
+| Status | Code | Meaning | What to do |
+|---|---|---|---|
+| 500 | any | An unexpected failure. The `code` can be an internal name. Do not match on it | List your orders before you retry an order. Retry reads after a pause |
+| 502, 504 | none | The network edge did not get an answer in time. The body is not the JSON format above | Treat it as a timeout. See [Retries after a timeout or a 5xx](/api-conventions#retries-after-a-timeout-or-a-5xx) |
+| 503 | `trading_halted`, `site_maintenance`, `database_conflict`, `IOCUnavailable`, `paymaster_busy`, `RealMoneyGeoUnavailable` | See the tables above | Follow the table for each code |
+| 503 | `OrderOutcomeUnknown`, `submission_unknown` | The outcome is not known. `submission_unknown` is a `503` on `POST /me/safe/pimlico-rpc/`, and on `submit-user-operation` when Futuur could not work out the operation hash. Otherwise `submit-user-operation` answers `202` | **Do not resend.** Look the order or operation up first |
 
 A `503` with code `site_maintenance` or `RealMoneyGeoUnavailable` is temporary. Wait, then retry. See the [table above](#authentication-and-limits).

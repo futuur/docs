@@ -1,9 +1,11 @@
 ---
 title: 'Create order'
-description: 'Place a limit order on a prediction market outcome.'
+description: 'Place a limit order on a market.'
 ---
 
-Place an order on a specific market outcome. Set `price` between `0.01` and `0.99`. Use the default `time_in_force` (`gtc`) to rest on the book, or `ioc` to fill immediately and cancel the remainder.
+Place an order on a market. Set `price` between `0.01` and `0.99`. Use the default `time_in_force` (`gtc`) to rest on the book, or `ioc` to fill immediately and cancel the remainder. Add `post_only` to guarantee the order never takes liquidity.
+
+The order is matched after it is accepted. The response is the order as it stands then, usually `processing`. See [Order lifecycle](/concepts/orders#order-lifecycle) for what each status means and [Limits and validation](#limits-and-validation) for the size and price rules.
 
 ## Endpoint
 
@@ -24,7 +26,14 @@ POST https://api.futuur.com/v2.0/orders/
 ## Headers
 
 <ParamField header="Idempotency-Key" type="string">
-  Optional. A unique value chosen by the client for a logical operation. Replaying the same `POST` with the same key and the same body after a successful response returns the stored response without creating a duplicate order. A replay while the first request is still running returns `409`. A different body (for example, a new price) produces a different fingerprint, so requoting is not blocked.
+  Optional. A unique value chosen by the client for a logical operation, for example a UUID. Futuur remembers the key together with your account, your HMAC key, the path, and the exact request body.
+
+  - Replaying the same `POST` with the same key and the same body after a success returns the stored response, with the same status, and creates no second order. The response is kept for 24 hours.
+  - A replay while the first request is still running returns `409` with code `idempotency_key_in_progress`. Wait for the first response.
+  - Only successful responses (`2xx`) are stored. After an error, such as `429` or `503`, you can send the same key again.
+  - A different body, for example a new price, is a different request, so requoting is never blocked.
+  - The `Timestamp` and `HMAC` headers are not part of the match, so a retry signed with a new timestamp still replays.
+  - Without the header there is no duplicate protection. Futuur does not reject two identical orders sent close together.
 </ParamField>
 
 ## Request
@@ -32,7 +41,7 @@ POST https://api.futuur.com/v2.0/orders/
 Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoids float rounding.
 
 <ParamField body="market" type="integer" required>
-  The market (outcome) ID to place the order on.
+  The market ID to place the order on. The market must belong to an event with an order book that is open for trading.
 </ParamField>
 
 <ParamField body="side" type="string" required>
@@ -41,10 +50,12 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 
 <ParamField body="currency" type="string" required>
   Currency for the order. One of `USDC`, `USDT`, `USD`, or `OOM`.
+
+  Futuur can close new orders in `USDT` and `USD`. While they are closed, a create in either currency returns `400` with code `order_currency_closed`, and so does a replacement in [Batch update orders](/api-reference/orders/batch-update). You can still [cancel](/api-reference/orders/cancel) an order that is already resting in a closed currency. Orders in `USDC` and `OOM` are not affected.
 </ParamField>
 
 <ParamField body="shares" type="decimal | string" required>
-  Number of shares to buy or sell. Must be greater than `0.02`. In `OOM`, use at most two decimals: the signed intent counts shares in units of `0.01`.
+  Number of shares to buy or sell. Must be greater than `0.02` (the minimum is exclusive). Up to 20 decimals and fewer than 10 billion shares are accepted, and you also need the balance or the position to cover the order. In `OOM`, use at most two decimals: the signed intent counts shares in units of `0.01`.
 
   On an ask, the string `"max"` sells the shares you hold minus the shares reserved by your open asks. The resolved quantity is returned in `shares_requested`. `"max"` requires a `price`, is rejected on a bid (`InvalidSharesMax`), and returns `NoSellableShares` when there is nothing to sell. In `OOM`, **send an explicit share count**: the signed `sharesRaw` must equal the quantity `"max"` resolves to, which you cannot know for certain when you sign. A mismatch fails the signature check.
 
@@ -56,17 +67,17 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 </ParamField>
 
 <ParamField body="price" type="decimal">
-  Limit price as a probability, from `0.01` to `0.99`, in steps of `0.01`. A price with more than two decimals is rejected.
+  Limit price as a probability, from `0.01` to `0.99`, in steps of `0.01` (the tick size). A price with more than two decimals is rejected with `400`. Send only prices from `0.01` to `0.99`: a bid at `1.00` is rejected with `403` `InvalidPrice`.
 
-  `null` or omitted makes a market order. Market orders are rejected in `OOM`. Send a price with `time_in_force: "ioc"` instead.
+  `null` or omitted makes a market order. A market order takes whatever the book offers and never rests. If nothing on the book matches it, the request fails with `403` `OrderBookNoMatchingOrders`. Market orders are rejected in `OOM`. Send a price with `time_in_force: "ioc"` instead.
 </ParamField>
 
 <ParamField body="position" type="string" default="long">
-  Position direction. Use `long` to bet in favor of the outcome, or `short` to bet against it.
+  Position direction. Use `long` to bet in favor of the market, or `short` to bet against it.
 </ParamField>
 
 <ParamField body="time_in_force" type="string" default="gtc">
-  `gtc` (default): the order rests on the book until it is fully filled or canceled. `ioc` (immediate or cancel): the order fills right away at `price` or better, and any unfilled remainder is canceled. `ioc` requires a `price` and does not match your own resting orders.
+  `gtc` (default): the order rests on the book until it is fully filled or canceled. `ioc` (immediate or cancel): the order fills right away at `price` or better, and any unfilled remainder is canceled. `ioc` requires a `price` and does not match your own resting orders. The value is not case sensitive: `GTC` and `IOC` work. Any other value returns `400` with code `invalid_choice`.
 </ParamField>
 
 <ParamField body="post_only" type="boolean" default="false">
@@ -74,15 +85,27 @@ Send decimals as strings (`"0.42"`). It keeps the HMAC signature simple and avoi
 </ParamField>
 
 <ParamField body="expired_at" type="string">
-  ISO 8601 datetime after which the order no longer matches. `null` for none. For a signed order the API lowers it to the signed `expiry` if it is later or missing.
+  ISO 8601 datetime after which the order no longer matches. `null` for none. For a signed order the API lowers it to the signed `expiry` if it is later or missing. When the order ends because this time passed, its status reads `expired`. See [Expiration](/concepts/orders#expiration).
 </ParamField>
 
 <ParamField body="cancel_conflicting_orders" type="boolean" default="false">
-  When `true`, your open asks that reserve the shares this ask needs are canceled before the new order is placed. Without it, that case returns `OrderBookConflictingOrders`.
+  When `true`, your open orders that conflict with the new one are canceled before it is placed. For an ask, they are your open asks that reserve the shares it needs. For a real money bid, they are your open bids that your balance cannot cover together with the new one. Without it, both cases return `OrderBookConflictingOrders`.
 </ParamField>
 
 <ParamField body="amount" type="decimal">
-  Optional. Your expected total, used only as a cross-check. It does not size the order. Leave it out unless you want the create to fail when the book moved.
+  Optional. Your expected total, used only as a cross-check. It does not size the order. Leave it out unless you want the create to fail when the book moved: a total that no longer matches returns `OrderBookInvalidAmount`.
+</ParamField>
+
+<ParamField body="bet_location" type="string">
+  Optional free-text tag for where in your application the order came from. It does not change matching and is not returned.
+</ParamField>
+
+<ParamField body="sell_location" type="string">
+  Optional free-text tag like `bet_location`, for sell orders.
+</ParamField>
+
+<ParamField body="source" type="string">
+  Optional free-text tag for the integration that sent the order. It does not change matching and is not returned.
 </ParamField>
 
 ### Signed intent fields
@@ -111,6 +134,10 @@ A `USDC` order that carries these fields is accepted too. The signature is ignor
   The `chainId` from the signing context (`8453`, Base). Optional: it defaults to the active chain.
 </ParamField>
 
+<ParamField body="approval_user_operation" type="object">
+  A signed `approve` UserOperation for a bid, from before Enable trading existed. Do not send it: turn on trading instead. If you send it, `sender` must be your Safe and `signature` must be filled. See [Place an on-chain order](/guides/on-chain-first-order).
+</ParamField>
+
 The intent covers `market`, `side`, `position`, `price`, `shares`, the nonce, the expiry, and `maxUsdcRaw`. The order you send must match what you signed in every one of them, or the signature does not verify.
 
 A bid needs trading turned on for `OOM` once (a standing approval to the Pool). An ask does not.
@@ -118,6 +145,23 @@ A bid needs trading turned on for `OOM` once (a standing approval to the Pool). 
 <Warning>
   The nonce is one counter per Safe, and each accepted order uses the next value. Run **signing context → sign → create** one order at a time per Safe. Two orders signed from the same signing context cannot both be accepted. After any failed create, fetch a new signing context before you sign again.
 </Warning>
+
+## Limits and validation
+
+| Rule | Value |
+| --- | --- |
+| Price tick | `0.01`. More than two decimals returns `400`. |
+| Price range | `0.01` to `0.99`. Send nothing outside it. A bid at `1.00` returns `403` `InvalidPrice`. |
+| Minimum size | More than `0.02` shares. The minimum is exclusive. Too few shares returns `400` `InvalidShares`. A create with no `shares` returns `403` `InvalidShares`. |
+| Maximum size | Fewer than 10 billion shares per order, and no more than your balance (bid) or your position (ask) covers. There is no other cap. |
+| Minimum value | `0.01` in the order currency. It is checked on the part of the order that matches the book when you place it, up to your `price`: for a bid, the cost including the taker fee; for an ask, what you receive after the fee. A market order is checked on everything it would match. An order that only rests is not checked. An `amount` below `0.01` also fails. Below it returns `403` `OrderBookMinAmountNotAllowed`. |
+| Share precision | Up to 20 decimals. In `OOM`, at most 2. |
+| Create rate | Create, [batch create](/api-reference/orders/batch-create), and [batch update](/api-reference/orders/batch-update) share one limit of 30 requests a minute per account today. A batch counts as one request. It is a platform setting that can change. A `429` carries a `Retry-After` header. See [Rate limits](/rate-limits). |
+| Trading halt | While trading is halted, creates return `503` `trading_halted`. Cancels still work. |
+
+### Matching against your own orders
+
+An `ioc` order never trades against your own resting orders. A `gtc` or market order can match them, so two of your own orders can fill each other. To avoid that, cancel the resting order first, or place the new order with `time_in_force: "ioc"`. A `post_only` order is rejected rather than crossing your own resting order.
 
 ## Response
 
@@ -132,7 +176,7 @@ Returns `201 Created` with the order object. A `gtc` order is returned as `proce
 </ResponseField>
 
 <ResponseField name="market" type="object" required>
-  The market (outcome), as a nested object: `id`, `title`, `title_verbose`, `price`, `long_label`, `short_label`, `status`, `resolution`, and volume, liquidity, and depth figures. It is not a bare ID.
+  The market, as a nested object: `id`, `title`, `title_verbose`, `price`, `long_label`, `short_label`, `status`, `resolution`, and volume, liquidity, and depth figures. It is not a bare ID.
 </ResponseField>
 
 <ResponseField name="side" type="string" required>
@@ -148,11 +192,11 @@ Returns `201 Created` with the order object. A `gtc` order is returned as `proce
 </ResponseField>
 
 <ResponseField name="price" type="number">
-  Limit price.
+  Limit price, or `null` for a market order.
 </ResponseField>
 
 <ResponseField name="shares" type="number" required>
-  Shares still open.
+  Shares still open. `shares`, `shares_requested`, `shares_filled`, `shares_cancelled`, `average_price`, and `proceeds` are rounded to two decimals in the response.
 </ResponseField>
 
 <ResponseField name="shares_requested" type="number" required>
@@ -222,15 +266,27 @@ Errors use the format in [Errors](/errors), which lists every code with its HTTP
 | 400 | `insufficient_onchain_available` | The Safe balance does not cover this bid next to your other open bids on the market. |
 | 400 | `order_intent_expired` | The signed expiry is in the past. |
 | 400 | `price_required` | A market order in `OOM`. |
-| 400 | `InvalidShares` | `shares` is not greater than `0.02`. |
+| 400 | `required`, `invalid`, `invalid_choice`, `null` | A field is missing or malformed. Examples: a price with more than two decimals, or a `time_in_force` that is not `gtc` or `ioc` (`invalid_choice`). |
+| 400 | `order_currency_closed` | New orders in `USDT` and `USD` are closed. Place the order in `USDC`. `attr` is `currency`. |
+| 400 | `InvalidShares` | `shares` is not greater than `0.02`. The same code returns `403` when `shares` is missing. |
 | 400 | `PriceRequired` | `ioc` or `shares: "max"` without a price. |
+| 400 | `InvalidSharesMax` | `shares: "max"` on a bid, `max_shares` without `shares: "max"`, or a `max_shares` that is not greater than `0.02`. |
+| 400 | `NoSellableShares` | `shares: "max"` found nothing to sell. |
+| 403 | `UserUnconfirmedEmail` | The account email is not confirmed. |
 | 403 | `MarketClosed`, `OutcomeDisabled`, `OrderBookNotEnabled` | The market is not tradable. |
 | 403 | `UserNotEnoughBalance` | No balance in that currency, or no OOM in the Safe. |
+| 403 | `UserBlockedBets` | The account is blocked from trading real money. |
 | 403 | `RealMoneyBetNotAllowed` | Real money is not enabled for the event or for the API key. |
-| 403 | `OrderBookNotWagerForAsk`, `OrderBookNotEnoughSharesForAsk` | The ask exceeds your position. |
-| 403 | `OrderBookConflictingOrders` | Your open asks already reserve those shares. |
+| 403 | `InvalidPrice` | A bid priced at `1.00`. Use a price from `0.01` to `0.99`. |
+| 403 | `InvalidShares` | `shares` is missing. |
+| 403 | `OrderBookMinAmountNotAllowed` | The part that matches is worth less than `0.01`. |
+| 403 | `OrderBookInvalidAmount` | You sent `amount` and it no longer matches the book. |
+| 403 | `OrderBookNoMatchingOrders` | A market order found nothing to match. The order is canceled. |
+| 403 | `OrderBookNotWagerForAsk`, `OrderBookNotEnoughSharesForAsk` | The ask exceeds your position. Shares you already sold, whose fill has not settled, are not counted as yours. |
+| 403 | `OrderBookConflictingOrders` | Your open orders already reserve those shares or that balance. Send `cancel_conflicting_orders: true`. |
 | 403 | `MakerOnlyOrder` | A `post_only` order would take liquidity, has no price, or is `ioc`. |
-| 429 | `throttled` | More than 30 creates in a minute. See [Rate limits](/rate-limits). |
+| 409 | `idempotency_key_in_progress` | An earlier request with the same `Idempotency-Key` is still running. |
+| 429 | `throttled` | More creates than the per-minute limit, 30 today. Wait the seconds in `Retry-After`. See [Rate limits](/rate-limits). |
 | 503 | `IOCUnavailable` | The `ioc` match could not finish. When the order was saved, the message names its ID, status, and filled shares. Look it up in [List orders](/api-reference/orders/list) before you send it again. |
 | 503 | `trading_halted` | Trading is paused. |
 | 503 | `site_maintenance` | Futuur is in maintenance. Wait the seconds in the `Retry-After` header, then retry. See [Errors](/errors#authentication-and-limits). |

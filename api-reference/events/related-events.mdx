@@ -13,7 +13,7 @@ GET https://api.futuur.com/v2.0/events/{id}/related_events/
 
 ## Authentication
 
-No authentication is required for this endpoint.
+No authentication is required for this endpoint. HMAC headers are ignored, so every caller gets the same list.
 
 ## Parameters
 
@@ -21,9 +21,20 @@ No authentication is required for this endpoint.
   The unique identifier of the source event.
 </ParamField>
 
+The endpoint takes no query parameters and is not paginated. The generated schema also lists an `ordering` parameter. It has no effect: the order is set by the rules below.
+
+## How events are chosen
+
+The response holds at most 5 events.
+
+1. Events that Futuur editors picked as related to this one come first.
+2. If there are fewer than 5, the rest are open or paused events whose betting has not closed and that share one of the 3 closest categories of the event (its own category and its parents), or share a tag with it. They are ordered by number of play-money positions, highest first.
+
+The source event itself is never in the list. The array is empty when nothing matches.
+
 ## Response
 
-Returns an array of related event objects.
+Returns an array of related event objects. This is a slim view of an event. For all fields, call [Retrieve event](/api-reference/events/retrieve) with the `id`.
 
 <ResponseField name="id" type="integer" required>
   Unique identifier for the related event.
@@ -42,7 +53,7 @@ Returns an array of related event objects.
 </ResponseField>
 
 <ResponseField name="volume_play_money" type="number | null">
-  Total play money volume traded on this event.
+  Total play money volume traded on this event. A number, not a string.
 </ResponseField>
 
 <ResponseField name="volume_real_money" type="number | null">
@@ -73,6 +84,12 @@ Returns an array of related event objects.
   Leading market in real money, with the same fields.
 </ResponseField>
 
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 404 | `not_found` | No event has this ID, or you cannot see it |
+
 ## Example
 
 ```bash cURL
@@ -89,6 +106,8 @@ curl --request GET \
     "wagers_count_canonical": 48,
     "volume_play_money": 84520.0,
     "volume_real_money": 1240.5,
+    "liquidity_play_money": 21400.0,
+    "liquidity_real_money": 530.0,
     "bet_end_date": "2026-06-30T23:59:59Z",
     "event_start_date": "2026-01-15T00:00:00Z",
     "highest_market": { "id": 2201, "title": "Yes", "probability": 62, "image": null },
@@ -101,6 +120,8 @@ curl --request GET \
     "wagers_count_canonical": 91,
     "volume_play_money": 120030.0,
     "volume_real_money": 3015.0,
+    "liquidity_play_money": 35800.0,
+    "liquidity_real_money": 940.0,
     "bet_end_date": "2026-07-31T23:59:59Z",
     "event_start_date": null,
     "highest_market": { "id": 2311, "title": "Yes", "probability": 54, "image": null },

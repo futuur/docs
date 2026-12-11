@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-11 — Docs coverage audit
+
+Every page was checked against the production backend and the public OpenAPI schema. No API behavior changed.
+
+### Added
+
+- Quickstart, API conventions, fees and rebates, resolution and settlement, crypto Up/Down, a prediction markets primer, glossary, Coming soon, and a published changelog page.
+- Guides for market making and for pagination and filtering.
+- Reference pages for news events, `GET /me/balance/` and the avatar endpoint.
+- `scripts/docs_coverage.py` and a GitHub workflow that compare the docs with the public schema on every pull request and weekly.
+
+### Changed
+
+- Corrections across the events, markets, orders, wagers, account, websocket, errors, rate limits and on-chain pages.
+- Removed the duplicate `api-reference/events/tax.mdx`.
+
 ## 2026-12-11 — Play money trades on-chain
 
 Play money (`OOM`) orders are now signed by your wallet and settle on-chain on Base (chain ID 8453). Real money (`USDC`) works as before.

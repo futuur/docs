@@ -1,0 +1,344 @@
+---
+title: "Quickstart"
+description: "Sign a request, read an order book, and place, list, and cancel a signed play money limit order."
+---
+
+This quickstart takes you from API keys to a resting limit order. It uses play money (`OOM`), so nothing here risks real funds.
+
+Every `OOM` order needs two proofs. HMAC headers authenticate the HTTP request, and your wallet signs an EIP-712 `LimitOrderIntent`. HMAC keys alone cannot create an `OOM` order. See [Place an on-chain order](/guides/on-chain-first-order) for the full reference.
+
+## Before you start
+
+You need Python 3 with `requests` and `eth-account`:
+
+```bash
+pip install requests "eth-account>=0.13"
+```
+
+You also need this setup, done once on the website. An API key cannot do it for you.
+
+1. Log in at [futuur.com](https://futuur.com) with your wallet. This registers and deploys your Safe. Confirm your account email.
+2. Turn on trading for `OOM`. Bids need it. Asks do not.
+3. [Get your HMAC keys](/guides/get-api-keys) and keep the private key of the wallet that owns your Safe at hand.
+
+A new account gets 10,000 `OOM` in its Safe.
+
+<Warning>
+  Accounts that signed up with email cannot sign orders from a script yet, because they cannot export the owner key. They can still read events and order books and trade `OOM` on the website.
+</Warning>
+
+Put your credentials in the environment. Never commit them or paste them into client-side code.
+
+```bash
+export FUTUUR_PUBLIC_KEY=YOUR_PUBLIC_KEY
+export FUTUUR_PRIVATE_KEY=YOUR_HMAC_PRIVATE_KEY
+export FUTUUR_OWNER_KEY=YOUR_OWNER_WALLET_PRIVATE_KEY
+```
+
+<Steps>
+  <Step title="List events">
+    Reading events needs no authentication. Ask for a few open play money events.
+
+    <CodeGroup>
+
+    ```python python
+    import requests
+
+    BASE = "https://api.futuur.com/v2.0"
+
+    page = requests.get(
+        f"{BASE}/events/",
+        params={"currency_mode": "play_money", "ordering": "-volume", "limit": 5},
+        timeout=30,
+    ).json()
+
+    for event in page["results"]:
+        print(event["id"], event["title"], event["is_wagerable"], event["order_book_enabled"])
+        for market in event["markets"]:
+            print("   ", market["id"], market["title"], market["price"])
+    ```
+
+    ```bash curl
+    curl -G "https://api.futuur.com/v2.0/events/" \
+      --data-urlencode "currency_mode=play_money" \
+      --data-urlencode "ordering=-volume" \
+      --data-urlencode "limit=5"
+    ```
+
+    </CodeGroup>
+
+    Every list returns the same envelope: a `pagination` object and a `results` array. A market `price` is an object keyed by currency code.
+
+    ```json
+    {
+      "pagination": {
+        "total": 240,
+        "next": "https://api.futuur.com/v2.0/events/?currency_mode=play_money&limit=5&offset=5&ordering=-volume",
+        "previous": null,
+        "page_size": 5,
+        "offset": 0
+      },
+      "results": [
+        {
+          "id": 12345,
+          "title": "Which price will Bitcoin hit in 2026?",
+          "status": "open",
+          "is_wagerable": true,
+          "order_book_enabled": true,
+          "markets": [
+            {"id": 67890, "title": "140,000", "price": {"OOM": 0.02, "USDC": 0.01}, "status": "active"}
+          ]
+        }
+      ]
+    }
+    ```
+
+    The sample shows a few fields of each object. Pick an event with `is_wagerable: true` and `order_book_enabled: true`, and note the `id` of one of its markets. See [List events](/api-reference/events/list) for the filters and [API conventions](/api-conventions#pagination) for the envelope.
+  </Step>
+
+  <Step title="Read the order book">
+    The order book is public too. `currency_mode` is required.
+
+    <CodeGroup>
+
+    ```python python
+    MARKET_ID = 67890  # a market id from the previous step
+
+    book = requests.get(
+        f"{BASE}/markets/{MARKET_ID}/book/",
+        params={"currency_mode": "play_money", "position": "long"},
+        timeout=30,
+    ).json()
+
+    best_bid = book["bid"][0]["price"] if book["bid"] else None
+    best_ask = book["ask"][0]["price"] if book["ask"] else None
+    print("best bid", best_bid, "best ask", best_ask, "last", book["last_price"])
+    ```
+
+    ```bash curl
+    curl -G "https://api.futuur.com/v2.0/markets/67890/book/" \
+      --data-urlencode "currency_mode=play_money" \
+      --data-urlencode "position=long"
+    ```
+
+    </CodeGroup>
+
+    `bid` is sorted from the highest price down and `ask` from the lowest price up, so the first entry of each side is the best price. A side with no resting orders is an empty array. `last_price` is `null` when the market has no settled trade. See [Order book](/api-reference/markets/order-book) for every field.
+  </Step>
+
+  <Step title="Sign a request">
+    Authenticated endpoints need three headers: `Key`, `Timestamp`, and `HMAC`. The server builds one string from your request parameters plus `Key` and `Timestamp`, sorted by name and URL-encoded, and compares its HMAC-SHA512 with your `HMAC` header.
+
+    ```python python
+    import hashlib
+    import hmac
+    import os
+    import time
+    from urllib.parse import urlencode
+
+    PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+    PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+    def sign(params: dict) -> dict:
+        """Return the auth headers for a request with these parameters.
+
+        `params` is the query string of a GET, or the top-level body fields
+        of a POST or PATCH, with the same values you send.
+        """
+        timestamp = str(int(time.time()))
+        to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+        message = urlencode(sorted(to_sign.items()))
+        digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+        return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+    ```
+
+    The method and the path are not signed. A request with no parameters signs only `Key` and `Timestamp`. Build fresh headers for every request.
+
+    <Tip>
+      Send body values as strings (`"price": "0.05"`, `"shares": "10"`). The server signs the values it parsed, so a string is signed exactly as you sent it. See [Authentication](/authentication) for the full rules and a JavaScript example.
+    </Tip>
+
+    Use the helper for your first signed request. It reads your account and checks that your Safe is ready for `OOM`.
+
+    ```python python
+    me = requests.get(f"{BASE}/me/", headers=sign({}), timeout=30).json()
+    print("email confirmed:", me["email_confirmed"], "| balances:", me["wallet"])
+
+    query = {"currency": "OOM"}
+    trading = requests.get(
+        f"{BASE}/me/safe/trading-status/", params=query, headers=sign(query), timeout=30
+    ).json()
+    print("safe deployed:", trading["deployed"], "| trading enabled:", trading["enabled"])
+    ```
+
+    You want `email_confirmed`, `deployed`, and `enabled` all `true`. Always pass `currency=OOM` to the trading status: the default is `USDC`. See [Account information](/api-reference/me/information) and [Trading status](/api-reference/me/safe#trading-status).
+  </Step>
+
+  <Step title="Place a small play money limit order">
+    Place a bid for 10 shares at `0.05`. At that price the order is worth 0.50 `OOM`. `post_only` rejects the order if it would trade right away, so it can only rest on the book. Placing an order takes three requests, one after another:
+
+    1. `POST /orders/signing-context/` returns the typed data to sign.
+    2. You sign it with the owner wallet key.
+    3. `POST /orders/` creates the order with the signature.
+
+    ```python python
+    import uuid
+
+    from eth_account import Account
+
+    owner = Account.from_key(os.environ["FUTUUR_OWNER_KEY"])
+
+
+    def post(path, body, extra_headers=None):
+        """HMAC-signed POST. Every value in `body` is a string."""
+        headers = {**sign(body), **(extra_headers or {})}
+        response = requests.post(f"{BASE}{path}", json=body, headers=headers, timeout=60)
+        if not response.ok:
+            raise SystemExit(f"{path}: {response.status_code} {response.text}")
+        return response
+
+
+    order = {
+        "market": str(MARKET_ID),
+        "side": "bid",
+        "position": "long",
+        "price": "0.05",
+        "shares": "10",
+        "currency": "OOM",
+    }
+
+    # 1. Ask the API what to sign. Fetch a new context for every order.
+    context = post("/orders/signing-context/", order).json()
+
+    # 2. Sign the typed data with the Safe owner wallet key.
+    signature = owner.sign_typed_data(full_message=context["eip712"]).signature.hex()
+
+    # 3. Create the order: the same fields, the post-only flag, and the signed values.
+    created = post(
+        "/orders/",
+        {
+            **order,
+            "post_only": "true",
+            "chain_id": str(context["chainId"]),
+            "order_intent_signature": "0x" + signature.removeprefix("0x"),
+            "order_intent_expiry": str(context["expiry"]),
+            "order_intent_nonce": str(context["nonce"]),
+            "max_usdc_raw": str(context["maxUsdcRaw"]),
+        },
+        extra_headers={"Idempotency-Key": str(uuid.uuid4())},
+    )
+    print(created.status_code)  # 201
+    new_order = created.json()
+    print(new_order["id"], new_order["status"], new_order["price"], new_order["shares"])
+    ```
+
+    The create must carry the same `market`, `side`, `position`, `price`, and `shares` you sent to the signing context, and the nonce, expiry, and `maxUsdcRaw` it returned. Otherwise the signature does not verify. `post_only` is not part of the signed intent. The `Idempotency-Key` header lets you resend the same request after a timeout without placing a second order. Use a new key for each new order. See [Idempotency keys](/api-conventions#idempotency-keys).
+
+    A new `gtc` order starts in `processing`. Matching runs after the response, and the order then becomes `open`.
+
+    ```json 201 Created
+    {
+      "id": 5550123,
+      "side": "bid",
+      "position": "long",
+      "price": 0.05,
+      "shares": 10.0,
+      "shares_requested": 10.0,
+      "shares_filled": 0.0,
+      "currency": "OOM",
+      "time_in_force": "gtc",
+      "post_only": true,
+      "status": "processing",
+      "settlement_mode": "onchain",
+      "settlement_status": "ready",
+      "chain_id": 8453
+    }
+    ```
+
+    The sample leaves out the nested `event` and `market` objects and a few other fields. See [Create order](/api-reference/orders/create).
+
+    <Warning>
+      The nonce is one counter per Safe. Run signing context, sign, and create one order at a time. If a create fails, fetch a new signing context before you sign again. See [Nonces](/guides/on-chain-first-order#nonces) if you need several orders in flight.
+    </Warning>
+
+    <Note>
+      If the best ask is `0.05` or lower, the order would cross the book and the API answers `403` with code `MakerOnlyOrder`. Use a lower price, or remove `post_only` to let the order trade.
+    </Note>
+  </Step>
+
+  <Step title="List your orders">
+    `GET /orders/` returns your own orders. Without a `status` filter it returns the orders that are `open` or `processing` on open events. Poll it until your order is `open`, because a `processing` order cannot be canceled.
+
+    ```python python
+    def find_order(order_id):
+        query = {"market": str(MARKET_ID)}
+        page = requests.get(f"{BASE}/orders/", params=query, headers=sign(query), timeout=30).json()
+        return next((item for item in page["results"] if item["id"] == order_id), None)
+
+
+    for _ in range(30):
+        item = find_order(new_order["id"])
+        if item and item["status"] == "open":
+            break
+        time.sleep(1)
+    else:
+        raise SystemExit("The order is not open. Read its state with GET /orders/?status=...")
+
+    print(item["id"], item["status"], item["side"], item["price"], item["shares"], item["settlement_status"])
+    ```
+
+    A `gtc` order that fills partly stays `open`. Fills settle on chain after the response, so `settlement_status` can lag behind `status`. See [List orders](/api-reference/orders/list) and [Order lifecycle](/concepts/orders#order-lifecycle).
+  </Step>
+
+  <Step title="Cancel the order">
+    Canceling needs HMAC only, with no wallet signature. The request has no body, so you sign only `Key` and `Timestamp`. A successful cancel returns `204 No Content`.
+
+    ```python python
+    response = requests.patch(
+        f"{BASE}/orders/{new_order['id']}/cancel/", headers=sign({}), timeout=30
+    )
+    print(response.status_code)  # 204
+    ```
+
+    An order that is still `processing` cannot be canceled yet: the API answers `403` with code `LimitOrderBeingProcessing`. Wait a moment and send the cancel again. A `404` means the order is not open any more, for example because it is already canceled. See [Cancel order](/api-reference/orders/cancel).
+  </Step>
+</Steps>
+
+## When a request fails
+
+| Status | Code | Likely cause |
+|---|---|---|
+| `401` | `authentication_failed` | The signature does not match. Check that you signed exactly the parameters you sent, and that your clock is correct |
+| `401` | `not_authenticated` | A header is missing on an endpoint that requires authentication, such as `GET /me/` |
+| `400` | `order_intent_signature_required` | An `OOM` create without a signature |
+| `400` | `order_intent_nonce_stale` | Another order used the nonce first. Fetch a new signing context and sign again |
+| `400` | `max_usdc_raw_too_low` | The book moved after you signed. Fetch a new signing context and sign again |
+| `403` | `UserUnconfirmedEmail` | Your account email is not confirmed |
+| `403` | `UserNotEnoughBalance` | The Safe holds no `OOM`, or is not deployed |
+| `403` | `MakerOnlyOrder` | Your `post_only` order would have traded. Use a lower price |
+| `403` | `LimitOrderBeingProcessing` | You tried to cancel an order that is still `processing` |
+| `429` | `throttled` | You exceeded a [rate limit](/rate-limits). Wait the number of seconds in `Retry-After` |
+
+The signed-order codes arrive in a two-entry `400` response: the code is the `detail` of the entry whose `attr` is `"code"`. See [On-chain order errors look different](/errors#on-chain-order-errors-look-different).
+
+`GET /orders/` without the auth headers does not fail: it returns `200` with an empty list.
+
+See [Errors](/errors) for the response format and every code.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Orders" icon="list-check" href="/concepts/orders">
+    Order types, statuses, and the order object.
+  </Card>
+  <Card title="Fees" icon="percent" href="/concepts/fees">
+    What a taker pays and what a maker earns.
+  </Card>
+  <Card title="Python bot example" icon="robot" href="/guides/on-chain-bot-example">
+    One runnable script for the signed flow.
+  </Card>
+  <Card title="Rate limits" icon="gauge" href="/rate-limits">
+    The create limit and the limits that apply to every request.
+  </Card>
+</CardGroup>

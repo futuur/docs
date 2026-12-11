@@ -55,6 +55,14 @@ Returns an array. Each element has:
   Profit you have already booked.
 </ResponseField>
 
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | None for this endpoint | An unknown `currency_mode` is ignored and the response covers every currency. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
+
 ## Example
 
 ```bash cURL

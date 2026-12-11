@@ -1,0 +1,46 @@
+{
+  "endpoints": [
+    {
+      "endpoint": "GET /me/community_token/",
+      "reason": "Retired endpoint: it only answers 410 Gone. Remove this entry when the route leaves the schema."
+    },
+    {
+      "endpoint": "GET /me/{id}/",
+      "reason": "Router artifact: it returns the signed-in account whatever the id, the same as GET /me/, which is documented."
+    }
+  ],
+  "fields": [
+    {
+      "endpoint": "POST /orders/batch-cancel/",
+      "field": "ordering",
+      "reason": "Schema generator artifact: the sort filter only acts on list requests."
+    },
+    {
+      "endpoint": "POST /orders/batch-update/",
+      "field": "ordering",
+      "reason": "Schema generator artifact: the sort filter only acts on list requests."
+    },
+    {
+      "endpoint": "GET /me/",
+      "field": "attribution",
+      "reason": "Write-only field: the API never returns it."
+    },
+    {
+      "endpoint": "POST /me/safe/sponsor-user-operation/",
+      "field": "sponsorship_policy_id",
+      "reason": "Accepted but ignored: the server applies its own sponsorship policy."
+    },
+    {
+      "endpoint": "POST /orders/",
+      "field": "exchange_order",
+      "reason": "Conditional token orders are Coming soon; the field is described in concepts/conditional-tokens.mdx. Remove this entry when they go live."
+    }
+  ],
+  "pages": [
+    {
+      "page": "index.mdx",
+      "reason": "Landing page served at the site root; not a navigation entry."
+    }
+  ],
+  "websocket": []
+}

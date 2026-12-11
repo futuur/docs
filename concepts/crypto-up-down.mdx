@@ -1,0 +1,147 @@
+---
+title: "Crypto Up/Down series"
+description: "The recurring Bitcoin, Ethereum, and Solana Up/Down events: which series exist, how to find the current event, the resolution rule, and the price source."
+---
+
+Futuur runs recurring **Up/Down** events on three crypto assets. Each event asks one question: will the asset close the window at or above the price it started with? A new event opens for every window, so a bot can trade the same kind of event all day.
+
+This page is for bot builders. For the hourly series in the events list, see [List events](/api-reference/events/list) and [Events and markets](/concepts/events-and-markets).
+
+## Series
+
+There are 12 series: 3 assets by 4 windows. Each series has its own category, and every category sits under the root category `crypto-prices`.
+
+| Asset | Pair | Category slugs |
+|---|---|---|
+| Bitcoin | BTC/USDT | `bitcoin-5min`, `bitcoin-15min`, `bitcoin-hourly`, `bitcoin-daily` |
+| Ethereum | ETH/USDT | `ethereum-5min`, `ethereum-15min`, `ethereum-hourly`, `ethereum-daily` |
+| Solana | SOL/USDT | `solana-5min`, `solana-15min`, `solana-hourly`, `solana-daily` |
+
+The slug is `{asset}-{window}`, where `asset` is `bitcoin`, `ethereum`, or `solana` and `window` is `5min`, `15min`, `hourly`, or `daily`. Filter with `category_slug` on [`GET /events/`](/api-reference/events/list). It accepts several slugs, and a root slug includes its children:
+
+```bash
+# Every Bitcoin window
+GET https://api.futuur.com/v2.0/events/?category_slug=bitcoin-5min,bitcoin-15min,bitcoin-hourly,bitcoin-daily
+
+# The 5-minute series of all three assets
+GET https://api.futuur.com/v2.0/events/?category_slug=bitcoin-5min,ethereum-5min,solana-5min
+
+# All crypto price events
+GET https://api.futuur.com/v2.0/events/?category_slug=crypto-prices
+```
+
+Real money is switched on per series. Read `real_currency_available` and `available_currencies` on each event instead of assuming them.
+
+## Windows and timing
+
+All window boundaries use **New York time (ET)**. `bet_start_date` is the start of the window and `bet_end_date` is its end. An event is created a short time after its window starts, because the price to beat is known only after the first minute.
+
+| Window | Window boundaries (ET) | Event appears | `bet_end_date` |
+|---|---|---|---|
+| `5min` | Every 5 minutes: `:00`, `:05`, `:10` ... | 1 to 2 minutes after the window starts | Start plus 5 minutes |
+| `15min` | `:00`, `:15`, `:30`, `:45` | 1 to 4 minutes after the window starts | Start plus 15 minutes |
+| `hourly` | The top of every hour | 1 to 15 minutes after the window starts | Start plus 1 hour |
+| `daily` | 12:00 (noon) ET to 12:00 ET the next day | 12:01 to 13:00 ET | Start plus 24 hours |
+
+Notes:
+
+- The event does not exist before it appears, and a window can be skipped if its event could not be opened in time. Do not assume an event for every window. Look for the event with `bet_end_date` still in the future.
+- The window start is in the past when the event appears. `bet_start_date` reports the window start, not the moment trading opened.
+- A bot should treat an event as tradable only while `is_wagerable` is `true`.
+- Futuur is adding events that are created before their window starts. See [Coming soon](/coming-soon).
+
+## Identify an event
+
+Do not build event IDs or slugs. The title carries the price to beat, so the slug changes every window. Find the current event with a list call and read its fields.
+
+| Field | What it holds |
+|---|---|
+| `id` | The event ID. New for every window |
+| `title` | `Bitcoin Up or Down: Price to beat $94,000.00 - 1 hr` for the candle windows. The last part is `5 min`, `15 min`, or `1 hr`. The daily title reads `Bitcoin Price up or down today: $94,000.00` |
+| `category` | The category path, root first. The last item is the series category, whose `slug` is for example `bitcoin-hourly` |
+| `bet_start_date`, `bet_end_date` | The window |
+| `description` | The full resolution rules and the Binance source link |
+| `markets` | One market. `long` is Up and `short` is Down |
+| `resolution_mode` | `non_exclusive` |
+| `event_extra_data` | Free-form data about the window, listed below |
+
+Each event has a single market. Buy `long` to bet on **Up**. Buy `short` to bet on **Down**. See [Prediction markets 101](/concepts/prediction-markets-101) for how long and short work.
+
+`event_extra_data` currently carries these keys, among others. It is free-form, so read it defensively and do not require a key:
+
+| Key | Windows | Meaning |
+|---|---|---|
+| `open_price` | `5min`, `15min`, `hourly` | The price to beat: the open of the window's candle |
+| `price`, `price_1` | `daily` | The price to beat: the close of the 1-minute candle that starts at noon ET |
+| `price_1_date` | all | When the price to beat was taken, ISO 8601 |
+| `resolution_date` | all | When the window closes, ISO 8601 |
+| `frequency` | all | `5min`, `15min`, `hourly`, or `daily` |
+| `pair` | all | `BTCUSDT`, `ETHUSDT`, or `SOLUSDT` |
+| `close_price` | `5min`, `15min`, `hourly`, after resolution | The close of the window's candle, which decided the event |
+| `price_2` | `daily`, after resolution | The closing price at the end of the window, which decided the event |
+| `resolved_at` | After resolution | When Futuur resolved it |
+
+### Find the open event
+
+```python
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+params = {
+    "category_slug": "bitcoin-5min",
+    "currency_mode": "play_money",
+    "ordering": "bet_end_date",
+}
+events = requests.get(f"{BASE}/events/", params=params, timeout=10).json()["results"]
+
+# Keep the event that still takes orders. A just-closed event can stay in the list.
+current = [e for e in events if e["is_wagerable"]]
+if current:
+    event = current[0]
+    print(event["id"], event["title"], event["bet_end_date"])
+```
+
+The events list needs no authentication. Place orders as usual: see [Placing a bet](/guides/placing-a-bet) and [Orders](/concepts/orders).
+
+## Resolution
+
+Every series uses the same rule: **Up wins if the close is greater than or equal to the price to beat.** A tie resolves **Up**. Otherwise **Down** wins.
+
+| Window | Price to beat | Closing price | Result |
+|---|---|---|---|
+| `5min`, `15min`, `hourly` | The open of the window's own candle (5-minute, 15-minute, or 1-hour) | The close of that same candle | Up if close is at or above open |
+| `daily` | The close of the 1-minute candle at the start of the window, noon ET | The close of the 1-minute candle at the end of the window, noon ET the next day | Up if the later close is at or above the earlier one |
+
+The result decides the single market: Up resolves `long` and Down resolves `short`. A winning share pays 1 and a losing share pays 0. See [Resolution and settlement](/concepts/resolution-and-settlement).
+
+### Price source
+
+Resolution uses **Binance** price data only, for the pair of the series (BTC/USDT, ETH/USDT, or SOL/USDT). Prices from other exchanges or other pairs do not count. The rules text of each event links the Binance page of the pair.
+
+### When it resolves
+
+Futuur waits until one minute after the window ends, so the candle is final, then resolves on its next scheduled run. A late run still resolves the event, so a window is not dropped. Expect a result within minutes of `bet_end_date`, then follow settlement through the position fields and `position-update` on your private channel.
+
+## What to build
+
+<Steps>
+  <Step title="Find the current event">
+    List the series with `category_slug`, keep rows where `is_wagerable` is `true`, and read `bet_end_date`.
+  </Step>
+  <Step title="Read the price to beat">
+    Take it from `event_extra_data` or from the title. Compare it with the live Binance price of the pair for your own signal.
+  </Step>
+  <Step title="Quote and manage risk">
+    Orders on the market follow the usual rules: [fees](/concepts/fees), the [order create limit](/rate-limits), and `market-status-change` for tradability. Futuur cancels resting orders when the event resolves.
+  </Step>
+  <Step title="Reconcile after resolution">
+    Read the position status (`won` or `lost`) and, for `OOM`, `payout_status`. The next window's event is a new event with a new ID.
+  </Step>
+</Steps>
+
+## Next steps
+
+- [List events](/api-reference/events/list): `category_slug`, `ordering`, and the event fields
+- [Resolution and settlement](/concepts/resolution-and-settlement): payouts and statuses
+- [Fees and maker rebates](/concepts/fees): what a fill costs
+- [Coming soon](/coming-soon): early windows and other changes to this series

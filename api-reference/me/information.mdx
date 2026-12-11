@@ -1,6 +1,6 @@
 ---
 title: "Account information"
-description: "Retrieve your account details and wallet balances."
+description: "Retrieve your account details, balances, Safe, and API access status."
 ---
 
 Returns details about your authenticated account, including your username, email address, wallet balances, and account status.
@@ -29,22 +29,94 @@ This endpoint takes no parameters.
 
 ## Response
 
-Returns a `UserPrivate` object.
+Returns one `UserPrivate` object. Fields can be added over time, so ignore any field you do not use. Fields that Futuur does not use for API clients are listed at the end.
+
+### Identity
 
 <ResponseField name="id" type="integer" required>
   Unique numeric identifier for your account.
 </ResponseField>
 
-<ResponseField name="username" type="string">
-  Your account username.
+<ResponseField name="username" type="string | null">
+  Your account username. `null` until you pick one.
+</ResponseField>
+
+<ResponseField name="username_confirmed" type="boolean">
+  Whether you have confirmed your username.
+</ResponseField>
+
+<ResponseField name="picture" type="string">
+  URL of your profile picture. It is the default picture when you have not set one. See [Avatar](/api-reference/me/avatar).
+</ResponseField>
+
+<ResponseField name="has_custom_picture" type="boolean">
+  `true` when a picture is stored for the account, whether uploaded or built with [`PUT /me/avatar/`](/api-reference/me/avatar). `false` when the picture is the default.
+</ResponseField>
+
+<ResponseField name="first_name" type="string | null">
+  First name, when you set one.
+</ResponseField>
+
+<ResponseField name="last_name" type="string | null">
+  Last name, when you set one.
 </ResponseField>
 
 <ResponseField name="email" type="string | null" required>
   The email address associated with your account. `null` for a wallet sign-in account without a real email address.
 </ResponseField>
 
+<ResponseField name="pending_email" type="string | null">
+  An email address you asked to change to and have not confirmed yet.
+</ResponseField>
+
+<ResponseField name="has_email" type="boolean">
+  `false` for a wallet sign-in account without a real email address. Nothing is sent to it by email.
+</ResponseField>
+
+<ResponseField name="email_confirmed" type="boolean" required>
+  Whether you have confirmed your email address.
+</ResponseField>
+
+<ResponseField name="is_wallet_user" type="boolean">
+  `true` when you signed up with a wallet.
+</ResponseField>
+
+<ResponseField name="has_password_set" type="boolean">
+  `true` when you signed up with an email and password. Always `false` for a wallet account.
+</ResponseField>
+
+<ResponseField name="birth_date" type="string | null">
+  Date of birth as `YYYY-MM-DD`, when you set one.
+</ResponseField>
+
+<ResponseField name="gender" type="string | null">
+  `f`, `m`, an empty string, or `null`.
+</ResponseField>
+
+<ResponseField name="address" type="string | null">
+  Postal address, when you set one.
+</ResponseField>
+
+<ResponseField name="date_joined" type="string" required>
+  ISO 8601 timestamp of when you joined Futuur, in UTC.
+</ResponseField>
+
+<ResponseField name="profile" type="object">
+  Public profile text. Every value is a string or `null`.
+  <Expandable title="properties">
+    <ResponseField name="bio" type="string | null">Short biography, up to 500 characters.</ResponseField>
+    <ResponseField name="instagram" type="string | null">Instagram handle.</ResponseField>
+    <ResponseField name="twitter" type="string | null">Twitter handle.</ResponseField>
+    <ResponseField name="facebook" type="string | null">Facebook handle.</ResponseField>
+    <ResponseField name="linkedin" type="string | null">LinkedIn handle.</ResponseField>
+    <ResponseField name="website" type="string | null">Website URL.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Balances and Safe
+
 <ResponseField name="wallet" type="object" required>
-  Dictionary of balances keyed by currency code (for example, `OOM`, `USDC`, `USDT`, `USD`). Values are numbers. `OOM` is the balance of your Safe on chain. The other currencies come from the Futuur ledger. See [My balances](/api-reference/me/balances).
+  Dictionary of balances keyed by currency code (for example, `OOM` and `USDC`). Values are numbers. `OOM` is the balance of your Safe on chain. The other currencies come from the Futuur ledger. An older currency can appear if your account still holds a balance in it. See [My balances](/api-reference/me/balances).
 </ResponseField>
 
 <ResponseField name="onchain_allocation" type="array" required>
@@ -65,28 +137,96 @@ Returns a `UserPrivate` object.
   </Expandable>
 </ResponseField>
 
+<ResponseField name="currencies_with_active_orders" type="string[]">
+  Currency codes in which you have at least one open order.
+</ResponseField>
+
 <ResponseField name="safeAddress" type="string | null">
   Address of your Safe, when you have one.
 </ResponseField>
 
 <ResponseField name="safeWallet" type="object | null">
-  State of your Safe, including `address`, `chain_id`, and `deploy_status`.
+  State of your Safe, including `address`, `chain_id`, and `deploy_status`. See the [Safe wallet object](/api-reference/me/safe#safe-wallet-object).
 </ResponseField>
 
-<ResponseField name="email_confirmed" type="boolean" required>
-  Whether you have confirmed your email address.
+<ResponseField name="maker_rebate" type="number">
+  Total maker rebates you have earned. `0` when you have none.
 </ResponseField>
+
+### Trading and access
 
 <ResponseField name="real_currency_enabled" type="boolean" required>
   Whether real money trading is enabled for your account.
+</ResponseField>
+
+<ResponseField name="public_api_real_money_enabled" type="boolean">
+  Your account preference for real money orders placed with an API key. When it is `false`, such orders are refused with `RealMoneyBetNotAllowed`. It is `true` by default. Orders from the website are not affected.
+</ResponseField>
+
+<ResponseField name="public_api_status" type="string">
+  Where your account stands for API access. One of `blocked` (cannot request access), `no_access` (can request access), `requested`, or `active`.
+</ResponseField>
+
+<ResponseField name="block_bets" type="boolean">
+  `true` when your account is blocked from placing real money orders.
+</ResponseField>
+
+<ResponseField name="block_deposits" type="boolean">
+  `true` when your account is blocked from depositing.
 </ResponseField>
 
 <ResponseField name="kyc_status" type="string" required>
   Current KYC status. One of `no_need`, `requested`, `initialized`, `refused`, `approved`, or `by_passed`.
 </ResponseField>
 
-<ResponseField name="date_joined" type="string">
-  ISO 8601 timestamp of when you joined Futuur.
+<ResponseField name="needs_pre_kyc" type="boolean">
+  `true` when Futuur still needs profile details from you before KYC.
+</ResponseField>
+
+<ResponseField name="pre_kyc_completed" type="string | null">
+  ISO 8601 timestamp of when you completed the pre-KYC details, or `null`.
+</ResponseField>
+
+<ResponseField name="residence_country" type="string | null">
+  Your country of residence as an ISO country code. An empty string or `null` when not set.
+</ResponseField>
+
+<ResponseField name="active_country" type="string | null">
+  The country Futuur last saw you in, as an ISO country code.
+</ResponseField>
+
+<ResponseField name="is_active" type="boolean">
+  Whether your account is active.
+</ResponseField>
+
+<ResponseField name="wagers_count_play_money" type="integer">
+  Number of play money positions you have held.
+</ResponseField>
+
+<ResponseField name="wagers_count_real_money" type="integer">
+  Number of real money positions you have held.
+</ResponseField>
+
+<ResponseField name="api_version" type="string">
+  The API version, for example `2.0`.
+</ResponseField>
+
+### Settings and internal fields
+
+<ResponseField name="settings" type="object">
+  Your notification and display preferences as key and value pairs, for example email and push options. The keys can change. Do not depend on them.
+</ResponseField>
+
+<ResponseField name="is_staff" type="boolean">
+  `true` for Futuur staff accounts.
+</ResponseField>
+
+<ResponseField name="sort_algorithm" type="string[]">
+  The event feed ordering Futuur assigned to your account, in a one-item array. For Futuur's own use.
+</ResponseField>
+
+<ResponseField name="test_segments" type="object">
+  Experiment groups Futuur assigned to your account. For Futuur's own use.
 </ResponseField>
 
 ## Your Safe
@@ -107,6 +247,8 @@ curl --request GET \
 {
   "id": 42,
   "username": "trader_jane",
+  "picture": "https://example.com/avatars/42.jpg",
+  "has_custom_picture": true,
   "email": "jane@example.com",
   "wallet": {
     "OOM": 10000.0,
@@ -122,11 +264,19 @@ curl --request GET \
       ]
     }
   ],
+  "safeAddress": null,
+  "safeWallet": null,
   "email_confirmed": true,
   "real_currency_enabled": true,
+  "public_api_real_money_enabled": true,
+  "public_api_status": "active",
   "kyc_status": "approved",
+  "residence_country": "BR",
+  "currencies_with_active_orders": ["OOM"],
+  "maker_rebate": 0,
+  "api_version": "2.0",
   "date_joined": "2024-03-15T10:00:00Z"
 }
 ```
 
-The sample is shortened. The response has more fields.
+The sample is shortened. The response has the other fields listed above.

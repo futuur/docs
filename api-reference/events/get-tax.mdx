@@ -1,9 +1,13 @@
 ---
 title: "Event tax"
-description: "Retrieve play money and real money tax rates for an event."
+description: "Retrieve the per-event tax setting for play money and real money."
 ---
 
-Return the tax rates applied to trades on an event, split by currency mode.
+Return the `tax` values of an event, one per currency mode. They only change how Futuur's own automated quoting prices the event. They are not a fee you pay, and the taker fee does not use them: it uses the platform rate alone.
+
+<Note>
+  For the taker fee, read `fee_rate` on a fill in [Order fills](/api-reference/orders/fills) or [Event actions](/api-reference/events/actions). The [fee formula](/concepts/on-chain-trading#fees) is in the on-chain trading concept.
+</Note>
 
 ## Endpoint
 
@@ -13,7 +17,7 @@ GET https://api.futuur.com/v2.0/events/{id}/get_tax/
 
 ## Authentication
 
-No authentication is required for this endpoint.
+No authentication is required for this endpoint. HMAC headers are ignored.
 
 ## Parameters
 
@@ -24,12 +28,20 @@ No authentication is required for this endpoint.
 ## Response
 
 <ResponseField name="tax_play_money" type="number | null" required>
-  Tax rate for play money trades on this event. `null` when no play money tax applies.
+  Tax of the event for play money, a fraction from 0 to 1. `null` when the event has no override of its own. The platform default then applies, and this endpoint does not report it.
 </ResponseField>
 
 <ResponseField name="tax_real_money" type="number | null" required>
-  Tax rate for real money trades on this event. `null` when no real money tax applies.
+  Tax of the event for real money, with the same meaning. `null` when the event has no override.
 </ResponseField>
+
+The same two values are on the event object as `tax_play_money` and `tax_real_money`, so you do not need this call if you already fetched the event.
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 404 | `not_found` | No event has this ID, or you cannot see it |
 
 ## Example
 
@@ -40,7 +52,7 @@ curl --request GET \
 
 ```json Sample response
 {
-  "tax_play_money": 0.02,
-  "tax_real_money": 0.05
+  "tax_play_money": 0.06,
+  "tax_real_money": null
 }
 ```

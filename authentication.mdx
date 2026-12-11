@@ -3,14 +3,18 @@ title: "Authentication"
 description: "Authenticate Futuur API requests using HMAC-SHA512 signatures."
 ---
 
-Every request to the Futuur API must be authenticated. Authentication uses HMAC-SHA512 signatures generated from your public/private key pair. There are no bearer tokens or session cookies — each request is independently signed.
+Requests that read or change your account, your orders, or your wallet must be authenticated. The public reads (events, event charts and price history, and the order book of a market) work without any header. Authentication uses HMAC-SHA512 signatures generated from your public/private key pair. There are no bearer tokens or session cookies: each request is independently signed.
+
+A public read that carries both a `Key` and an `HMAC` header is checked like any other request. A wrong or deactivated `Key`, or a bad signature, fails with `401` even on a public read, so leave the headers off when you do not need them.
 
 ## Get your API keys
 
 Get a public/private HMAC pair from **Settings** → **API keys**, or derive it by signing with your wallet. Full steps and the wallet-derive payload are in [Get your API keys](/guides/get-api-keys).
 
-- **Public key** — included in every request as the `Key` header. Safe to log.
-- **Private key** — used to sign requests. Never share or log this value.
+- **Public key**: included in every authenticated request as the `Key` header. Safe to log.
+- **Private key**: used to sign requests. Never share or log this value.
+
+Each key is 40 hexadecimal characters. An account has one active key pair. Creating a new pair deactivates the old one, and a request signed with the old key fails right away. Keys have no expiry date, no scopes, and no IP allow-list: whoever holds the private key can do everything your account can do through the API, so keep it on a server you control.
 
 <Note>
   HMAC authenticates every authenticated request. A play money (`OOM`) order also needs an EIP-712 `LimitOrderIntent` signed with the wallet that owns your Safe. HMAC never replaces that wallet signature. Canceling needs HMAC only. See [Place an on-chain order](/guides/on-chain-first-order).
@@ -20,7 +24,7 @@ Accounts that signed up with email cannot sign orders from a script yet. They ca
 
 ## Required headers
 
-Every authenticated request must include these three headers:
+Every authenticated request must include these three headers. Reads of public data do not need them:
 
 | Header | Value |
 |--------|-------|
@@ -63,7 +67,7 @@ The server signs what it **parsed**, not the bytes you sent. For a JSON body, ea
 |---|---|
 | `"0.42"` (string) | `0.42` |
 | `3` (integer) | `3` |
-| `0.50` (number) | `0.5` — the parsed float, not your literal |
+| `0.50` (number) | `0.5`, the parsed float, not your literal |
 | `true` / `false` | `True` / `False` |
 | `null` | `None` |
 | Object or array | Its Python `repr`. `{"a": 1, "b": [true, "x"]}` is signed as `{'a': 1, 'b': [True, 'x']}` before percent-encoding |
@@ -217,7 +221,7 @@ Every HMAC failure returns the same status and code. The API does not tell you w
 Two cases look different:
 
 - If the `HMAC` or `Key` header is missing, the request is treated as unauthenticated. Protected endpoints answer `401` with code `not_authenticated`.
-- After 300 failed HMAC attempts within a minute from one IP address, further attempts get `429` with code `throttled` until the minute ends.
+- After 300 failed HMAC attempts within a minute from one IP address, further attempts get `429` with code `throttled` and `Retry-After: 60`. See [Rate limits](/rate-limits).
 
 See [Errors](/errors) for the response format and the full list of codes.
 

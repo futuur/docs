@@ -45,7 +45,7 @@ sequenceDiagram
   App->>API: 6_DELETE_session_delegation
 ```
 
-## Step 1 — Generate a session key
+## Step 1: Generate a session key
 
 Create a new secp256k1 key pair on the client. The address goes to the API. The private key never leaves the client.
 
@@ -58,7 +58,7 @@ print(session.address)  # send this as session_key
 
 Use a new key for every session. The API rejects an address that was used before, the zero address, and the addresses of your Safe and your owner wallet.
 
-## Step 2 — Prepare the delegation
+## Step 2: Prepare the delegation
 
 ```http
 POST /v2.0/me/session-delegations/prepare/
@@ -89,6 +89,7 @@ The response is `200`. The values below are illustrative:
     "safe": "0xYourSafe",
     "sessionKey": "0xYourSessionKeyAddress",
     "allMarkets": true,
+    "purpose": "browser",
     "tokenSetHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
     "maxMakerAmount": "5000000000",
     "expiry": 1797552000,
@@ -136,6 +137,7 @@ The response is `200`. The values below are illustrative:
 | `delegation.safe` | Your Safe |
 | `delegation.sessionKey` | Echo of your session key address |
 | `delegation.allMarkets` | `true`. The session covers every market |
+| `delegation.purpose` | Echo of the request: `browser` or `api` |
 | `delegation.tokenSetHash` | 32 zero bytes. It is how the typed data says "all markets" |
 | `delegation.maxMakerAmount` | The per-order cap, as a string in raw token units. Divide by `10 ^ decimals` for currency units |
 | `delegation.expiry` | Unix seconds when the session ends. For `purpose: "api"` it is 180 days ahead by default |
@@ -149,7 +151,7 @@ Things to know about prepare:
 - The cap, the expiry, and the nonce are the server's choice. Do not change them.
 - The per-order cap is an environment setting. Read it from `maxMakerAmount` and do not hard-code it. The rolling budget and the price guard are not signed and are not in this response.
 
-## Step 3 — Sign the delegation with the owner wallet
+## Step 3: Sign the delegation with the owner wallet
 
 Sign `eip712` exactly as returned. This is the only time you need the owner key. In an interactive client, this is the wallet prompt.
 
@@ -171,7 +173,7 @@ if not owner_signature.startswith("0x"):
 
 Sign with the owner key, not the session key and not the Safe address. Do not edit the message. The API rebuilds the typed data from your create request, and the signature must match it.
 
-## Step 4 — Register the delegation
+## Step 4: Register the delegation
 
 Register it soon after you prepare it.
 
@@ -243,7 +245,7 @@ GET /v2.0/me/session-delegations/active/?currency=OOM&session_key=0xYourSessionK
 
 It returns `200` with the object above, or `204` with no body when that key has no live session. `chain_id` is optional and defaults to the active chain.
 
-## Step 5 — Place orders signed by the session key
+## Step 5: Place orders signed by the session key
 
 Order creation is unchanged. Follow [Place an on-chain order](/guides/on-chain-first-order): call signing-context, sign the `eip712` it returns, and send `POST /v2.0/orders/` with the same body. The one difference is the signer. Sign with the **session key** instead of the owner wallet. The snippet uses the helpers from the [example script](#example-script) below.
 
@@ -265,7 +267,7 @@ created = post("/orders/", body)
 Keep these in mind:
 
 - `ownerAddress` in the signing-context response is still your owner wallet. When a session key signs, you do not compare it with the signer.
-- The order nonce is one counter per Safe, shared with owner-signed orders. Run signing-context, sign, and create one after another.
+- The order nonce is one counter per Safe, shared with owner-signed orders. Run signing-context, sign, and create one after another, or [reserve nonces](/guides/on-chain-first-order#nonces) to run several in parallel.
 - An order keeps the expiry you signed. It stays on the book after the session expires or is revoked.
 - The order must stay inside the session's limits. See the next step.
 
@@ -289,11 +291,11 @@ The price guard compares your limit price with the best opposing price on the bo
 
 The errors you can get while creating a session are listed in [Errors](/errors#session-key-errors).
 
-## Step 6 — Revoke the session
+## Step 6: Revoke the session
 
 ```http
-DELETE /v2.0/me/session-delegations/{id}/
-DELETE /v2.0/me/session-delegations/{id}/?cancel_orders=1
+DELETE /v2.0/me/session-delegations/{delegation_id}/
+DELETE /v2.0/me/session-delegations/{delegation_id}/?cancel_orders=1
 ```
 
 | Query parameter | Notes |
@@ -314,7 +316,7 @@ Most users create a key in the web app, under **Settings** → **API** → **Tra
 - Optionally send `label` in create, up to 64 characters.
 - The owner wallet still signs the `SessionDelegation`. There is no way around that signature.
 
-The expiry is 180 days ahead by default. A Safe can hold up to 5 live API trading keys. They are counted apart from browser sessions, and browser sessions never revoke them. Registering a sixth fails with `api_trading_key_limit`. Revoke one first.
+The expiry is 180 days ahead by default. A Safe can hold a limited number of live API trading keys (currently 5, and the limit can change). They are counted apart from browser sessions, and browser sessions never revoke them. Registering past the limit fails with `api_trading_key_limit`. Revoke one first.
 
 The bot authenticates with its normal HMAC pair from **Settings** → **API keys**. Do not call `POST /api-keys/derive/` with a trading key, because derive needs the owner signature. For each order, the bot calls signing-context and signs the returned `eip712` unchanged with the trading key, as in step 5. The `safeAddress` in that typed data stays your Safe. Do not put the session address in it.
 
@@ -332,7 +334,7 @@ GET /v2.0/me/session-delegations/?purpose=api&chain_id=8453&currency=OOM
 
 It returns `200` with an array of the session object from step 4, newest first. It lists only keys that are not revoked and not expired. Use `label` and `created_at` to tell keys apart.
 
-Revoke a key with `DELETE /v2.0/me/session-delegations/{id}/`, as in [step 6](#step-6--revoke-the-session). Add `?cancel_orders=1` to cancel its open orders as well. After a revoke, the next order the key signs fails with `session_revoked`. The limits and rejection codes are the same as for browser sessions.
+Revoke a key with `DELETE /v2.0/me/session-delegations/{delegation_id}/`, as in [step 6](#step-6-revoke-the-session). Add `?cancel_orders=1` to cancel its open orders as well. After a revoke, the next order the key signs fails with `session_revoked`. The limits and rejection codes are the same as for browser sessions.
 
 ## Example script
 

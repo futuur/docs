@@ -1,0 +1,179 @@
+---
+title: "Pagination and filtering"
+description: "Sort, filter, and page through events, orders, and wagers: the ordering keys of each list, the filters that narrow it, signed paging, and how to read past the offset limit."
+---
+
+[`GET /events/`](/api-reference/events/list), [`GET /orders/`](/api-reference/orders/list), and [`GET /wagers/`](/api-reference/wagers/list) share one response envelope and one pair of paging parameters. [API conventions](/api-conventions#pagination) describes the envelope, `limit`, `offset`, and the `400` for a deep offset. This guide covers what that page does not: how each list sorts, which filters narrow it, how to sign paged requests, and how to read more than `offset` allows.
+
+## The three lists
+
+| List | Auth | Returns | Sorted by default | `ordering` |
+|---|---|---|---|---|
+| [`GET /events/`](/api-reference/events/list) | None. HMAC is optional | Events with their markets | `-relevance,-bet_end_date,-volume,open_date,resolve_date` | Yes |
+| [`GET /orders/`](/api-reference/orders/list) | HMAC | Your own orders | `-created,-price` | Yes |
+| [`GET /wagers/`](/api-reference/wagers/list) | Optional. Required for your own wagers | Your wagers, or the play money wagers of the user you pass | Most recently updated first | No |
+
+`GET /wagers/` has no `ordering` parameter. Without HMAC and without `user`, it returns an empty list.
+
+## Ordering
+
+Pass `ordering` with a key. Prefix the key with `-` for descending order. On events, separate several keys with commas.
+
+| List | Keys |
+|---|---|
+| Events | `relevance`, `created_on`, `bet_end_date`, `wagers_count`, `volume`, `open_date`, `resolve_date` |
+| Orders | `created`, `market_title`, `price`, `expiration_date`, `total` |
+
+Notes for events:
+
+- An unknown key returns `400` with code `invalid_choice` on `ordering`. The message lists the allowed values.
+- `volume` and `wagers_count` follow the `currency_mode` you request.
+- `relevance` is a feed score that can differ between users and between calls. For an order that every caller sees the same, send an explicit key such as `-created_on`.
+- With `resolved_only=true`, `ordering` is ignored and the newest resolution comes first.
+
+Notes for orders:
+
+- `total` sorts by the number of shares the order was created with.
+- `expiration_date` puts orders without an expiry last.
+
+## Filters
+
+Each reference page lists every filter with its rules. This table shows which list takes which.
+
+| Filter | Events | Orders | Wagers | Description |
+|---|---|---|---|---|
+| `currency_mode` | Yes | Yes | Yes | `play_money` or `real_money`. On events it defaults to `play_money` |
+| `event` | | Yes | Yes | One event ID |
+| `market` | | Yes | | One market ID |
+| `categories` | Yes | Yes | | Comma-separated category IDs. A category includes its descendants |
+| `search` | Yes | Yes | | Text search. On events it covers the title, market names, categories, and tags. On orders it matches the event title or the market title |
+| `status` | | Yes | | Order status. Defaults to `open` |
+| `active` | | | Yes | `true` returns wagers with status `purchased` |
+| `past_bets` | | | Yes | `true` returns wagers with status `won`, `lost`, `sold`, or `disabled` |
+
+### Events
+
+By default, `GET /events/` returns the events in its default window. Three flags replace that window. When you send more than one, the first in this order wins: `live`, then `resolved_only`, then `pending_resolution`. Events that are `cancelled` or `stopped` are never listed. See [Which events are listed](/api-reference/events/list#which-events-are-listed) for the exact rules.
+
+Other event filters:
+
+| Filter | Description |
+|---|---|
+| `category_slug` | Comma-separated category slugs, as an alternative to `categories`. If you send both, an event must match both |
+| `tag` | Comma-separated tag slugs or names, up to 10. An event matches if it has any of them |
+| `bet_end_date_after`, `bet_end_date_before` | Inclusive bounds on `bet_end_date`, ISO 8601 with a timezone. Events without a `bet_end_date` are excluded |
+| `event_start_after`, `event_start_before` | Bounds on `event_start_date`. The lower bound is inclusive and the upper bound is exclusive |
+| `hide_my_bets`, `only_markets_i_follow` | Authenticated requests only |
+
+### Orders
+
+`GET /orders/` returns your own orders only.
+
+| Filter | Description |
+|---|---|
+| `status` | `open` (default), `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`. The default `open` returns orders that are `open` or `processing`, on events that are still open |
+| `side` | `bid` or `ask` |
+| `currencies` | Comma-separated currency codes, for example `OOM,USDC` |
+
+When you filter by `event`, each order returns `event` and `market` as IDs instead of nested objects. Use it to keep large pages small. There is no endpoint that returns one order by ID: filter this list by `market` and `status`, then find the order by `id`.
+
+### Wagers
+
+`GET /wagers/` returns your own wagers unless you pass `user`.
+
+| Filter | Description |
+|---|---|
+| `user` | A user ID. For another user you see play money wagers only: real money wagers are private to their owner |
+| `following` | With `event` only. Keeps wagers of users you follow |
+
+## Sign paged requests
+
+Query parameters are part of the HMAC signature. Sign the exact parameters of each page, including `limit` and `offset`, and build fresh headers for every request. See [Authentication](/authentication).
+
+## Page through a list
+
+This loop reads every row that matches a filter. It advances by the number of rows it received and stops when `next` is `null`.
+
+```python python
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+
+
+def list_all(path: str, filters: dict, page_size: int = 500, signed: bool = True):
+    """Yield every row of a list. sign() is the helper from the Authentication page."""
+    offset = 0
+    while True:
+        params = {**filters, "limit": str(page_size), "offset": str(offset)}
+        headers = sign(params) if signed else {}
+        response = requests.get(f"{BASE}{path}", params=params, headers=headers, timeout=10)
+        response.raise_for_status()
+        page = response.json()
+
+        yield from page["results"]
+
+        if page["pagination"]["next"] is None or not page["results"]:
+            break
+        offset += len(page["results"])
+
+
+# Your filled play money orders on one event
+for order in list_all("/orders/", {"status": "filled", "currency_mode": "play_money", "event": "12345"}):
+    print(order["id"], order["price"], order["shares_filled"])
+
+# Public data needs no signature
+for event in list_all("/events/", {"currency_mode": "play_money", "resolved_only": "true"}, signed=False):
+    print(event["id"], event["title"])
+```
+
+<Warning>
+  The loop raises on the `400` you get once `offset` passes the limit. Narrow the filters before you reach it.
+</Warning>
+
+Rows can shift between pages while you read, because lists change as orders fill and events resolve. If you need a consistent view, send an explicit `ordering` and de-duplicate by `id`.
+
+## Read past the offset limit
+
+To read more rows than `offset` allows, split the result set with filters and page inside each slice.
+
+| List | Slice by |
+|---|---|
+| Events | A window of `bet_end_date_after` and `bet_end_date_before`, inside the set you chose with `live`, `resolved_only`, or `pending_resolution` |
+| Orders | `event`, `market`, or `status` |
+| Wagers | `event`, `active`, or `past_bets` |
+
+Both event bounds are inclusive, so an event that closes exactly on a boundary appears in two slices. De-duplicate by `id`.
+
+```python python
+from datetime import datetime, timedelta, timezone
+
+
+def resolved_events(start: datetime, end: datetime, step: timedelta = timedelta(days=7)):
+    """Yield resolved events whose betting closed between start and end."""
+    seen = set()
+    cursor = start
+    while cursor < end:
+        window_end = min(cursor + step, end)
+        filters = {
+            "currency_mode": "play_money",
+            "resolved_only": "true",
+            "bet_end_date_after": cursor.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "bet_end_date_before": window_end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        for event in list_all("/events/", filters, signed=False):
+            if event["id"] not in seen:
+                seen.add(event["id"])
+                yield event
+        cursor = window_end
+
+
+for event in resolved_events(datetime(2026, 1, 1, tzinfo=timezone.utc), datetime(2026, 12, 1, tzinfo=timezone.utc)):
+    print(event["id"], event["title"])
+```
+
+## Related
+
+- [API conventions](/api-conventions): the envelope, `limit`, `offset`, and the offset limit
+- [Rate limits](/rate-limits)
+- [Errors](/errors)
+- [Events and markets](/concepts/events-and-markets)

@@ -3,7 +3,7 @@ title: "Event chart"
 description: "Get the price of every market of an event on one shared time grid."
 ---
 
-Return a price series for each market of an event, sampled on a regular time grid. Use it to draw a chart.
+Return a price series for each market of an event, sampled on a regular time grid. Use it to draw a chart. For raw snapshots with their own timestamps, use [Price history](/api-reference/events/price-history) instead.
 
 ## Endpoint
 
@@ -13,7 +13,7 @@ GET https://api.futuur.com/v2.0/events/{id}/chart/
 
 ## Authentication
 
-No authentication is required for this endpoint.
+No authentication is required for this endpoint. HMAC headers are ignored.
 
 ## Parameters
 
@@ -22,11 +22,11 @@ No authentication is required for this endpoint.
 </ParamField>
 
 <ParamField query="currency_mode" type="string" required>
-  `play_money` or `real_money`.
+  `play_money` or `real_money`. It picks which price history is drawn. Omitting it returns `400` with code `required`.
 </ParamField>
 
 <ParamField query="range" type="string" default="all">
-  How far back the chart reaches: `1h`, `6h`, `1d`, `1w`, `1m`, `3m`, `1y`, or `all`. The range ends now, or where trading ended for an event that is over.
+  How far back the chart reaches: `1h`, `6h`, `1d`, `1w`, `1m` (30 days), `3m` (90 days), `1y`, or `all`. The range ends now, or where trading ended for an event that is over. A range longer than the life of the event starts at the first price. Any other value returns `400` with code `invalid_choice`.
 </ParamField>
 
 ## Response
@@ -36,27 +36,27 @@ No authentication is required for this endpoint.
 </ResponseField>
 
 <ResponseField name="ranges" type="array" required>
-  Ranges that the event is old enough for, shortest first. The last one is `all`.
+  Ranges that the event is old enough for, shortest first. The last one is always `all`. Offer only these in a range picker.
 </ResponseField>
 
 <ResponseField name="start" type="integer" required>
-  Unix time (seconds) of the first tick.
+  Unix time (seconds, UTC) of the first tick.
 </ResponseField>
 
 <ResponseField name="end" type="integer" required>
-  Unix time (seconds) of the last tick.
+  Unix time (seconds, UTC) of the last tick.
 </ResponseField>
 
 <ResponseField name="step" type="integer" required>
-  Seconds between ticks. Tick `i` is at `min(start + i * step, end)`.
+  Seconds between ticks. Tick `i` is at `min(start + i * step, end)`, so the last tick is clamped to `end`. The grid has `ceil((end - start) / step) + 1` ticks.
 </ResponseField>
 
 <ResponseField name="live" type="boolean" required>
-  `false` once the event is resolved, cancelled, or reversed.
+  `true` while the event can still trade or move. `false` once it is resolved, cancelled, or reversed. A finished event's chart stops at its last price before resolution.
 </ResponseField>
 
 <ResponseField name="series" type="array" required>
-  One entry per market.
+  One entry per market that is not disabled and is shown by the event endpoints, in ascending market ID. A cancelled event keeps all its markets. Every `prices` array has one value per tick.
   <Expandable title="Series properties">
     <ResponseField name="outcome_id" type="integer" required>
       Market ID.
@@ -65,10 +65,39 @@ No authentication is required for this endpoint.
       Market title.
     </ResponseField>
     <ResponseField name="prices" type="array" required>
-      One price per tick, as a percentage with one decimal. `null` where the market had no price yet.
+      One price per tick, as a percentage with one decimal (`55.0` means a price of 0.55). A quiet stretch repeats the last known price. `null` where the market had no price yet.
     </ResponseField>
   </Expandable>
 </ResponseField>
+
+### Sampling
+
+The step depends on the range, so every range returns a similar number of points.
+
+| `range` | Covers | `step` (seconds) |
+|---|---|---|
+| `1h` | 1 hour | 15 |
+| `6h` | 6 hours | 60 |
+| `1d` | 1 day | 300 |
+| `1w` | 7 days | 1800 |
+| `1m` | 30 days | 7200 |
+| `3m` | 90 days | 21600 |
+| `1y` | 365 days | 86400 |
+| `all` | Since the first price | The smallest step from 15 s up to 7 days that gives at most 400 intervals |
+
+A new event with less than an hour of history is drawn over one hour.
+
+### Caching
+
+The response carries `Cache-Control: public, max-age=N`. For a live event `N` is the `step`, kept between 5 and 300 seconds, and `end` is rounded down to a multiple of it. A finished event is cached for 3600 seconds. Poll no faster than `max-age`.
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 400 | `required` | `currency_mode` is missing |
+| 400 | `invalid_choice` | `currency_mode` or `range` has an unknown value |
+| 404 | `not_found` | No event has this ID, or you cannot see it |
 
 ## Example
 
@@ -82,7 +111,7 @@ curl -G "https://api.futuur.com/v2.0/events/12345/chart/" \
 {
   "range": "1d",
   "ranges": ["1h", "6h", "1d", "all"],
-  "start": 1796860800,
+  "start": 1796775000,
   "end": 1796861400,
   "step": 300,
   "live": true,
@@ -92,3 +121,5 @@ curl -G "https://api.futuur.com/v2.0/events/12345/chart/" \
   ]
 }
 ```
+
+The sample shows the first three of 289 ticks. A real response has one value per tick in every `prices` array.

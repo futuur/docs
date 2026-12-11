@@ -3,7 +3,7 @@ title: "Orders"
 description: "Learn how limit orders work in Futuur: types, time in force, matching, statuses, and settlement."
 ---
 
-An **order** is an instruction to buy or sell shares in a market outcome. When you place an order, you specify which market you want to trade, which side (buy or sell), what position to take, how many shares, and at what price.
+An **order** is an instruction to buy or sell shares in a market. When you place an order, you specify which market you want to trade, which side (buy or sell), what position to take, how many shares, and at what price.
 
 Orders are created via [`POST /orders/`](/api-reference/orders/create), listed via [`GET /orders/`](/api-reference/orders/list), and canceled via [`PATCH /orders/{id}/cancel/`](/api-reference/orders/cancel). You can also [cancel several orders](/api-reference/orders/batch-cancel) or [cancel everything](/api-reference/orders/cancel-all) in a single call. There is no endpoint that returns a single order by ID: filter [`GET /orders/`](/api-reference/orders/list). To see each fill of one order, use [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
 
@@ -81,8 +81,8 @@ The `position` field specifies which direction you are betting.
 
 | Value | Meaning |
 |---|---|
-| `long` | Betting **in favor** of the outcome — you profit if it resolves true |
-| `short` | Betting **against** the outcome — you profit if it resolves false |
+| `long` | Betting **in favor** of the market. You profit if it resolves true |
+| `short` | Betting **against** the market. You profit if it resolves false |
 
 <Note>
   Long and short positions can both be bought (`bid`) or sold (`ask`). For example, selling a long position (`ask` + `long`) reduces your existing long exposure.
@@ -94,9 +94,12 @@ The `position` field specifies which direction you are betting.
 |---|---|
 | Tick size | `0.01`. A price with more than two decimals is rejected |
 | Price range | `0.01` to `0.99` |
-| Minimum size | More than `0.02` shares |
-| Minimum value | `0.01` in the order currency |
+| Minimum size | More than `0.02` shares. The minimum is exclusive |
+| Maximum size | Fewer than 10 billion shares. Your balance (bid) or position (ask) is the practical limit |
+| Minimum value | `0.01` in the order currency, counted on the part that matches the book when you place it. See [Create order](/api-reference/orders/create#limits-and-validation) |
 | Share precision in `OOM` | `0.01`. Send at most two decimals in `shares` |
+| Orders in one batch | 1 to 20, for [batch create](/api-reference/orders/batch-create) and [batch update](/api-reference/orders/batch-update) |
+| Create rate | 30 requests a minute per account today, shared by create, batch create, and batch update. It can change. See [Rate limits](/rate-limits) |
 
 ## Matching
 
@@ -104,7 +107,26 @@ Orders match by **price, then time**. The best crossing price fills first, wheth
 
 A bid long and a bid short on the same market whose prices sum to 1 or more also match each other, without an ask on the book. See [On-chain trading](/concepts/on-chain-trading#matching).
 
-The taker (the order that arrives second) pays the fee. See [Fees](/concepts/on-chain-trading#fees).
+The taker (the order that arrives second) pays the fee. See [Fees](#fees).
+
+### Matching your own orders
+
+Self-trade rules depend on the order type:
+
+| Order | Can it match your own resting orders? |
+|---|---|
+| `ioc` | No. It skips your own resting orders and matches only other users |
+| `gtc` | Yes. If it crosses one of your own resting orders, the two can fill each other |
+| Market order | Yes, as for `gtc` |
+| `post_only` | It never takes, so it is rejected with `MakerOnlyOrder` when it would cross, your own order included |
+
+To avoid trading with yourself, cancel the resting order first, or send the new order as `ioc`.
+
+## Fees
+
+The taker pays a fee on each fill. The fee is `fee_rate * shares * price * (1 - price)`, so it is largest at `0.50` and falls toward the ends. The current taker rate is 5%, in play money and in real money. Futuur can change it, so read the rate that applied to each fill from `fee_rate` in [Order fills](/api-reference/orders/fills) instead of hard-coding it.
+
+A maker pays no fee. When the maker order is a bid, the maker receives a share of the taker fee as a rebate. The current share is 80%, reported as `maker_reward_rate` on the fill. When the resting order is an ask, no rebate is paid. Your totals are in [Rebates and taker fees](/api-reference/wagers/rebates).
 
 ## Post-only orders
 
@@ -146,10 +168,22 @@ flowchart LR
 
 How each type moves:
 
-- **`gtc`** — create returns `processing`. Matching runs after the response. The order then becomes `open` or `filled`. Partial fills keep it `open`. It ends as `filled`, `canceled`, `expired`, or `partial_filled`.
-- **`ioc`** — matching runs inside the create request. The order ends as `filled`, `partial_filled_cancelled`, or `canceled` (nothing filled). The create response can still show `processing` while its fills settle; read the final state from [`GET /orders/`](/api-reference/orders/list). If matching cannot finish in the request, create returns `503 IOCUnavailable`. When the order was saved, the message names its ID, its status, and the shares filled so far. Look it up before you send it again.
+- **`gtc`**: create returns `processing`. Matching runs after the response. The order then becomes `open` or `filled`. Partial fills keep it `open`. It ends as `filled`, `canceled`, `expired`, or `partial_filled`.
+- **`ioc`**: matching runs inside the create request. The order ends as `filled`, `partial_filled_cancelled`, or `canceled` (nothing filled). The create response can still show `processing` while its fills settle; read the final state from [`GET /orders/`](/api-reference/orders/list). If matching cannot finish in the request, create returns `503 IOCUnavailable`. When the order was saved, the message names its ID, its status, and the shares filled so far. Look it up before you send it again.
 
-An order leaves the book as `canceled` when you cancel it, when its event closes, or when the platform cancels a bid your Safe balance no longer covers.
+An order leaves the book as `canceled` when you cancel it, when its event or market is resolved or cancelled, or when the platform cancels a bid your Safe balance no longer covers.
+
+### What cancels resting orders
+
+| Cause | Resting orders |
+|---|---|
+| You cancel ([single](/api-reference/orders/cancel), [batch](/api-reference/orders/batch-cancel), or [all](/api-reference/orders/cancel-all)) | Canceled |
+| The event or market is resolved or cancelled | All canceled |
+| A real money bid your Safe balance no longer covers | Canceled by the platform |
+| The event is stopped, paused, or reaches its end date | Not canceled by that alone. New orders are rejected with `MarketClosed` |
+| Trading is halted | New orders return `503 trading_halted`. Cancels still work |
+
+A resting order on an event that is no longer open drops out of the default [`GET /orders/`](/api-reference/orders/list) list, which shows open events only, and [`PATCH /orders/{id}/cancel/`](/api-reference/orders/cancel) returns `404` for it. Remove it with batch cancel or cancel all, which do not check the event status.
 
 ### What you can cancel
 
@@ -183,6 +217,10 @@ For `OOM` orders, matching and settlement are separate steps. Futuur matches off
 | `none` or empty | Not an on-chain order |
 
 To follow fills without polling, subscribe to [`order-update`](/api-reference/websocket/channels-and-events#order-update) on your private channel.
+
+## Listing orders
+
+[`GET /orders/`](/api-reference/orders/list) returns 20 orders a page by default. `limit` is capped at 500, and `offset` is capped at 10000: a larger offset returns `400`. To read further back, filter by `event`, `market`, or `status`. Orders placed without a price (market orders) are not listed.
 
 ## Order fills
 
@@ -236,7 +274,10 @@ There is no `amount` field on the order.
     ```
   </Accordion>
   <Accordion title="cancel_conflicting_orders">
-    An ask fails with `OrderBookConflictingOrders` when your open asks already reserve the shares it needs. Set `cancel_conflicting_orders` to `true` to cancel those asks and place the new one.
+    An ask fails with `OrderBookConflictingOrders` when your open asks already reserve the shares it needs. A real money bid fails with it when your balance cannot cover it together with your open bids. Set `cancel_conflicting_orders` to `true` to cancel those orders and place the new one.
+  </Accordion>
+  <Accordion title="Idempotency-Key">
+    Send an `Idempotency-Key` header on create, batch create, and batch update to retry safely. The same key with the same body replays the stored response for 24 hours and never places a second order. See [Create order](/api-reference/orders/create#headers).
   </Accordion>
 </AccordionGroup>
 
@@ -244,16 +285,18 @@ There is no `amount` field on the order.
 
 | Field | Type | Description |
 |---|---|---|
-| `market` | integer | ID of the market (outcome) to trade |
+| `market` | integer | ID of the market to trade |
 | `side` | string | `bid` (buy) or `ask` (sell) |
 | `position` | string | `long` or `short` |
-| `price` | decimal \| null | Limit price `0.01`–`0.99`. `null` is a market order |
+| `price` | decimal \| null | Limit price `0.01` to `0.99`. `null` is a market order |
 | `shares` | decimal | Number of shares |
 | `currency` | string | `OOM`, `USDC`, `USDT`, or `USD` |
 | `time_in_force` | string | `gtc` (default) or `ioc` |
 | `post_only` | boolean | Rest only, never take. Default `false` |
 | `expired_at` | datetime | Time after which the order no longer matches |
-| `cancel_conflicting_orders` | boolean | Cancel conflicting open asks before placing |
+| `cancel_conflicting_orders` | boolean | Cancel conflicting open orders before placing |
+| `max_shares` | decimal | Cap on `shares: "max"` for an ask |
+| `amount` | decimal | Optional cross-check of the total. Does not size the order |
 
 `OOM` orders also need the signed-intent fields (`chain_id`, `order_intent_signature`, `order_intent_expiry`, `order_intent_nonce`, `max_usdc_raw`). They are listed in [Create order](/api-reference/orders/create#signed-intent-fields).
 

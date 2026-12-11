@@ -1,0 +1,53 @@
+---
+title: "My balance"
+description: "Read the balance of your Futuur ledger account for one currency. Prefer GET /me/balances/ for your real balances."
+---
+
+Returns the amount and currency of one ledger account of your user.
+
+<Warning>
+  Use [`GET /me/balances/`](/api-reference/me/balances) to read your balances. It returns every currency, and it reads your `OOM` balance from your Safe on chain. `GET /me/balance/` reads the Futuur ledger account only, so its `OOM` amount can differ from what your Safe holds.
+</Warning>
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/me/balance/
+```
+
+## Authentication
+
+This endpoint requires HMAC-SHA512 authentication. Include the `Key`, `Timestamp`, and `HMAC` headers. See [Authentication](/authentication).
+
+## Parameters
+
+This endpoint takes no parameters.
+
+## Response
+
+<ResponseField name="amount" type="number" required>
+  Balance of the ledger account.
+</ResponseField>
+
+<ResponseField name="currency" type="string" required>
+  Currency code of the account. This is `OOM`, the default account.
+</ResponseField>
+
+```bash curl
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/me/balance/" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712345678" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```json 200 OK
+{
+  "amount": 0.0,
+  "currency": "OOM"
+}
+```
+
+## Errors
+
+A request without valid credentials returns `401`. See [Errors](/errors#authentication-and-limits).

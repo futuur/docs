@@ -1,0 +1,224 @@
+---
+title: "API conventions"
+description: "How pagination, versioning, idempotency keys, CORS, and number and date formats work across the Futuur API, and what to do after a timeout on an order."
+---
+
+This page covers the behavior shared by every endpoint. Read it once before you build a client. Endpoint pages link back here instead of repeating it.
+
+## Pagination
+
+List endpoints return a page of results inside a common envelope:
+
+```json 200 OK
+{
+  "pagination": {
+    "total": 134,
+    "next": "https://api.futuur.com/v2.0/events/?limit=20&offset=20",
+    "previous": null,
+    "page_size": 20,
+    "offset": 0
+  },
+  "results": []
+}
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `pagination.total` | integer | Number of matching items |
+| `pagination.next` | string or null | Absolute URL of the next page, or `null` on the last page |
+| `pagination.previous` | string or null | Absolute URL of the previous page, or `null` on the first page |
+| `pagination.page_size` | integer | The page size the server used for this response |
+| `pagination.offset` | integer | Position of the first item in `results` |
+| `results` | array | The items on this page |
+
+Pages are controlled with two query parameters.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `limit` | integer | `20` | Items per page. The maximum is `500`. A larger value is reduced to `500` without an error, so read `pagination.page_size` to see what you got. A value that is not a positive integer falls back to `20` |
+| `offset` | integer | `0` | Number of items to skip. The maximum is `10000` |
+
+These endpoints are paginated: [`GET /events/`](/api-reference/events/list), [`GET /events/{id}/actions/`](/api-reference/events/actions), [`GET /events/{id}/wagers/`](/api-reference/events/wagers), [`GET /orders/`](/api-reference/orders/list), and [`GET /wagers/`](/api-reference/wagers/list). The `/me/` endpoints, the [order book](/api-reference/markets/order-book), and chart or price history endpoints return their data in one response.
+
+### Walk every page
+
+Follow `next` until it is `null`. This is more robust than computing offsets yourself.
+
+```python python
+import requests
+
+url = "https://api.futuur.com/v2.0/events/?limit=100"
+events = []
+while url:
+    page = requests.get(url, timeout=10).json()
+    events.extend(page["results"])
+    url = page["pagination"]["next"]
+```
+
+### The offset limit
+
+An `offset` above `10000` is refused:
+
+```json 400 Bad Request
+{
+  "type": "validation_error",
+  "errors": [
+    {
+      "code": "invalid",
+      "detail": "Offset may not exceed 10000. Narrow the result set with filters or ordering instead of paging deeper.",
+      "attr": "offset"
+    }
+  ]
+}
+```
+
+To reach older items, narrow the query with filters (for example a status, a date range, or a market) or change the ordering. Do not page deeper.
+
+<Note>
+  On `GET /orders/`, `total` is cheap to compute only for small result sets. On a very long order history it can stop counting early. Use `next` to decide whether another page exists, and do not rely on `total` as an exact count.
+</Note>
+
+## Versioning
+
+The current version is `v2.0`. Every URL in these docs starts with `https://api.futuur.com/v2.0`.
+
+Older versions are retired. A request whose path starts with `/v1/`, `/v1.1/`, `/v1.2/`, `/v1.3/`, or `/v1.4/` is answered with HTTP `426 Upgrade Required`, whatever the method:
+
+```json 426 Upgrade Required
+{
+  "type": "client_error",
+  "errors": [
+    {
+      "code": "deprecated_api_version",
+      "detail": "This API version (v1.2) is no longer supported. Please upgrade to v2.0.",
+      "attr": null
+    }
+  ],
+  "requested_version": "v1.2",
+  "current_version": "v2.0",
+  "documentation_url": "https://api.futuur.com/docs/",
+  "swagger_ui_url": "https://api.futuur.com/docs/swagger-ui/",
+  "schema_url": "https://api.futuur.com/docs/schema/",
+  "api_base_url": "https://api.futuur.com/v2.0/"
+}
+```
+
+The response also has a `Link: <https://api.futuur.com/docs/>; rel="documentation"` header. Treat a `426` as a configuration error in your client: change the base URL to `https://api.futuur.com/v2.0`. Retrying does not help.
+
+The machine-readable OpenAPI schema for the current version is at `https://api.futuur.com/docs/schema/`. Interactive docs are at `https://api.futuur.com/docs/` and `https://api.futuur.com/docs/swagger-ui/`.
+
+Within `v2.0`, Futuur adds fields and endpoints without a version change. Your client should ignore fields it does not know and should not depend on the order of fields in a response. Breaking changes ship as a new version.
+
+## Idempotency keys
+
+A timeout leaves you not knowing whether an order was placed. An `Idempotency-Key` header lets you resend the same request safely.
+
+Send a unique value, for example a UUID, in the `Idempotency-Key` header of these requests:
+
+- `POST /orders/`
+- `POST /orders/batch/`
+- `POST /orders/batch-update/`
+
+The header is optional. The cancel endpoints do not use it.
+
+```bash curl
+curl -X POST https://api.futuur.com/v2.0/orders/ \
+  -H "Key: $PUBLIC_KEY" \
+  -H "Timestamp: $TIMESTAMP" \
+  -H "HMAC: $SIGNATURE" \
+  -H "Idempotency-Key: 6f0c2c1a-5d7e-4f58-9a1e-3a2b1c9d8e77" \
+  -H "Content-Type: application/json" \
+  -d '{"market": 12345, "side": "bid", "position": "l", "price": 0.42, "shares": 10, "currency": "OOM"}'
+```
+
+How the server treats a repeated key:
+
+| Situation | Result |
+|---|---|
+| First request with the key | Runs normally |
+| Same key and an identical request, after the first returned a success (`2xx`) | The original response is replayed with its original status. Nothing is placed twice. The record is kept for 24 hours. A batch answers `200` even when some of its items failed, so a repeat replays that same result, failed items included |
+| Same key and an identical request, while the first is still running | `409` with code `idempotency_key_in_progress`. Wait a moment and send it again |
+| Same key, after the first failed (any non-`2xx`) | Runs again. A failed request does not hold the key |
+| Same key with a different body, path, or account | Treated as a different request. Use a new key for each new order |
+
+"Identical" means the same method, path, account, API key, and raw request body, byte for byte. Re-serialize nothing between attempts: send the stored body you sent the first time. The `Timestamp` and `HMAC` headers are not part of the comparison, so you can sign a fresh timestamp on a retry.
+
+For play money (`OOM`) orders, the body contains a signature, a nonce, and an expiry. A retry with the same key must carry the same signed fields. If the expiry has passed, fetch a [new signing context](/api-reference/orders/create) and place a new order with a new key.
+
+A key protects one order. Do not reuse a key for a different order.
+
+## Retries after a timeout or a 5xx
+
+If a request to place an order times out, drops, or comes back as a `5xx`, the order may or may not exist. Decide by the table below.
+
+| What you got | Was the order placed? | What to do |
+|---|---|---|
+| `4xx` with a code from [Errors](/errors) | No | Fix the cause and send a new request |
+| `429` `throttled` | No | Wait `Retry-After` seconds, then send the same request |
+| `503` `trading_halted` or `site_maintenance` | No | Wait, then send the same request. Poll `GET /trading-status/` for `trading_halted` |
+| `503` `OrderEngineUnavailable` (coming soon) | No | Retry after a short wait |
+| `409` `idempotency_key_in_progress` | Maybe, it is running | Wait, then send the same request again with the same key |
+| `503` `IOCUnavailable` | Possibly. When the order was saved, the `detail` names its ID, status, and filled shares | Look the order up before you send another |
+| `503` `database_conflict` | Possibly, part of it may be saved | List your orders first. Resend only if none matches |
+| `500`, `502`, `504`, a network error, or a read timeout | Unknown | List your orders first. Resend only if none matches |
+| `503` `OrderOutcomeUnknown` (coming soon) | Probably yes | **Do not resend.** Look the order up by the ID in the `detail` |
+
+The safest pattern is to send an `Idempotency-Key` on every order and keep the key and the exact body until you have a definite answer. A key replays only a first attempt that ended in `2xx`. After a `5xx` or a lost connection the first attempt may have failed part way, and a failed attempt does not hold the key, so a resend runs again. Look the order up before you send it again:
+
+```python python
+import requests
+
+def find_recent_order(headers, market_id, side, price, shares):
+    # Newest orders come first by default.
+    page = requests.get(
+        "https://api.futuur.com/v2.0/orders/?limit=20",
+        headers=headers,
+        timeout=10,
+    ).json()
+    for order in page["results"]:
+        if (
+            order["market"] == market_id
+            and order["side"] == side
+            and float(order["price"]) == price
+            and float(order["shares"]) == shares
+        ):
+            return order
+    return None
+```
+
+Compare the market, side, price, and shares. If you find a match, the order was placed: do not send it again. If there is none, send it again with the same `Idempotency-Key` and the same body.
+
+<Warning>
+  Never resend after `OrderOutcomeUnknown`, or after a `submission_unknown` from the [Safe relay](/api-reference/me/safe#relay). Both mean the request reached the system and the answer was lost. Resending can place the order or the operation twice. Look it up first.
+</Warning>
+
+Cancels are safe to repeat. A second cancel of the same order returns `404 not_found`, which means it is already closed. Cancels also keep working while trading is halted.
+
+## CORS
+
+The API sends `Access-Control-Allow-Origin: *`, so a browser on any origin can call it. A browser first sends a preflight `OPTIONS` request, and the preflight answer is cached for 24 hours. Besides the standard headers, the API allows these request headers: `Key`, `Timestamp`, `HMAC`, `Idempotency-Key`, `Analytics`, and `X-Payload-Digest`.
+
+Two things a browser client notices:
+
+- **Response headers are hidden.** Only `Server-Timing` is exposed to scripts. `Retry-After` and `Link` are not readable in a browser. To know how long to wait after a `429`, read the wait named in the error `detail`, or back off on your own schedule.
+- **A key in a page is public.** Anything in browser code can be read by anyone who opens the page. Never put your private key in a web page. Use the public, read-only endpoints from the browser, and sign requests on a server you control.
+
+## Number and date formats
+
+| Kind | Format | Example |
+|---|---|---|
+| Money and shares in responses | JSON numbers, not strings | `"amount": 125.5` |
+| Money and shares in requests | A number or a numeric string | `"price": 0.42` or `"price": "0.42"` |
+| Prices | `0.01` to `0.99`, at most 2 decimals | `0.42` |
+| Shares on orders | At least `0.02`. Responses show 2 decimals | `10.25` |
+| Dates and times | ISO 8601 in UTC, ending in `Z` | `2026-12-11T09:00:05Z` |
+| Calendar dates | `YYYY-MM-DD` | `1990-04-25` |
+| Currency codes | Upper case | `OOM`, `USDC` |
+
+Read numbers with a decimal type if you add or compare amounts, not a binary float. When you sign a request, numbers become text by the rules in [How values become text](/authentication#how-values-become-text), so format them the same way in the body and in the signature.
+
+## Related
+
+- [Errors](/errors): every status and code, with what to do
+- [Rate limits](/rate-limits): per-minute and per-day limits
+- [Authentication](/authentication): signing requests
