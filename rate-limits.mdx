@@ -24,6 +24,7 @@ These apply on top of the account-wide limits.
 |-----------|-------|-------|
 | `POST /orders/`, `POST /orders/batch/`, `POST /orders/batch-update/` | **30 requests per minute**, shared by the three endpoints | Per account |
 | `PATCH /orders/{id}/cancel/`, `POST /orders/batch-cancel/`, `POST /orders/cancel-all/` | 2,000 requests per minute, shared by the three endpoints | Per account |
+| [`POST /realtime/auth/`](/api-reference/websocket/authorization) | 30 requests per minute | Per account |
 | Failed HMAC authentication | 300 failures in 60 seconds | Per IP address |
 
 <Warning>
@@ -35,7 +36,7 @@ The per-endpoint limits use a rolling 60-second window. The account-wide limits 
 ### On-chain endpoints (coming soon)
 
 <Note>
-  **Coming soon.** These endpoints belong to on-chain trading and are not live on `https://api.futuur.com`. See [Environment](/environment).
+  **Coming soon.** These endpoints belong to on-chain trading and are not live on `https://api.futuur.com`. See [Coming soon](/coming-soon) and [Environment](/environment).
 </Note>
 
 | Endpoints | Limit | Scope |

@@ -26,11 +26,11 @@ No authentication is required for this endpoint.
 </ParamField>
 
 <ParamField query="limit" type="integer" default="20">
-  Number of results per page. The maximum is 500.
+  Number of results per page. The maximum is 500. A larger value is not an error: the response is capped at 500 rows.
 </ParamField>
 
 <ParamField query="offset" type="integer" default="0">
-  Index of the first result. The maximum is 10000.
+  Index of the first result. The maximum is 10000. A larger value returns `400`. See [Pagination and filtering](/guides/pagination-and-filtering).
 </ParamField>
 
 <Note>

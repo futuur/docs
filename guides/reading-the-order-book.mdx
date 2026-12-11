@@ -3,7 +3,7 @@ title: "Reading the order book"
 description: "How to read and interpret the order book for a prediction market."
 ---
 
-The order book shows all open buy (bid) and sell (ask) orders for a market outcome, aggregated by price level. Use it to understand where the market is trading and to pick a good price for a limit order.
+The order book shows all open buy (bid) and sell (ask) orders for a market, aggregated by price level. Use it to understand where the market is trading and to pick a good price for a limit order.
 
 <Note>
   All examples use `https://api.futuur.com/v2.0`. The order book endpoint does not require authentication.
@@ -234,6 +234,6 @@ print("Best bid for short shares:", best_short_bid)
 
 ## Realtime order-book updates
 
-Subscribe to the per-event Pusher channel `event-{event_id}` and listen for `order-book-update`. That event carries the absolute top 5 bid and ask levels for the affected market. Apply them directly for top-of-book quoting. The `best-prices-change` event carries only the best bid and ask.
+Connect to the [WebSocket gateway](/api-reference/websocket/overview), subscribe to the per-event channel `event-{event_id}`, and listen for `order-book-update`. That event carries the absolute top 5 bid and ask levels for the affected market. Apply them directly for top-of-book quoting. The `best-prices-change` event carries only the best bid and ask.
 
-Full-depth snapshots are not streamed over Pusher. When you need depth beyond the top 5 levels, call the REST [order book](/api-reference/markets/order-book) endpoint. See [Channels and events](/api-reference/websocket/channels-and-events) for the payload.
+Full-depth snapshots are not streamed. When you need depth beyond the top 5 levels, call the REST [order book](/api-reference/markets/order-book) endpoint. See [Channels and events](/api-reference/websocket/channels-and-events) for the payload. Pusher (legacy) delivers the same channel until 2027-03-18.

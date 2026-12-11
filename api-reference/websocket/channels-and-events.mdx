@@ -53,7 +53,7 @@ Subscribe to `event-{event_id}` so a quoting bot avoids the global `event` fanou
 {"op":"subscribe","channel":"event-1234"}
 ```
 
-<ResponseField name="market_id" type="integer">Market (outcome) ID.</ResponseField>
+<ResponseField name="market_id" type="integer">Market ID.</ResponseField>
 <ResponseField name="event_id" type="integer">Event ID.</ResponseField>
 <ResponseField name="currency_mode" type="string">`play_money` or `real_money`.</ResponseField>
 <ResponseField name="best_ask" type="number | null">Best ask price.</ResponseField>
@@ -165,7 +165,7 @@ For depth beyond top-N, call [`GET /markets/{id}/book/`](/api-reference/markets/
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `market_id` | number | Market (outcome) ID |
+| `market_id` | number | Market ID |
 | `event_id` | number | Event ID |
 | `currency` | string | Currency code (e.g. `USDC`) |
 | `currency_mode` | string | `play_money` or `real_money` |
@@ -278,7 +278,7 @@ Emitted when a user's wager shares change. Use for inventory sync.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `market_id` | number | Market (outcome) ID |
+| `market_id` | number | Market ID |
 | `event_id` | number | Event ID |
 | `position` | string | `long` or `short` |
 | `currency` | string | Currency code |

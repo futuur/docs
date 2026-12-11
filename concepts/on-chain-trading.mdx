@@ -5,7 +5,7 @@ tag: "Coming soon"
 ---
 
 <Note>
-  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement. Nothing on this page is live there. Phase one runs on the **preview host** on Base Sepolia (chain ID `84532`) so you can prepare. See [Environment](/environment) for the host, token, and pool addresses.
+  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement. Nothing on this page is live there. Phase one runs on the **preview host** on Base Sepolia (chain ID `84532`) so you can prepare. See [Environment](/environment) for the host, token, and pool addresses. See [Coming soon](/coming-soon) for everything that is not live yet.
 </Note>
 
 With on-chain trading, Futuur settles collateral on-chain. The book still matches off-chain. Collateral (OOM or USDC) moves on-chain at match. HMAC authenticates HTTP. A wallet signature authorizes every create.
@@ -74,7 +74,9 @@ Only the **taker** pays a fee. The taker is the order that arrives second and cr
 taker fee = fee rate × shares × p × (1 − p)
 ```
 
-`p` is the price of the fill and the fee rate is **5%** for both `OOM` and `USDC`. The fee is highest at `p = 0.50` and falls toward zero at the extremes.
+`p` is the price of the fill. The fee is highest at `p = 0.50` and falls toward zero at the extremes. The formula and the roles are the same as on production. See [Fees](/concepts/fees).
+
+The fee rate is a platform setting per currency mode and can change. The current default is `0.05` (5%) for both `OOM` and `USDC`, and the examples below use it. Do not hard-code it: read `fee_rate` on your [fills](/api-reference/orders/fills).
 
 | Fill | Notional | Fee |
 |---|---|---|
@@ -84,9 +86,9 @@ taker fee = fee rate × shares × p × (1 − p)
 
 - A taker **bid** pays `shares × price + fee`.
 - A taker **ask** receives `shares × price − fee`.
-- A resting **bid** that gets filled pays `shares × price` minus a maker reward of 80% of the taker's fee. A resting ask receives `shares × price` with no reward.
+- A resting **bid** that gets filled pays `shares × price` minus a maker reward, a share of the taker's fee. The current default share is `0.8` (80%) and can change. Read `maker_reward_rate` on the fill. A resting ask receives `shares × price` with no reward.
 
-The rates are platform settings and can change. `maxUsdcRaw` in the signing context already includes the fee for a bid, so you never need to compute it to sign. After a fill, `proceeds` on the order shows the net cash of its taker fills.
+`maxUsdcRaw` in the signing context already includes the fee for a bid, so you never need to compute it to sign. After a fill, `proceeds` on the order shows the net cash of its taker fills.
 
 ## Funding, withdrawals, and payouts
 

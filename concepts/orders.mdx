@@ -8,7 +8,7 @@ An **order** is an instruction to buy or sell shares in a market. When you place
 Orders are created via [`POST /orders/`](/api-reference/orders/create), listed via [`GET /orders/`](/api-reference/orders/list), and canceled via [`PATCH /orders/{id}/cancel/`](/api-reference/orders/cancel). You can also [cancel several orders](/api-reference/orders/batch-cancel) or [cancel everything](/api-reference/orders/cancel-all) in a single call. There is no endpoint that returns a single order by ID: filter [`GET /orders/`](/api-reference/orders/list) and read the fill fields on the order. To see each fill of an order, use [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
 
 <Note>
-  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [On-chain trading](/concepts/on-chain-trading).
+  **Coming soon: on-chain orders.** Orders on `https://api.futuur.com` settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Coming soon](/coming-soon) and [On-chain trading](/concepts/on-chain-trading).
 </Note>
 
 ## Order types
@@ -104,7 +104,7 @@ Orders match by **price, then time**. The best crossing price fills first, wheth
 
 A bid long and a bid short on the same market whose prices sum to 1 or more also match each other, without an ask on the book. See [On-chain trading](/concepts/on-chain-trading#matching).
 
-The taker (the order that arrives second) pays the fee. See [Fees](/concepts/on-chain-trading#fees).
+The taker (the order that arrives second) pays the fee, and a resting bid that is filled can earn a rebate. See [Fees](/concepts/fees).
 
 ## Order lifecycle
 
@@ -237,7 +237,7 @@ There is no `amount` field on the order.
 | `expired_at` | datetime | Time after which the order no longer matches |
 | `cancel_conflicting_orders` | boolean | Cancel your conflicting open orders before placing |
 
-See [Create order](/api-reference/orders/create) for the full request reference.
+See [Create order](/api-reference/orders/create) for the full request reference. A filled order becomes a position: see [Wagers](/concepts/wagers) and, for what happens when the event ends, [Resolution](/concepts/resolution).
 
 <Warning>
   Real money orders (USDC, USDT, USD) are restricted in some countries. See [Currencies](/concepts/currencies) for details.

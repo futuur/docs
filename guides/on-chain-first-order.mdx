@@ -5,7 +5,7 @@ tag: "Coming soon"
 ---
 
 <Note>
-  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement, and this flow is **not live** there: the Safe endpoints answer `403` for accounts that are not enabled yet, and order create ignores the intent fields. You can try the flow on the phase-one **preview host** on Base Sepolia (chain ID `84532`). All paths below are relative to `https://web3-phase-01-preview.staging.cloud.futuur.com`. See [Environment](/environment) for addresses and test funds.
+  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement, and this flow is **not live** there: the Safe endpoints answer `403` for accounts that are not enabled yet, and order create ignores the intent fields. You can try the flow on the phase-one **preview host** on Base Sepolia (chain ID `84532`). All paths below are relative to `https://web3-phase-01-preview.staging.cloud.futuur.com`. See [Environment](/environment) for addresses and test funds. See [Coming soon](/coming-soon) for everything that is not live yet.
 </Note>
 
 Every on-chain create is pre-signed. HMAC authenticates the HTTP request. The Safe **owner EOA** signs EIP-712 `LimitOrderIntent`. HMAC keys alone cannot create OOM or USDC orders.
@@ -84,7 +84,7 @@ HMAC-authenticated. Body:
 
 | Request field | Required | Notes |
 |---|---|---|
-| `market` | Yes | Market (outcome) ID |
+| `market` | Yes | Market ID |
 | `price` | Yes | At most two decimals. Create rejects a price outside `0.01`–`0.99` |
 | `shares` | Yes | Greater than `0.02`. Use at most two decimals |
 | `currency` | Yes | `OOM` or `USDC` |

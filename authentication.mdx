@@ -77,7 +77,7 @@ Form-encoded bodies and query strings are always strings and are signed exactly 
 Send `Timestamp` as an integer Unix time in seconds, taken when you sign. Keep your clock synchronized (NTP) and sign every request fresh.
 
 <Note>
-  **Coming soon: replay protection.** Enforcement of the timestamp window is rolling out. The phase-one preview host enforces it today. Once it is enforced on `https://api.futuur.com`, a `Timestamp` that is missing, is not an integer, or is more than **300 seconds** from the server clock in either direction is rejected with `401`. Send a current timestamp in seconds now so your client keeps working. Do not send milliseconds.
+  **Coming soon: replay protection.** Enforcement of the timestamp window is rolling out. The phase-one preview host enforces it today. Once it is enforced on `https://api.futuur.com`, a `Timestamp` that is missing, is not an integer, or is more than **300 seconds** from the server clock in either direction is rejected with `401`. Send a current timestamp in seconds now so your client keeps working. Do not send milliseconds. See [Coming soon](/coming-soon).
 </Note>
 
 ## Code examples

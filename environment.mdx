@@ -5,7 +5,7 @@ tag: "Coming soon"
 ---
 
 <Note>
-  **Coming soon.** This page describes the phase-one preview host. On-chain trading is not live on `https://api.futuur.com`. Production still uses HMAC-only ledger settlement. For production, use the base URL in [Introduction](/introduction) and the signing rules in [Authentication](/authentication).
+  **Coming soon.** This page describes the phase-one preview host. On-chain trading is not live on `https://api.futuur.com`. Production still uses HMAC-only ledger settlement. For production, use the base URL in [Introduction](/introduction) and the signing rules in [Authentication](/authentication). See [Coming soon](/coming-soon) for everything that is not live yet.
 </Note>
 
 Phase one of on-chain trading runs on a **preview host** against **Base Sepolia**. It is a test environment: the tokens have no value and the database can be reset.
@@ -77,7 +77,7 @@ Check what arrived with `GET /me/safe-wallet/?refresh=1` and `GET /me/balances/`
 | Safe registration, relay, enable trading | Live |
 | Collateral settlement on-chain at match | Live, asynchronous |
 | Resolution payout Pool → Safe | Live, automatic |
-| Pusher websockets | Live. Ask the Futuur team for the app key and cluster of the preview host |
+| Realtime data | Pusher only. The preview host has no [WebSocket gateway](/api-reference/websocket/overview): `wss://realtime.futuur.com/v1` serves production. Ask the Futuur team for the Pusher app key and cluster of the preview host |
 
 ## What is not live on the preview host
 

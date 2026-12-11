@@ -1,33 +1,37 @@
 # Changelog
 
-## 2026-12-11 — Getting-started accuracy pass
+## 2026-12-11 — Production accuracy pass
 
-Checked the getting-started pages against the production backend code. On-chain trading, wallet derive, and the Safe endpoints stay Coming soon.
-
-### Fixed
-
-- `authentication.mdx` — not every request needs authentication: public reads work without it. The 300-second `Timestamp` window is now described as replay protection that is rolling out (Coming soon on production), not as current production behaviour. The failed-authentication block lasts 60 seconds from the first failure, returns `Retry-After: 60`, and also refuses correctly signed requests from the same IP address.
-- `rate-limits.mdx` — the cancel endpoints share one 2,000-per-minute bucket. A batch counts as one request against the order-creation limit. Idempotent responses are kept for 24 hours and error responses are not kept. Limits are per account, except two that are per IP address.
-- `errors.mdx` — `type` is not a reliable guide to the status, so match on `code`. `POST /pusher/auth/` answers `401` in the standard format. `LimitOrderBeingProcessing` carries `attr: "status"`.
-- `guides/get-api-keys.mdx` — **Real money trading** is on by default for API keys, and the identity-verification sentence is removed. The wallet-derive section (Coming soon) documents the version 2 `DeriveApiKey` message with `site`, keeps version 1 as legacy, and no longer promises that derive never rotates keys.
-- `environment.mdx` — removed two unresolved placeholder strings. Removed the claim that no fills endpoint exists: `GET /orders/{id}/fills/` returns the fills of your own order. `chain_id` wording no longer covers derive.
-- `introduction.mdx`, `index.mdx` — event and market terminology, sentence-case card titles, wager positions are for your account, and only `/v2.0/` is listed as callable.
-- `guides/mcp.mdx` — the `claude mcp add` command places `-e` before `--`. The scope tip and the project config path (`.mcp.json`) are corrected.
+Checked every page against the production backend code and made the pages agree with each other. On-chain trading, wallet derive, and the Safe endpoints stay Coming soon.
 
 ### Added
 
-- `errors.mdx` — `site_maintenance` (503), `database_conflict` (503), `deprecated_api_version` (426), the `offset` limit of 10,000 on list endpoints, and four wallet-derive codes: `api_key_derive_disabled`, `api_key_derive_user_inactive`, `api_key_derive_site_required`, `api_key_derive_wrong_chain`.
-- `introduction.mdx` — API versions `/v1/` through `/v1.4/` return `426 Upgrade Required`.
+- New pages: `quickstart.mdx`, `concepts/fees.mdx`, `concepts/resolution.mdx`, `coming-soon.mdx`, `guides/pagination-and-filtering.mdx`, `guides/market-making.mdx`, `api-reference/orders/fills.mdx`, `api-reference/events/chart.mdx`, `api-reference/events/news-events.mdx`.
+- Realtime: the Futuur WebSocket gateway (`wss://realtime.futuur.com/v1`) is now the documented transport, with `api-reference/websocket/gateway-protocol.mdx` and token authorization through `POST /realtime/auth/`. Pusher moved to `api-reference/websocket/pusher.mdx` as legacy. Pusher delivery to API users ends on 2027-03-18.
+- `errors.mdx` — `POST /realtime/auth/` errors, `OrderBookNoMatchingOrders`, `site_maintenance`, `database_conflict`, `deprecated_api_version`, the `offset` limit, four wallet-derive codes, and (Coming soon) `conversion_required`, `account_excluded_from_onchain`, and `paymaster_busy`.
+- `rate-limits.mdx` — `POST /realtime/auth/` (30 per minute).
+- `api-reference/orders/create.mdx` and related pages — `post_only`.
+- `snippets/constants.mdx` — realtime gateway URL and auth URL.
+- Cross-links to the new pages from the home page, the introduction, the order and wager concepts, the list endpoints, and the Coming soon notes.
+
+### Fixed
+
+- Response shapes: lists return `{pagination, results}`, decimals are JSON numbers, a market has `title`, and `price` is an object keyed by currency.
+- Pagination: a `limit` above 500 is capped at 500 without an error. Only an `offset` above 10,000 returns `400`.
+- `authentication.mdx` — public reads need no authentication. The 300-second `Timestamp` window is not enforced on production yet (Coming soon). The failed-authentication block lasts 60 seconds and returns `Retry-After: 60`.
+- `rate-limits.mdx` — create, batch create, and batch update share the 30-per-minute limit, and a batch counts as one request. The three cancel endpoints share one 2,000-per-minute bucket. Successful idempotent responses are kept for 24 hours.
+- `errors.mdx` — match on `code`, not on `type`. `MakerOnlyOrder` covers `post_only`. `OrderBookConflictingOrders` covers bids. After `IOCUnavailable` the order may have been saved. Not every on-chain error is a `400`.
+- Fees: `concepts/orders.mdx` links to `concepts/fees.mdx`. The on-chain page gives its rates as current defaults that can change.
+- `GET /orders/{id}/fills/` exists. No page says otherwise.
+- `guides/get-api-keys.mdx` — **Real money trading** is on by default for API keys. Wallet derive (Coming soon) documents the version 2 `DeriveApiKey` message.
+- `guides/mcp.mdx` — the `claude mcp add` command and the project config path.
+- Event and market terminology, and sentence-case headings, across the pages.
 
 ### Changed
 
-- `environment.mdx` — tagged Coming soon, with the opening Coming soon note.
-- `errors.mdx`, `rate-limits.mdx`, `authentication.mdx`, `index.mdx` — on-chain sections and rows on these live pages are labelled Coming soon. The on-chain rate limits moved to their own table.
+- Coming soon: every on-chain page carries the tag and opens with the Coming soon note, which links to `coming-soon.mdx`. On-chain sections on live pages are labelled the same way. `environment.mdx` notes that the preview host has no WebSocket gateway.
+- Removed the duplicate `api-reference/events/tax.mdx`. `api-reference/events/get-tax.mdx` is the page for that endpoint.
 - `README.md` — replaced the Mintlify starter text with a README for this repository.
-
-### Notes
-
-- Earlier entries say `introduction.mdx` gained a realtime card, a "My balances" card, and conditional-token links. The page does not have them.
 
 ## 2026-11-03 — Phase-one accuracy pass
 

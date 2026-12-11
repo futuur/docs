@@ -50,7 +50,7 @@ GET https://api.futuur.com/v2.0/wagers/
 </ParamField>
 
 <ParamField query="offset" type="integer">
-  Pagination offset. Number of results to skip before returning results. The maximum is 10000; a larger value returns `400`.
+  Pagination offset. Number of results to skip before returning results. The maximum is 10000; a larger value returns `400`. See [Pagination and filtering](/guides/pagination-and-filtering).
 </ParamField>
 
 Without `active` or `past_bets`, the list returns wagers in every status. Results are sorted by `last_update`, newest first.

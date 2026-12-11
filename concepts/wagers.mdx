@@ -22,6 +22,7 @@ flowchart LR
 - You have at most one wager per market, position (`long` or `short`), and currency.
 - Every fill adds an **action** to that wager instead of creating a new wager. Read the actions from [`GET /wagers/{id}/`](/api-reference/wagers/retrieve).
 - A wager is always linked to a specific market within an event.
+- A fill where your order took liquidity pays the taker fee. See [Fees](/concepts/fees).
 
 ## Wager statuses
 
@@ -41,7 +42,7 @@ flowchart LR
 
 ## Fetching your wagers
 
-Use `GET /wagers/` to list wagers. You can also fetch wagers for a specific event via `GET /events/{id}/wagers/`.
+Use [`GET /wagers/`](/api-reference/wagers/list) to list wagers. You can also fetch wagers for a specific event via [`GET /events/{id}/wagers/`](/api-reference/events/wagers). Both lists are paginated. See [Pagination and filtering](/guides/pagination-and-filtering).
 
 ### Filtering wagers
 
@@ -71,6 +72,8 @@ When an event resolves, the API automatically settles all wagers associated with
 - Wagers on the **winning** side transition to `won`. Any payout is credited to your account.
 - Wagers on the **losing** side transition to `lost`. The staked amount is not returned.
 - If you sold your position before resolution (via an `ask` order), the wager transitions to `sold` regardless of the resolution.
+
+See [Resolution](/concepts/resolution) for payouts, cancelled events, and disabled markets.
 
 <Tip>
   Use `GET /events/{id}/wagers/` to retrieve wager history for a specific event across all users, useful for displaying market participation data in your application.

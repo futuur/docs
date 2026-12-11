@@ -90,7 +90,7 @@ HMAC headers are optional. Send them to use `hide_my_bets` and `only_markets_i_f
 </ParamField>
 
 <ParamField query="offset" type="integer" default="0">
-  The initial index from which to return results (for pagination). The maximum is 10000. A larger value returns `400`.
+  The initial index from which to return results (for pagination). The maximum is 10000. A larger value returns `400`. See [Pagination and filtering](/guides/pagination-and-filtering).
 </ParamField>
 
 ### Which events the list returns
@@ -108,7 +108,7 @@ When you set several of these flags, only the first applies, in this order: `liv
 Hourly Up/Down crypto events live under the `crypto-prices` category. Use `category_slug=bitcoin-hourly,ethereum-hourly,solana-hourly` to get the three series in one call. Because the list keeps unresolved events for 90 minutes after `bet_end_date`, a series can return the hour that just closed and the current hour. Keep rows whose `bet_end_date` is still in the future to take only the hour that accepts bets.
 
 <Note>
-  **Coming soon.** An `upcoming=true` filter lists crypto Up/Down events created ahead of their start time. It is not live on `api.futuur.com`.
+  **Coming soon.** An `upcoming=true` filter lists crypto Up/Down events created ahead of their start time. It is not live on `api.futuur.com`. See [Coming soon](/coming-soon).
 </Note>
 
 ## Response

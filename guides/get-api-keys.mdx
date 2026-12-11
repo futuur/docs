@@ -11,7 +11,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 | Owner wallet private key | Safe owner EOA | EIP-712 `DeriveApiKey` and `LimitOrderIntent` | Your wallet (MetaMask or an exported embedded wallet). Futuur never returns this. |
 
 <Note>
-  HMAC keys work on production and on the phase-one preview host. **Coming soon:** wallet-signed derive and per-order EIP-712 signing are part of [on-chain trading](/concepts/on-chain-trading). They run on the preview host and are not live on `https://api.futuur.com`. Keys are per host: a pair created on `futuur.com` does not work on the preview host, and the reverse. See [Environment](/environment).
+  HMAC keys work on production and on the phase-one preview host. **Coming soon:** wallet-signed derive and per-order EIP-712 signing are part of [on-chain trading](/concepts/on-chain-trading). They run on the preview host and are not live on `https://api.futuur.com`. Keys are per host: a pair created on `futuur.com` does not work on the preview host, and the reverse. See [Coming soon](/coming-soon) and [Environment](/environment).
 </Note>
 
 <Tabs>
@@ -277,7 +277,7 @@ HMAC **never** replaces the wallet signature. On the preview host, unsigned crea
 If you already know Polymarket's CLOB client, do not copy their headers or hash:
 
 - Futuur HMAC is **SHA-512**, not SHA-256
-- Headers are `Key`, `Timestamp`, and `HMAC` — not `POLY_*`
+- Headers are `Key`, `Timestamp`, and `HMAC`
 - There is no passphrase
 - Parameter sort is **case-sensitive** (Python `sorted()`), and values are encoded as Python `urlencode` does (`+` for a space)
 

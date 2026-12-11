@@ -128,7 +128,7 @@ Send the token as `auth` in the `subscribe` operation:
 
 ## Errors
 
-Errors of `POST /realtime/auth/` are plain `{"detail": "..."}` bodies.
+The `400`, `403`, and `503` answers of `POST /realtime/auth/` are plain `{"detail": "..."}` bodies. The `401` and `429` answers use the standard [error format](/errors#websocket-authorization).
 
 | Status | Meaning |
 |--------|---------|
