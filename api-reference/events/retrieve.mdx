@@ -14,8 +14,10 @@ GET https://api.futuur.com/v2.0/events/{id}/
 ## Authentication
 
 <Note>
-  This endpoint supports HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers to access user-specific data. See the [authentication guide](/authentication) for signing instructions.
+  This endpoint does not require authentication. HMAC headers are optional. See the [authentication guide](/authentication) for signing instructions.
 </Note>
+
+An HMAC request returns the same public payload as an unauthenticated one, served from a short shared cache. Add `include_mine=1` to fill per-user fields such as `is_following`.
 
 ## Request
 
@@ -23,9 +25,13 @@ GET https://api.futuur.com/v2.0/events/{id}/
   A unique integer value identifying this event.
 </ParamField>
 
+<ParamField query="include_mine" type="boolean" default="false">
+  HMAC clients only. Set to `1` to fill per-user fields. Without it, an HMAC request returns the public payload.
+</ParamField>
+
 ## Response
 
-Returns the full event object with all markets and metadata.
+Returns the full event object with all markets and metadata. The object has every field of the [list events](/api-reference/events/list) event object, plus the detail fields below. An unknown ID returns `404`.
 
 <ResponseField name="id" type="integer" required>
   Unique identifier for the event.
@@ -44,23 +50,74 @@ Returns the full event object with all markets and metadata.
 </ResponseField>
 
 <ResponseField name="markets" type="object[]" required>
-  Array of market (outcome) objects for this event.
+  Markets of the event with status `active`, `resolved`, or `paused`. Each market has every field of the [list events](/api-reference/events/list) market object, plus `description` and `resolution_description`. `price` is an object keyed by currency code, for example `{"OOM": 0.55, "USDC": 0.54}`.
 </ResponseField>
 
 <ResponseField name="markets_correlation" type="string" required>
-  How markets relate to each other: `linked_prices` or `independent`.
+  How markets relate to each other: `linked` or `independent`.
 </ResponseField>
 
 <ResponseField name="description" type="string">
   Full question details and resolution criteria.
 </ResponseField>
 
-<ResponseField name="bet_end_date" type="string">
-  ISO 8601 datetime when betting closes.
+<ResponseField name="bet_end_date" type="string | null">
+  ISO 8601 datetime when betting closes, or `null` if not set.
 </ResponseField>
 
-<ResponseField name="resolve_date" type="string">
-  ISO 8601 datetime when the event was resolved.
+<ResponseField name="resolve_date" type="string | null">
+  ISO 8601 datetime when the event was resolved, or `null` while unresolved.
+</ResponseField>
+
+<ResponseField name="cancellation_reason" type="string | null">
+  Why the event was cancelled, when it was.
+</ResponseField>
+
+<ResponseField name="time_interval" type="object">
+  Which [price history](/api-reference/events/price-history) intervals the event is old enough for. Booleans keyed `day`, `week`, `month`, `year`, and `all_time`.
+</ResponseField>
+
+<ResponseField name="is_real_money_bets_forbidden" type="boolean">
+  `true` when real money trading on this event is restricted in the country of your IP address.
+</ResponseField>
+
+<ResponseField name="transactions_count" type="integer">
+  Number of play money transactions on the event.
+</ResponseField>
+
+<ResponseField name="transactions_count_canonical" type="integer">
+  Number of real money transactions on the event.
+</ResponseField>
+
+<ResponseField name="brier_score_play_money" type="number | null">
+  Brier score of the play money forecast.
+</ResponseField>
+
+<ResponseField name="brier_score_real_money" type="number | null">
+  Brier score of the real money forecast.
+</ResponseField>
+
+<ResponseField name="suggested_by" type="object | null">
+  The user who suggested the event, with `id`, `username`, `picture`, and `has_custom_picture`.
+</ResponseField>
+
+<ResponseField name="proposed_resolution" type="object | null">
+  Proposed results waiting out a challenge window before the event resolves. `null` when resolution proposals are not in use.
+  <Expandable title="properties">
+    <ResponseField name="window_seconds" type="integer">
+      The challenge window a new proposal on this event would get, in seconds.
+    </ResponseField>
+    <ResponseField name="auto_resolve" type="boolean">
+      `true` when a proposal resolves the event at its `challenge_deadline` unless it is changed or withdrawn first.
+    </ResponseField>
+    <ResponseField name="proposals" type="object[]">
+      Pending proposals. Empty when nothing is proposed. Each entry has `id`, `market_id`, `position`, `window_seconds`, `proposed_at`, and `challenge_deadline`. `position` is `null` on an `exclusive` event, where `market_id` is the proposed winner. On a `non_exclusive` event it is `long` or `short`. Read `challenge_deadline` for the deadline; do not compute it from `proposed_at` and `window_seconds`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="oracle" type="object | null">
+  State of the external oracle that decides the event. `null` for events without one.
 </ResponseField>
 
 ## Example
@@ -68,28 +125,18 @@ Returns the full event object with all markets and metadata.
 <CodeGroup>
 
 ```bash cURL
-curl "https://api.futuur.com/v2.0/events/12345/" \
-  -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1712500000" \
-  -H "HMAC: YOUR_HMAC_SIGNATURE"
+curl "https://api.futuur.com/v2.0/events/12345/"
 ```
 
 ```python Python
 import requests
 
-response = requests.get(
-    "https://api.futuur.com/v2.0/events/12345/",
-    headers={
-        "Key": "YOUR_PUBLIC_KEY",
-        "Timestamp": "1712500000",
-        "HMAC": "YOUR_HMAC_SIGNATURE",
-    },
-)
+response = requests.get("https://api.futuur.com/v2.0/events/12345/")
 
 event = response.json()
 print(f"Event: {event['title']}")
 for market in event["markets"]:
-    print(f"  Market {market['id']}: {market['title']}")
+    print(f"  Market {market['id']}: {market['title']} {market['price']}")
 ```
 
 </CodeGroup>
@@ -97,24 +144,37 @@ for market in event["markets"]:
 ```json Sample response (200 OK)
 {
   "id": 12345,
-  "title": "Who will win the 2024 US Presidential Election?",
-  "slug": "who-will-win-2024-us-presidential-election",
+  "title": "Who will win the 2028 US Presidential Election?",
+  "slug": "who-will-win-the-2028-us-presidential-election",
   "status": "open",
-  "markets_correlation": "linked_prices",
+  "is_wagerable": true,
+  "available_currencies": ["OOM", "USDC"],
+  "markets_correlation": "linked",
+  "resolution_mode": "exclusive",
   "description": "This market resolves based on...",
-  "bet_end_date": "2024-11-05T00:00:00Z",
+  "bet_end_date": "2028-11-07T00:00:00Z",
   "resolve_date": null,
+  "time_interval": {"day": true, "week": true, "month": true, "year": false, "all_time": true},
+  "is_real_money_bets_forbidden": false,
+  "proposed_resolution": null,
+  "oracle": null,
   "markets": [
     {
       "id": 67890,
       "title": "Candidate A",
-      "price": 0.55
+      "price": {"OOM": 0.55, "USDC": 0.54},
+      "status": "active",
+      "description": "Resolves to Yes if..."
     },
     {
       "id": 67891,
       "title": "Candidate B",
-      "price": 0.42
+      "price": {"OOM": 0.45, "USDC": 0.46},
+      "status": "active",
+      "description": "Resolves to Yes if..."
     }
   ]
 }
 ```
+
+The sample is abridged. See [list events](/api-reference/events/list) for the full event and market field list.

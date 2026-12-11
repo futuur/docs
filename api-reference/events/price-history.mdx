@@ -14,7 +14,7 @@ GET https://api.futuur.com/v2.0/events/{id}/price_history/
 ## Authentication
 
 <Note>
-  This endpoint supports optional HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers for authenticated requests. See the [authentication guide](/authentication) for signing instructions.
+  This endpoint does not require authentication. HMAC headers are ignored.
 </Note>
 
 ## Request
@@ -23,13 +23,35 @@ GET https://api.futuur.com/v2.0/events/{id}/price_history/
   A unique integer value identifying this event.
 </ParamField>
 
-<ParamField query="currency_mode" type="string" default="play_money">
-  Currency mode for price history. One of `play_money` or `real_money`.
+<ParamField query="currency_mode" type="string" required>
+  Currency mode for price history. One of `play_money` or `real_money`. Omitting it returns `400`.
+</ParamField>
+
+<ParamField query="time_interval" type="string">
+  How far back to go: `day` (1 day), `week` (7 days), `month` (31 days), `year` (365 days), or `all_time`. Defaults to all time.
 </ParamField>
 
 ## Response
 
-Returns historical price data points for each market in the event.
+Returns an array with one entry per market in the event. A market with no price data in the interval has an empty `data` array. When the interval holds more than 1000 snapshots, the series is reduced to the last point of each day.
+
+For a chart on a fixed time grid, use [Event chart](/api-reference/events/chart).
+
+<ResponseField name="name" type="string" required>
+  The market title.
+</ResponseField>
+
+<ResponseField name="data" type="object[]" required>
+  Price points, oldest first.
+  <Expandable title="properties">
+    <ResponseField name="x" type="string">
+      UTC timestamp in the form `YYYY-MM-DDTHH:MM:SS.0`, with no timezone suffix.
+    </ResponseField>
+    <ResponseField name="y" type="integer">
+      Price as a whole-number percentage (0 to 100).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
 
 ## Example
 
@@ -37,7 +59,8 @@ Returns historical price data points for each market in the event.
 
 ```bash cURL
 curl -G "https://api.futuur.com/v2.0/events/12345/price_history/" \
-  --data-urlencode "currency_mode=play_money"
+  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "time_interval=week"
 ```
 
 ```python Python
@@ -45,11 +68,30 @@ import requests
 
 response = requests.get(
     "https://api.futuur.com/v2.0/events/12345/price_history/",
-    params={"currency_mode": "play_money"},
+    params={"currency_mode": "play_money", "time_interval": "week"},
 )
 
-history = response.json()
-print(history)
+for series in response.json():
+    print(series["name"], len(series["data"]))
 ```
 
 </CodeGroup>
+
+```json Sample response
+[
+  {
+    "name": "Candidate A",
+    "data": [
+      {"x": "2026-03-14T18:37:53.0", "y": 54},
+      {"x": "2026-03-15T09:12:04.0", "y": 55}
+    ]
+  },
+  {
+    "name": "Candidate B",
+    "data": [
+      {"x": "2026-03-14T18:37:53.0", "y": 46},
+      {"x": "2026-03-15T09:12:04.0", "y": 45}
+    ]
+  }
+]
+```

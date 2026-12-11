@@ -1,9 +1,9 @@
 ---
 title: "Event wagers"
-description: "List all wagers placed on a specific event, with optional filters for active status and currency mode."
+description: "List the play money wagers placed on a specific event."
 ---
 
-Retrieve all wagers associated with an event. Filter to active positions, past bets, or a specific currency mode to narrow the results. This endpoint returns a non-paginated array of `WagerList` objects.
+Retrieve the play money wagers on an event. The response is paginated. Real money wagers are not available from this endpoint.
 
 ## Endpoint
 
@@ -13,13 +13,7 @@ GET https://api.futuur.com/v2.0/events/{id}/wagers/
 
 ## Authentication
 
-HMAC authentication is required. Include the following headers with every request:
-
-| Header      | Description                              |
-| ----------- | ---------------------------------------- |
-| `Key`       | Your public API key                      |
-| `Timestamp` | Current Unix timestamp                   |
-| `HMAC`      | SHA-512 signature of the request payload |
+No authentication is required for this endpoint.
 
 ## Parameters
 
@@ -27,34 +21,50 @@ HMAC authentication is required. Include the following headers with every reques
   The unique identifier of the event.
 </ParamField>
 
-<ParamField query="active" type="boolean">
-  When `true`, returns only wagers that are currently active (open positions). When `false`, returns only inactive wagers.
-</ParamField>
-
 <ParamField query="currency_mode" type="string" default="play_money">
-  Filter wagers by currency mode. Accepted values: `play_money`, `real_money`.
+  Only `play_money` is supported. `real_money` returns `401` with code `cannot_fetch_real_money_wagers`.
 </ParamField>
 
-<ParamField query="past_bets" type="boolean">
-  When `true`, includes wagers that have already been settled or closed.
+<ParamField query="limit" type="integer" default="20">
+  Number of results per page. The maximum is 500.
 </ParamField>
+
+<ParamField query="offset" type="integer" default="0">
+  Index of the first result. The maximum is 10000.
+</ParamField>
+
+<Note>
+  The `active` and `past_bets` parameters are accepted but have no effect.
+</Note>
 
 ## Response
 
-Returns a JSON array of `WagerList` objects (no `pagination` wrapper). Each element includes:
+Returns a paginated list of wager objects.
 
-<Expandable title="Wager properties">
+<ResponseField name="pagination" type="object" required>
+  Pagination details: `total`, `next`, `previous`, `page_size`, and `offset`.
+</ResponseField>
+
+<ResponseField name="results" type="object[]" required>
+  Array of wager objects.
+  <Expandable title="Wager properties">
     <ResponseField name="id" type="integer" required>
       Unique wager ID.
     </ResponseField>
     <ResponseField name="status" type="string" required>
-      Wager status: `purchased`, `sold`, `won`, `lost`, `cancelled`, or `disabled`.
+      Wager status: `purchased`, `sold`, `won`, `lost`, `cancelled`, `disabled`, or `converted`.
     </ResponseField>
     <ResponseField name="status_display" type="string" required>
       Human-readable status label.
     </ResponseField>
-    <ResponseField name="market" type="string" required>
-      Market resource reference (read-only).
+    <ResponseField name="user" type="object" required>
+      The wager's owner: `id`, `username`, `picture`, and `has_custom_picture`.
+    </ResponseField>
+    <ResponseField name="event" type="object" required>
+      The event: `id`, `title`, `slug`, `status`, `is_wagerable`, `resolve_date`, `bet_end_date`, `order_book_enabled`, `resolution_mode`, and `markets_count`.
+    </ResponseField>
+    <ResponseField name="market" type="object" required>
+      The market, with the fields of the [list events](/api-reference/events/list) market object except the `last_trade_at_*` and `volume_24h_*` fields.
     </ResponseField>
     <ResponseField name="position" type="string" required>
       Position direction: `long` or `short`.
@@ -68,14 +78,47 @@ Returns a JSON array of `WagerList` objects (no `pagination` wrapper). Each elem
     <ResponseField name="shares" type="number" required>
       Consolidated shares held in this wager.
     </ResponseField>
-    <ResponseField name="total_amount" type="string" required>
+    <ResponseField name="shares_in_canonical" type="number">
+      Shares expressed in the event's canonical currency.
+    </ResponseField>
+    <ResponseField name="total_amount" type="number" required>
       Total amount associated with the wager.
     </ResponseField>
     <ResponseField name="purchases_amount" type="number">
       Cost basis of the open position.
     </ResponseField>
-    <ResponseField name="roi" type="string" required>
-      Return on investment for the wager.
+    <ResponseField name="active_purchases_amount" type="number">
+      Amount of the purchases that are still active.
+    </ResponseField>
+    <ResponseField name="active_purchases" type="object[]">
+      The purchases that make up the open position.
+    </ResponseField>
+    <ResponseField name="amount_on_win" type="number">
+      Amount paid if the position wins.
+    </ResponseField>
+    <ResponseField name="amount_on_sell" type="number">
+      Amount received if the position is sold now.
+    </ResponseField>
+    <ResponseField name="current_profit" type="number">
+      `amount_on_sell` minus `total_amount`.
+    </ResponseField>
+    <ResponseField name="roi" type="number | null" required>
+      Return on investment for the wager. `null` on order book events.
+    </ResponseField>
+    <ResponseField name="earnings" type="number | null">
+      Earnings of the wager. `null` on order book events.
+    </ResponseField>
+    <ResponseField name="last_profit" type="number | null">
+      Profit of the last sale or resolution.
+    </ResponseField>
+    <ResponseField name="last_sell_amount" type="number | null">
+      Amount of the last sale.
+    </ResponseField>
+    <ResponseField name="last_action" type="string | null">
+      Type of the wager's most recent action.
+    </ResponseField>
+    <ResponseField name="actions_count" type="integer">
+      Number of actions on the wager.
     </ResponseField>
     <ResponseField name="last_purchase" type="string" required>
       ISO 8601 datetime of the most recent purchase.
@@ -83,43 +126,78 @@ Returns a JSON array of `WagerList` objects (no `pagination` wrapper). Each elem
     <ResponseField name="last_update" type="string" required>
       ISO 8601 datetime of the most recent wager update.
     </ResponseField>
-</Expandable>
+    <ResponseField name="claim_status" type="string | null">
+      Relates to the on-chain rollout. `null` otherwise. See [On-chain trading](/concepts/on-chain-trading).
+    </ResponseField>
+    <ResponseField name="payout_status" type="string | null">
+      Relates to the on-chain rollout. `null` otherwise.
+    </ResponseField>
+    <ResponseField name="payout_tx_hash" type="string | null">
+      Relates to the on-chain rollout. `null` otherwise.
+    </ResponseField>
+    <ResponseField name="payout_amount" type="number | null">
+      Relates to the on-chain rollout. `null` otherwise.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
 
 ## Example
 
 ```bash cURL
 curl --request GET \
-  --url "https://api.futuur.com/v2.0/events/1023/wagers/?currency_mode=play_money&active=true" \
-  --header "Key: YOUR_PUBLIC_KEY" \
-  --header "Timestamp: 1712500000" \
-  --header "HMAC: YOUR_HMAC_SIGNATURE"
+  --url "https://api.futuur.com/v2.0/events/1023/wagers/?limit=20"
 ```
 
 ```json Sample response
-[
-  {
-    "id": 4401,
-    "status": "purchased",
-    "status_display": "Purchased",
-    "user": "https://api.futuur.com/v2.0/users/120/",
-    "event": "https://api.futuur.com/v2.0/events/1023/",
-    "market": "https://api.futuur.com/v2.0/markets/501/",
-    "position": "long",
-    "position_display": "Long",
-    "currency": "OOM",
-    "shares": 50.0,
-    "shares_in_canonical": 50.0,
-    "total_amount": "31.00",
-    "purchases_amount": 31.0,
-    "active_purchases_amount": "31.00",
-    "roi": "8.06",
-    "earnings": "2.50",
-    "amount_on_win": "50.00",
-    "amount_on_sell": "33.50",
-    "last_profit": null,
-    "last_purchase": "2026-03-15T14:22:10Z",
-    "last_update": "2026-03-15T14:22:10Z",
-    "actions_count": 1
-  }
-]
+{
+  "pagination": {
+    "total": 312,
+    "next": "https://api.futuur.com/v2.0/events/1023/wagers/?limit=20&offset=20",
+    "previous": null,
+    "page_size": 20,
+    "offset": 0
+  },
+  "results": [
+    {
+      "id": 4401,
+      "status": "purchased",
+      "status_display": "purchased",
+      "user": {"id": 120, "username": "trader_one", "picture": null, "has_custom_picture": false},
+      "event": {
+        "id": 1023,
+        "title": "Will the Nasdaq close above 18,000 by end of Q2 2026?",
+        "slug": "will-the-nasdaq-close-above-18000-by-end-of-q2-2026",
+        "status": "open",
+        "is_wagerable": true,
+        "resolve_date": null,
+        "bet_end_date": "2026-06-30T23:59:59Z",
+        "order_book_enabled": false,
+        "resolution_mode": "exclusive",
+        "markets_count": 2
+      },
+      "market": {"id": 501, "title": "Yes", "price": {"OOM": 0.67}, "status": "active"},
+      "position": "long",
+      "position_display": "Yes",
+      "currency": "OOM",
+      "shares": 50.0,
+      "shares_in_canonical": 50.0,
+      "total_amount": 31.0,
+      "purchases_amount": 31.0,
+      "active_purchases_amount": 31.0,
+      "roi": 8.06,
+      "earnings": 2.5,
+      "amount_on_win": 50.0,
+      "amount_on_sell": 33.5,
+      "current_profit": 2.5,
+      "last_profit": null,
+      "last_purchase": "2026-03-15T14:22:10Z",
+      "last_update": "2026-03-15T14:22:10Z",
+      "actions_count": 1,
+      "claim_status": null,
+      "payout_status": null
+    }
+  ]
+}
 ```
+
+The sample is abridged. The `market` object is shortened.
