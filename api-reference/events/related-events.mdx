@@ -41,12 +41,20 @@ Returns an array of related event objects.
   Number of wagers placed on this event in real money.
 </ResponseField>
 
-<ResponseField name="volume_play_money" type="string" required>
-  Total play money volume traded on this event. Returned as a decimal string.
+<ResponseField name="volume_play_money" type="number | null">
+  Total play money volume traded on this event.
 </ResponseField>
 
-<ResponseField name="volume_real_money" type="string" required>
-  Total real money volume traded on this event. Returned as a decimal string.
+<ResponseField name="volume_real_money" type="number | null">
+  Total real money volume traded on this event.
+</ResponseField>
+
+<ResponseField name="liquidity_play_money" type="number | null">
+  Play money liquidity.
+</ResponseField>
+
+<ResponseField name="liquidity_real_money" type="number | null">
+  Real money liquidity.
 </ResponseField>
 
 <ResponseField name="bet_end_date" type="string">
@@ -57,12 +65,12 @@ Returns an array of related event objects.
   ISO 8601 datetime when the underlying event begins. `null` if not set.
 </ResponseField>
 
-<ResponseField name="highest_market" type="string" required>
-  Title or label of the leading market in play money mode.
+<ResponseField name="highest_market" type="object | null">
+  Leading market in play money: `id`, `title`, `probability` (whole-number percentage), and `image`.
 </ResponseField>
 
-<ResponseField name="highest_market_real_money" type="string" required>
-  Title or label of the leading market in real money mode.
+<ResponseField name="highest_market_real_money" type="object | null">
+  Leading market in real money, with the same fields.
 </ResponseField>
 
 ## Example
@@ -79,24 +87,24 @@ curl --request GET \
     "title": "Will the Nasdaq close above 18,000 by end of Q2 2026?",
     "wagers_count": 312,
     "wagers_count_canonical": 48,
-    "volume_play_money": "84520.00",
-    "volume_real_money": "1240.50",
+    "volume_play_money": 84520.0,
+    "volume_real_money": 1240.5,
     "bet_end_date": "2026-06-30T23:59:59Z",
     "event_start_date": "2026-01-15T00:00:00Z",
-    "highest_market": "Yes",
-    "highest_market_real_money": "Yes"
+    "highest_market": { "id": 2201, "title": "Yes", "probability": 62, "image": null },
+    "highest_market_real_money": { "id": 2201, "title": "Yes", "probability": 61, "image": null }
   },
   {
     "id": 1206,
     "title": "Will the Federal Reserve cut rates before July 2026?",
     "wagers_count": 540,
     "wagers_count_canonical": 91,
-    "volume_play_money": "120030.00",
-    "volume_real_money": "3015.00",
+    "volume_play_money": 120030.0,
+    "volume_real_money": 3015.0,
     "bet_end_date": "2026-07-31T23:59:59Z",
     "event_start_date": null,
-    "highest_market": "Yes",
-    "highest_market_real_money": "No"
+    "highest_market": { "id": 2311, "title": "Yes", "probability": 54, "image": null },
+    "highest_market_real_money": { "id": 2312, "title": "No", "probability": 51, "image": null }
   }
 ]
 ```

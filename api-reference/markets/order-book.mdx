@@ -13,7 +13,7 @@ GET https://api.futuur.com/v2.0/markets/{id}/book/
 
 ## Authentication
 
-No authentication is required for this endpoint.
+No authentication is required for this endpoint. With HMAC headers, you get the same public book unless you send `include_mine=1`.
 
 ## Parameters
 
@@ -27,6 +27,10 @@ No authentication is required for this endpoint.
 
 <ParamField query="position" type="string" default="long">
   The position side to query. Accepted values: `long`, `short`.
+</ParamField>
+
+<ParamField query="include_mine" type="boolean" default="false">
+  HMAC requests only. Set to `1` to add your own size at each level.
 </ParamField>
 
 ## Response
@@ -56,10 +60,10 @@ No authentication is required for this endpoint.
       Cumulative fees from the best bid down to and including this level.
     </ResponseField>
     <ResponseField name="total_user_shares" type="number">
-      Number of shares at this level belonging to you. Present when authenticated.
+      Number of shares at this level belonging to you. With HMAC, present when you send `include_mine=1`.
     </ResponseField>
     <ResponseField name="total_user_shares_requested" type="number">
-      Number of shares at this level you have requested but that have not yet been filled. Present when authenticated.
+      Number of shares at this level you have requested but that have not yet been filled. With HMAC, present when you send `include_mine=1`.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -89,12 +93,32 @@ No authentication is required for this endpoint.
       Cumulative fees from the best ask up to and including this level.
     </ResponseField>
     <ResponseField name="total_user_shares" type="number">
-      Number of shares at this level belonging to you. Present when authenticated.
+      Number of shares at this level belonging to you. With HMAC, present when you send `include_mine=1`.
     </ResponseField>
     <ResponseField name="total_user_shares_requested" type="number">
-      Number of shares at this level you have requested but that have not yet been filled. Present when authenticated.
+      Number of shares at this level you have requested but that have not yet been filled. With HMAC, present when you send `include_mine=1`.
     </ResponseField>
   </Expandable>
+</ResponseField>
+
+<ResponseField name="last_price" type="number | null">
+  Price of the latest settled trade in this view.
+</ResponseField>
+
+<ResponseField name="last_trade_at" type="string | null">
+  UTC time of that trade.
+</ResponseField>
+
+<ResponseField name="last_trade_taker_side" type="string | null">
+  Side that crossed the spread: `bid` or `ask`.
+</ResponseField>
+
+<ResponseField name="volume_24h" type="number" required>
+  Trading volume over the last 24 hours.
+</ResponseField>
+
+<ResponseField name="trades_24h" type="integer" required>
+  Number of trades over the last 24 hours.
 </ResponseField>
 
 ## Example
@@ -153,6 +177,11 @@ curl --request GET \
       "total_user_shares": 0.0,
       "total_user_shares_requested": 0.0
     }
-  ]
+  ],
+  "last_price": 0.63,
+  "last_trade_at": "2026-12-11T10:30:00Z",
+  "last_trade_taker_side": "bid",
+  "volume_24h": 1500.0,
+  "trades_24h": 42
 }
 ```

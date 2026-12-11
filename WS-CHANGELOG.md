@@ -8,6 +8,15 @@ Terminology: **event** = a `Question`, **market** = an `Outcome`.
 
 ## Unreleased
 
+### Play money on chain
+
+2026-12-11.
+
+- No new channels, event names or payload fields.
+- Play money (`OOM`) now settles on chain. `balance-change` also follows `OOM` changes confirmed on chain,
+  such as a mint, a settled fill or a resolution payout. Refetch `GET /v2.0/me/balances/`.
+- A sale lowers your shares only when it settles, a few seconds after the fill.
+
 ### Native WebSocket gateway and Pusher deprecation (action required before 2027-03-18)
 
 2026-11-18.
@@ -92,10 +101,10 @@ top-N, call the REST order-book API.
 
 | Channel                  | Events                                                                                                            |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `event`                  | `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, `market-comment` |
-| `event-{event_id}`       | `order-book-update` (top-N per market), `best-prices-change`, `market-status-change`                             |
-| `private-user-{user_id}` | `balance-changed`, `deposit-success`, `order-update`, `position-update`                                          |
-| `test-channel`           | `test-event`                                                                                                      |
+| `event`                  | `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, `new-comment`    |
+| `event-{event_id}`       | `order-book-update` (top-N per market), `best-prices-change`, `price-change`, `new-market`, `live-data-update`, `market-status-change`, `new-comment` |
+| `private-user-{user_id}` | `balance-change`, `deposit-success`, `order-update`, `position-update`                                           |
+| `test-channel`           | `test-event`                                                                                                     |
 
 
 ## Previous: event-centric rename

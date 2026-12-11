@@ -6,7 +6,7 @@ description: "Submit between 1 and 20 limit orders in a single request."
 Create multiple limit orders in a single API call. Each item in the `orders` array is validated and matched independently — partial failures do not block successful orders in the same batch.
 
 <Warning>
-  **Coming soon: on-chain currencies (`OOM`, `USDC`).** When on-chain trading launches, an on-chain order will only be accepted with its own signed `LimitOrderIntent`, and the per-Safe nonce allows one order per signature. An item without a valid intent will fail. The supported way to quote will be a loop over [`POST /orders/`](/api-reference/orders/create): signing context → sign → create, one order at a time. This is not yet available on `https://api.futuur.com`. See [Quote with a per-order loop](#quote-with-a-per-order-loop).
+  **Play money (`OOM`) items need a signature.** Each `OOM` item carries its own signed `LimitOrderIntent` fields. An `OOM` item without a valid signature fails. The nonce is one counter per Safe, so we recommend a loop over [`POST /orders/`](/api-reference/orders/create) instead: signing context → sign → create, one order at a time. See [Quote with a per-order loop](#quote-with-a-per-order-loop). `USDC`, `USDT`, and `USD` items need HMAC only.
 </Warning>
 
 <Warning>
@@ -49,7 +49,7 @@ POST https://api.futuur.com/v2.0/orders/batch/
       Position direction: `long` (in favor of the outcome) or `short` (against).
     </ResponseField>
     <ResponseField name="price" type="number">
-      Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order, which will be rejected for `OOM` and `USDC` once on-chain trading launches (coming soon).
+      Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order, which is rejected in `OOM`.
     </ResponseField>
     <ResponseField name="shares" type="number" required>
       Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares (optionally capped by `max_shares`).
@@ -66,8 +66,14 @@ POST https://api.futuur.com/v2.0/orders/batch/
     <ResponseField name="expired_at" type="string">
       ISO 8601 datetime after which the order no longer matches. `null` for no expiration.
     </ResponseField>
+    <ResponseField name="post_only" type="boolean" default="false">
+      When `true`, the order may only rest on the book. See [Post-only orders](/concepts/orders#post-only-orders).
+    </ResponseField>
     <ResponseField name="cancel_conflicting_orders" type="boolean" default="false">
       When `true`, your open asks that reserve the shares an ask needs are canceled before it is placed. This is separate from the replace behaviour above, which always applies.
+    </ResponseField>
+    <ResponseField name="order_intent_signature, order_intent_expiry, order_intent_nonce, max_usdc_raw, chain_id" type="mixed">
+      The [signed intent fields](/api-reference/orders/create#signed-intent-fields). Required for `OOM` items.
     </ResponseField>
   </Expandable>
 </ParamField>
@@ -91,6 +97,9 @@ Returns `200 OK` with one result per submitted order, plus the IDs of your exist
     <ResponseField name="errors" type="any">
       The reason this order failed. Present when `success` is `false`. It is a message string, or an object keyed by field name. A failed signed-intent check is an object with `detail` and, when there is one, `code`.
     </ResponseField>
+    <ResponseField name="code" type="string">
+      Sometimes present next to `errors` on a failed item: the error code, when the failure has exactly one.
+    </ResponseField>
   </Expandable>
 </ResponseField>
 
@@ -100,13 +109,15 @@ Returns `200 OK` with one result per submitted order, plus the IDs of your exist
 
 ## Example
 
+Two play money bids. The first carries its signature. The second does not, so it fails.
+
 <CodeGroup>
 
 ```bash cURL
 curl --request POST \
   --url "https://api.futuur.com/v2.0/orders/batch/" \
   --header "Key: YOUR_PUBLIC_KEY" \
-  --header "Timestamp: 1712500000" \
+  --header "Timestamp: 1796980000" \
   --header "HMAC: YOUR_HMAC_SIGNATURE" \
   --header "Idempotency-Key: 5b1f0c0a-0b9f-4d3a-9f8c-1d2b3a4e5f60" \
   --header "Content-Type: application/json" \
@@ -119,12 +130,17 @@ curl --request POST \
         "currency": "OOM",
         "position": "long",
         "side": "bid",
-        "price": "0.43"
+        "price": "0.43",
+        "chain_id": "8453",
+        "order_intent_signature": "0xYOUR_SIGNATURE",
+        "order_intent_expiry": "1799539200",
+        "order_intent_nonce": "17",
+        "max_usdc_raw": "5749315"
       },
       {
         "event": 873,
         "market": 2231,
-        "shares": "0.04",
+        "shares": "13",
         "currency": "OOM",
         "position": "short",
         "side": "bid",
@@ -154,19 +170,24 @@ curl --request POST \
         "currency": "OOM",
         "side": "bid",
         "position": "long",
-        "expired_at": null,
+        "expired_at": "2027-01-10T00:00:00Z",
         "status": "processing",
-        "created": "2026-04-07T12:00:00Z",
+        "created": "2026-12-11T09:00:00Z",
         "time_in_force": "gtc",
+        "post_only": false,
         "average_price": null,
-        "proceeds": null
+        "proceeds": null,
+        "settlement_mode": "onchain",
+        "settlement_status": "ready",
+        "chain_id": 8453
       }
     },
     {
       "index": 1,
       "success": false,
       "errors": {
-        "shares": ["shares must be greater than 0.02."]
+        "detail": "order_intent_signature is required for on-chain limit orders.",
+        "code": "order_intent_signature_required"
       }
     }
   ],
@@ -176,28 +197,22 @@ curl --request POST \
 
 ## Quote with a per-order loop
 
-Coming soon: with on-chain trading, place each `OOM` and `USDC` quote with its own signed create. The nonce is sequential per Safe, so do not run these in parallel for one Safe.
+Place each `OOM` quote with its own signed create. The nonce is sequential per Safe, so do not run these in parallel for one Safe.
 
 ```python python
-# sign(), signing_context(), and sign_intent() are defined in the end-to-end example.
+# place_order() gets the signing context, signs it, and creates the order.
+# It is defined in the "Placing a bet" guide.
 quotes = [
     {"market": "2231", "side": "bid", "position": "long", "price": "0.43", "shares": "13"},
     {"market": "2231", "side": "bid", "position": "short", "price": "0.44", "shares": "13"},
 ]
 
 for quote in quotes:
-    order = {**quote, "currency": "OOM"}
-    context = signing_context(order)              # POST /orders/signing-context/
-    body = {
-        **order,
-        "chain_id": str(context["chainId"]),
-        "order_intent_signature": sign_intent(context["eip712"]),
-        "order_intent_expiry": str(context["expiry"]),
-        "order_intent_nonce": str(context["nonce"]),
-        "max_usdc_raw": context["maxUsdcRaw"],
-    }
-    response = requests.post(f"{BASE}/orders/", json=body, headers=sign(body))
-    response.raise_for_status()                   # on an error, fetch a new context and sign again
+    place_order({**quote, "currency": "OOM"})   # one at a time, never in parallel
 ```
+
+See [Placing a bet](/guides/placing-a-bet) for `place_order()`.
+
+Unlike this endpoint, the loop does not cancel your existing orders. Cancel the quotes you replace with [Batch cancel](/api-reference/orders/batch-cancel).
 
 Create requests are limited to 30 per minute per account. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).

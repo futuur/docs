@@ -5,7 +5,7 @@ description: 'Retrieve a paginated list of your limit orders, with optional filt
 
 Retrieve a list of limit orders associated with your account. By default, only `open` orders are returned. Use the query parameters to filter by market, event, currency mode, status, or order side.
 
-This is also how you read one order or its fills: there is no `GET /orders/{id}/` endpoint and no fills or trades endpoint. Filter by `market` and `status`, find the order by `id`, and read `shares_filled`, `average_price`, and `proceeds`.
+This is also how you read one order: there is no `GET /orders/{id}/` endpoint. Filter by `market` and `status`, find the order by `id`, and read `shares_filled`, `average_price`, and `proceeds`. For each fill of an order, use [Order fills](/api-reference/orders/fills).
 
 ## Endpoint
 
@@ -22,11 +22,13 @@ GET https://api.futuur.com/v2.0/orders/
 ## Request
 
 <ParamField query="status" type="string" default="open">
-  Filter orders by status. One of `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, or `canceled`. One value per request.
+  Filter orders by status. One of `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`. One value per request.
 
   - `open` (default) returns orders that are `open` **or** `processing`, on events that are still open.
   - `partial_filled_cancelled` returns `ioc` orders that filled in part.
   - `partial_filled` returns the other partly filled, finished orders.
+  - `expired` returns the orders that ended because `expired_at` passed.
+  - `canceled` also returns expired orders. Their `status` reads `expired`.
 
   See [Order lifecycle](/concepts/orders#order-lifecycle).
 </ParamField>
@@ -125,7 +127,7 @@ Returns a paginated list of limit order objects.
       Limit price as a probability between 0 and 1. Market orders are not listed.
     </ResponseField>
     <ResponseField name="shares" type="number" required>
-      Shares still unfilled.
+      Shares still open. On a finished order, read `shares_filled` and `shares_cancelled`.
     </ResponseField>
     <ResponseField name="shares_requested" type="number" required>
       Shares the order was created with.
@@ -134,7 +136,7 @@ Returns a paginated list of limit order objects.
       Shares filled so far.
     </ResponseField>
     <ResponseField name="shares_cancelled" type="number" required>
-      For a finished `ioc` order, the shares that were canceled. `0` otherwise.
+      The unfilled shares of an order that ended without filling fully, canceled `gtc` orders included. `0` while the order can still change.
     </ResponseField>
     <ResponseField name="average_price" type="number">
       Average fill price. `null` before any fill.
@@ -145,8 +147,11 @@ Returns a paginated list of limit order objects.
     <ResponseField name="time_in_force" type="string" required>
       `gtc` or `ioc`.
     </ResponseField>
+    <ResponseField name="post_only" type="boolean" required>
+      `true` if the order may only rest on the book.
+    </ResponseField>
     <ResponseField name="status" type="string" required>
-      Current order status: `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, or `canceled`. A partly filled `gtc` order stays `open`.
+      Current order status: `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`. A partly filled `gtc` order stays `open`.
     </ResponseField>
     <ResponseField name="expired_at" type="string">
       ISO 8601 datetime at which the order expires. `null` if no expiration is set.
@@ -204,12 +209,16 @@ The request filters by `event`, so `event` and `market` are IDs. Without `event`
       "currency": "OOM",
       "side": "bid",
       "position": "long",
-      "expired_at": null,
+      "expired_at": "2027-01-10T00:00:00Z",
       "status": "open",
-      "created": "2026-04-05T14:22:10Z",
+      "created": "2026-12-11T08:22:10Z",
       "time_in_force": "gtc",
+      "post_only": false,
       "average_price": 0.65,
-      "proceeds": null
+      "proceeds": null,
+      "settlement_mode": "onchain",
+      "settlement_status": "settled",
+      "chain_id": 8453
     },
     {
       "id": 10479,
@@ -223,12 +232,16 @@ The request filters by `event`, so `event` and `market` are IDs. Without `event`
       "currency": "OOM",
       "side": "bid",
       "position": "long",
-      "expired_at": "2026-04-30T00:00:00Z",
+      "expired_at": "2027-01-10T00:00:00Z",
       "status": "open",
-      "created": "2026-04-04T09:05:33Z",
+      "created": "2026-12-11T09:05:33Z",
       "time_in_force": "gtc",
+      "post_only": true,
       "average_price": null,
-      "proceeds": null
+      "proceeds": null,
+      "settlement_mode": "onchain",
+      "settlement_status": "ready",
+      "chain_id": 8453
     }
   ]
 }

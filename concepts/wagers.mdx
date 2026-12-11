@@ -5,7 +5,9 @@ description: "Understand wagers and how to track your open positions."
 
 A **wager** represents a position you hold in a market. When an order fills (fully or partially), the resulting shares you own become a wager. You can think of a wager as a record of your stake in a particular outcome.
 
-Wagers are read-only — they are created automatically when orders execute, not by direct API calls.
+Wagers are created automatically when orders execute. To sell shares, place an `ask` order. See [Selling a position](/guides/selling-a-position).
+
+In `OOM`, a fill settles on chain first. The wager changes after the transfer succeeds. `PATCH /wagers/{id}/` cannot sell an `OOM` position: it returns `onchain_sell_requires_limit_order`.
 
 ## How wagers relate to orders and events
 
@@ -33,6 +35,7 @@ flowchart LR
 | `lost` | The event resolved and this outcome was incorrect — stake forfeited |
 | `cancelled` | The wager was cancelled before resolution |
 | `disabled` | The wager has been administratively disabled |
+| `converted` | The position moved to your position in another currency on the same market and side |
 
 <Note>
   A `purchased` wager means your position is active. It will transition to `won`, `lost`, or `sold` once the event resolves or you sell your shares.
@@ -40,7 +43,7 @@ flowchart LR
 
 ## Fetching your wagers
 
-Use `GET /wagers/` to list wagers. You can also fetch wagers for a specific event via `GET /events/{id}/wagers/`.
+Use `GET /wagers/` to list your wagers. Add `event` to read your wagers on one event. [`GET /events/{id}/wagers/`](/api-reference/events/wagers) lists the play money wagers of all users on an event.
 
 ### Filtering wagers
 
@@ -49,9 +52,9 @@ The `/wagers/` endpoint supports several filters:
 | Filter | Description |
 |---|---|
 | `active` | Returns only wagers with `purchased` status |
-| `past_bets` | Returns settled wagers (`won`, `lost`, `sold`) |
+| `past_bets` | Returns `won`, `lost`, `sold`, and `disabled` wagers |
 | `event` | Filter by event ID |
-| `following` | Wagers on events you follow |
+| `following` | Use with `event`. Keeps wagers of users you follow |
 | `user` | Filter by user ID (for public wager history) |
 
 ```bash
@@ -70,6 +73,18 @@ When an event resolves, the API automatically settles all wagers associated with
 - Wagers on **losing** markets transition to `lost`. The staked amount is not returned.
 - If you sold your position before resolution (via an `ask` order), the wager transitions to `sold` regardless of the outcome.
 
+### Play money payouts
+
+For on-chain `OOM` positions, the Pool pays your Safe automatically after resolution. You do not call a claim endpoint.
+
+Your own won or cancelled wagers report the payout:
+
+| Field | Meaning |
+|---|---|
+| `payout_status` | `pending` (owed, sent automatically), `sending` (sent, waiting for the chain), or `paid`. `null` when the position has no Pool payout |
+| `payout_tx_hash` | The payout transaction, once it is `sending` or `paid` |
+| `payout_amount` | The amount owed or paid to your Safe |
+
 <Tip>
-  Use `GET /events/{id}/wagers/` to retrieve wager history for a specific event across all users, useful for displaying market participation data in your application.
+  Use `GET /events/{id}/wagers/` to show market participation data in your application. It returns play money wagers and needs HMAC.
 </Tip>

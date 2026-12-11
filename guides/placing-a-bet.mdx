@@ -3,15 +3,24 @@ title: "Placing a bet"
 description: "Step-by-step guide to placing your first order on a Futuur prediction market."
 ---
 
-This guide walks you through finding an event, checking the current price, and placing an order — from an immediate order that takes the best prices to a limit order that rests on the book.
+This guide walks you through finding an event, checking the current price, and placing a signed play money order — from an immediate order that takes the best prices to a limit order that rests on the book.
 
 <Note>
   All examples use `https://api.futuur.com/v2.0`. Authenticated requests require HMAC headers. See [Get your API keys](/guides/get-api-keys) and the [Authentication](/authentication) guide for how to generate them.
 </Note>
 
 <Note>
-  Coming soon: with on-chain trading, orders in `OOM` and `USDC` will also need the signed-intent fields (`order_intent_signature`, `order_intent_expiry`, `order_intent_nonce`, `max_usdc_raw`). These are not yet available on `https://api.futuur.com`. The bodies below show the order fields only. See [Place an on-chain order](/guides/on-chain-first-order).
+  Play money (`OOM`) orders settle on chain on Base (chain ID `8453`). Each one needs a signature from the wallet that owns your Safe, in addition to HMAC. Real money (`USDC`, `USDT`, `USD`) orders need HMAC only today. `USDC` on chain is coming soon.
 </Note>
+
+## Before you start
+
+1. Sign in on [futuur.com](https://futuur.com) once. This registers and deploys your Safe. Confirm your account email. `GET /v2.0/me/safe-wallet/` must show `deploy_status` as `deployed`.
+2. Turn on trading for `OOM` once. `GET /v2.0/me/safe/trading-status/?currency=OOM` must show `enabled` as `true`. Pass `currency=OOM`: the default is `USDC`.
+3. [Get your HMAC keys](/guides/get-api-keys).
+4. Have the private key of the wallet that owns your Safe. Accounts that signed up with email cannot sign orders from a script yet.
+
+See [Place an on-chain order](/guides/on-chain-first-order) for each of these in detail.
 
 <Steps>
 
@@ -62,14 +71,7 @@ Each event has one or more markets, each representing a possible outcome. Retrie
 <CodeGroup>
 
 ```python python
-response = requests.get(
-    "https://api.futuur.com/v2.0/events/12345/",
-    headers={
-        "Key": "YOUR_PUBLIC_KEY",
-        "Timestamp": "1712500000",
-        "HMAC": "YOUR_HMAC_SIGNATURE",
-    },
-)
+response = requests.get("https://api.futuur.com/v2.0/events/12345/")
 
 event = response.json()
 print(f"Event: {event['title']}")
@@ -78,10 +80,7 @@ for market in event["markets"]:
 ```
 
 ```bash curl
-curl "https://api.futuur.com/v2.0/events/12345/" \
-  -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1712500000" \
-  -H "HMAC: YOUR_HMAC_SIGNATURE"
+curl "https://api.futuur.com/v2.0/events/12345/"
 ```
 
 </CodeGroup>
@@ -90,90 +89,134 @@ Note the `id` of the market you want to bet on and its current `price` (implied 
 
 </Step>
 
+<Step title="Write the signing helper">
+
+Every `OOM` order takes three actions: get the signing context, sign it with your wallet key, and create the order. This helper does all three.
+
+```python python
+import hashlib
+import hmac
+import time
+from urllib.parse import urlencode
+
+import requests
+from eth_account import Account
+from eth_account.messages import encode_typed_data
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = "YOUR_PUBLIC_KEY"
+PRIVATE_KEY = "YOUR_PRIVATE_KEY"          # HMAC secret
+OWNER_KEY = "0xYOUR_OWNER_PRIVATE_KEY"    # wallet that owns your Safe
+
+
+def sign(params):
+    """HMAC headers for these query parameters or body fields."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+def sign_intent(eip712):
+    """Wallet signature of the LimitOrderIntent."""
+    structured = {
+        "types": {
+            "EIP712Domain": [
+                {"name": "name", "type": "string"},
+                {"name": "version", "type": "string"},
+                {"name": "chainId", "type": "uint256"},
+                {"name": "verifyingContract", "type": "address"},
+            ],
+            **eip712["types"],
+        },
+        "primaryType": eip712["primaryType"],
+        "domain": eip712["domain"],
+        "message": eip712["message"],
+    }
+    signable = encode_typed_data(full_message=structured)
+    signature = Account.from_key(OWNER_KEY).sign_message(signable).signature.hex()
+    return signature if signature.startswith("0x") else f"0x{signature}"
+
+
+def place_order(order):
+    """Signing context -> sign -> create. Run one call at a time per Safe."""
+    names = ("market", "side", "position", "price", "shares", "currency")
+    intent = {name: order[name] for name in names}
+    response = requests.post(f"{BASE}/orders/signing-context/", json=intent, headers=sign(intent))
+    if not response.ok:
+        raise RuntimeError(response.text)
+    context = response.json()
+
+    body = {
+        **order,
+        "chain_id": str(context["chainId"]),
+        "order_intent_signature": sign_intent(context["eip712"]),
+        "order_intent_expiry": str(context["expiry"]),
+        "order_intent_nonce": str(context["nonce"]),
+        "max_usdc_raw": context["maxUsdcRaw"],
+    }
+    response = requests.post(f"{BASE}/orders/", json=body, headers=sign(body))
+    if not response.ok:
+        raise RuntimeError(response.text)
+    return response.json()
+```
+
+<Warning>
+  The nonce is one counter per Safe. Do not call `place_order()` in parallel for one Safe. Keep your wallet key out of git and client-side code.
+</Warning>
+
+</Step>
+
 <Step title="Place an immediate order">
 
 To buy shares right away, send `time_in_force: "ioc"` with the highest `price` you accept. The order fills at that price or better, and any unfilled remainder is canceled.
 
-Coming soon: with on-chain trading, a market order (`price: null`) will not be available for `OOM` or `USDC`, because the signed intent contains a price.
-
-<CodeGroup>
+`OOM` has no market order (`price: null`), because the signature contains a price.
 
 ```python python
-response = requests.post(
-    "https://api.futuur.com/v2.0/orders/",
-    headers={
-        "Key": "YOUR_PUBLIC_KEY",
-        "Timestamp": "1712500000",
-        "HMAC": "YOUR_HMAC_SIGNATURE",
-        "Content-Type": "application/json",
-    },
-    json={
-        "market": "67890",
-        "side": "bid",
-        "position": "long",
-        "shares": "100",
-        "currency": "OOM",
-        "price": "0.47",
-        "time_in_force": "ioc",
-    },
-)
-
-print(response.json())
-```
-
-```bash curl
-curl -X POST "https://api.futuur.com/v2.0/orders/" \
-  -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1712500000" \
-  -H "HMAC: YOUR_HMAC_SIGNATURE" \
-  -H "Content-Type: application/json" \
-  -d '{
+order = place_order({
     "market": "67890",
     "side": "bid",
     "position": "long",
     "shares": "100",
     "currency": "OOM",
     "price": "0.47",
-    "time_in_force": "ioc"
-  }'
+    "time_in_force": "ioc",
+})
+
+print(order["id"], order["status"])
 ```
 
-</CodeGroup>
+The response can still show `processing` while the fills settle on chain.
 
 </Step>
 
 <Step title="Place a limit order">
 
-To rest on the book at your own price, send a `price` between `0.01` and `0.99` and leave `time_in_force` at its default (`gtc`). The order fills when someone trades against it.
+To rest on the book at your own price, send a `price` between `0.01` and `0.99` and leave `time_in_force` at its default (`gtc`). The order fills when someone trades against it. Add `"post_only": True` if the order must never take liquidity.
 
 <CodeGroup>
 
 ```python python
-response = requests.post(
-    "https://api.futuur.com/v2.0/orders/",
-    headers={
-        "Key": "YOUR_PUBLIC_KEY",
-        "Timestamp": "1712500000",
-        "HMAC": "YOUR_HMAC_SIGNATURE",
-        "Content-Type": "application/json",
-    },
-    json={
-        "market": "67890",
-        "side": "bid",
-        "position": "long",
-        "shares": "100",
-        "currency": "OOM",
-        "price": "0.45",
-    },
-)
+order = place_order({
+    "market": "67890",
+    "side": "bid",
+    "position": "long",
+    "shares": "100",
+    "currency": "OOM",
+    "price": "0.45",
+})
 
-print(response.json())
+print(order["id"], order["status"])
 ```
 
 ```bash curl
+# The create request that place_order() sends. Get the last five values
+# from POST /v2.0/orders/signing-context/ and your wallet signature.
 curl -X POST "https://api.futuur.com/v2.0/orders/" \
   -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1712500000" \
+  -H "Timestamp: 1796980000" \
   -H "HMAC: YOUR_HMAC_SIGNATURE" \
   -H "Content-Type: application/json" \
   -d '{
@@ -182,7 +225,12 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
     "position": "long",
     "shares": "100",
     "currency": "OOM",
-    "price": "0.45"
+    "price": "0.45",
+    "chain_id": "8453",
+    "order_intent_signature": "0xYOUR_SIGNATURE",
+    "order_intent_expiry": "1799539200",
+    "order_intent_nonce": "17",
+    "max_usdc_raw": "46237500"
   }'
 ```
 
@@ -192,10 +240,23 @@ If the best ask is above 0.45, your order rests on the book until someone sells 
 
 </Step>
 
+<Step title="Check your fills">
+
+List each fill of an order with [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
+
+```python python
+fills = requests.get(f"{BASE}/orders/{order['id']}/fills/", headers=sign({})).json()
+for fill in fills["results"]:
+    print(fill["shares"], "@", fill["price"], fill["liquidity_role"], "fee", fill["fee"])
+```
+
+</Step>
+
 </Steps>
 
 ## Next steps
 
 - [Reading the order book](/guides/reading-the-order-book) — understand market depth before placing orders
 - [Selling a position](/guides/selling-a-position) — exit or reduce your wager
+- [Python bot example](/guides/on-chain-bot-example) — one runnable script for the signed flow
 - [Orders reference](/api-reference/orders/create) — full endpoint documentation

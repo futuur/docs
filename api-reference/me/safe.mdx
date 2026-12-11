@@ -1,13 +1,14 @@
 ---
 title: "Safe wallet"
 description: "Register your Safe, read its state, relay UserOperations, and enable trading."
-tag: "Coming soon"
 ---
 
 Your [Safe](https://safe.global) smart account holds the collateral you trade with. This page covers the endpoints that register it, report its state, relay its ERC-4337 UserOperations, and give the pool the standing allowance that bids need.
 
+These endpoints work on Base mainnet (chain ID `8453`) for play money (`OOM`).
+
 <Note>
-  **Coming soon.** These endpoints are not yet available on `https://api.futuur.com`. This page describes how they will work.
+  **Coming soon.** Real money (`USDC`) in your Safe is not available yet: no `USDC` deposit to the Safe, no withdrawal from it, no migration of your existing balance to it, and no `USDC` enable-trading. `USDC` orders settle on the Futuur ledger as before.
 </Note>
 
 | Endpoint | Purpose | API keys |
@@ -22,7 +23,7 @@ Your [Safe](https://safe.global) smart account holds the collateral you trade wi
 | [`GET /me/safe/user-operation-receipt/`](#relay) | Read a UserOperation receipt | Allowed |
 | [`POST /me/safe/pimlico-rpc/`](#relay) | Allowlisted bundler JSON-RPC | Allowed |
 
-[Withdrawing USDC](#withdraw-from-the-safe) uses the relay endpoints and is not available to API keys.
+[Withdrawing USDC](#withdraw-from-the-safe) (coming soon) uses the relay endpoints and is not available to API keys.
 
 ## Authentication
 
@@ -42,7 +43,7 @@ POST https://api.futuur.com/v2.0/me/safe/
 
 Stores the address of your Safe for the active chain. The call is idempotent for the same address. It does not deploy anything.
 
-An HMAC API key cannot call this endpoint. It returns `403` with code `permission_denied` and detail `This action is not available to API keys.` Register the Safe while signed in with your wallet. The Futuur web app does this for you on first sign-in.
+An HMAC API key cannot call this endpoint. It returns `403` with code `permission_denied` and detail `This action is not available to API keys.` Register the Safe while signed in with your wallet. The Futuur web app does this for you when you log in.
 
 <ParamField body="safe_address" type="string" required>
   The address of the Safe owned by your wallet.
@@ -78,7 +79,7 @@ A rejected address returns `400` with `attr: "safe_address"` and one of these me
 
 ### Response
 
-Returns `200 OK` with the [Safe wallet object](#safe-wallet-object) plus a `migration` object describing the legacy-balance migration check (it includes a `reason`).
+Returns `200 OK` with the [Safe wallet object](#safe-wallet-object) plus a `migration` object about the real-money balance migration, which is coming soon. While real money is not on chain, its `reason` is `onchain_settlement_disabled` and no balance moves.
 
 ## Read your Safe
 
@@ -94,12 +95,14 @@ GET https://api.futuur.com/v2.0/me/safe-wallet/
   Send `1` to re-read the token balance from the chain instead of using the cached value.
 </ParamField>
 
+To read your `OOM` balance, use [`GET /me/balances/?currency=OOM`](/api-reference/me/balances).
+
 Returns `200 OK` with the Safe wallet object. If you have no Safe on that chain it returns `404` with this body:
 
 ```json 404 Not Found
 {
   "detail": "No Safe registered for this chain.",
-  "onchain_settlement_enabled": true,
+  "onchain_settlement_enabled": false,
   "play_money_onchain_settlement_enabled": true
 }
 ```
@@ -131,7 +134,7 @@ Returns `200 OK` with the Safe wallet object. If you have no Safe on that chain 
 </ResponseField>
 
 <ResponseField name="last_balance" type="number | null">
-  Last collateral balance read from the chain.
+  Last `USDC` balance read from the chain, in raw units (6 decimals). It is not your `OOM` balance.
 </ResponseField>
 
 <ResponseField name="last_balance_check_at" type="string | null">
@@ -139,7 +142,7 @@ Returns `200 OK` with the Safe wallet object. If you have no Safe on that chain 
 </ResponseField>
 
 <ResponseField name="migration_status" type="string">
-  Legacy-balance migration: `none`, `pending`, `done`, or `failed`.
+  Real-money balance migration: `none`, `pending`, `done`, or `failed`. The migration is coming soon.
 </ResponseField>
 
 <ResponseField name="migration_tx" type="string | null">
@@ -155,7 +158,7 @@ Returns `200 OK` with the Safe wallet object. If you have no Safe on that chain 
 </ResponseField>
 
 <ResponseField name="onchain_settlement_enabled" type="boolean">
-  Whether real-money orders settle on-chain.
+  Whether real-money orders settle on chain. `false` today: real money on chain is coming soon.
 </ResponseField>
 
 <ResponseField name="play_money_onchain_settlement_enabled" type="boolean">
@@ -201,7 +204,7 @@ GET https://api.futuur.com/v2.0/me/safe/trading-status/
 Reports whether the pool has a standing allowance on your Safe for one currency.
 
 <ParamField query="currency" type="string" default="USDC">
-  `USDC` or `OOM`. Check each currency you trade.
+  `USDC` or `OOM`. Pass `OOM` for play money: the default is `USDC`, which is coming soon in the Safe.
 </ParamField>
 
 <ParamField query="chain_id" type="integer">
@@ -255,7 +258,7 @@ Reports whether the pool has a standing allowance on your Safe for one currency.
 ```json Sample response (200 OK)
 {
   "enabled": false,
-  "chainId": "<active chain ID>",
+  "chainId": 8453,
   "currency": "OOM",
   "safeAddress": "0xYourSafe",
   "ownerAddress": "0xYourOwner",
@@ -269,13 +272,17 @@ Reports whether the pool has a standing allowance on your Safe for one currency.
 }
 ```
 
+The response also has a `ctf` object. It belongs to conditional tokens, which are coming soon. Ignore it.
+
 ## Enable trading
 
 ```
 POST https://api.futuur.com/v2.0/me/safe/enable-trading/
 ```
 
-Submits a **signed** ERC-4337 UserOperation in which your Safe calls `approve(poolAddress, amount)` on the collateral token, then waits until the allowance is visible on-chain. Do this once per currency. After it succeeds, bids need no per-order approval.
+Submits a **signed** ERC-4337 UserOperation in which your Safe calls `approve(poolAddress, amount)` on the collateral token, then waits until the allowance is visible on chain. Do this once per currency. After it succeeds, bids need no per-order approval. Asks never need it.
+
+Today only `OOM` needs this step, and you can also do it on the website. Enable trading for `USDC` is coming soon.
 
 <ParamField body="user_operation" type="object" required>
   A complete EntryPoint v0.7 UserOperation, signed by the Safe owner. The API checks that:
@@ -333,7 +340,7 @@ The API relays UserOperations for your Safe to its bundler and paymaster so you 
 
 - the **deploy** operation: a zero-value call from the Safe to itself with empty data,
 - **`approve(pool, amount)`** on a collateral token, and
-- a **USDC withdrawal**, `transfer(to, amount)`, for wallet sign-in sessions only. See [Withdraw from the Safe](#withdraw-from-the-safe).
+- a **USDC withdrawal** (coming soon), `transfer(to, amount)`, for wallet sign-in sessions only. See [Withdraw from the Safe](#withdraw-from-the-safe).
 
 Anything else returns `400` with the message `This UserOperation is not allowed through the relay`. If you send `entry_point`, it must be the supported ERC-4337 EntryPoint (v0.7).
 
@@ -402,6 +409,10 @@ A JSON-RPC pass-through for smart-account client libraries.
 Returns `200 OK` with `{"result": ...}`. A bundler error is also a `200`, shaped `{"error": {"message": "...", "code": ..., "data": ...}}`. A request the relay refuses is a `400`.
 
 ## Withdraw from the Safe
+
+<Note>
+  **Coming soon.** `USDC` is not in your Safe yet, so you cannot withdraw it from there. This section describes how it will work.
+</Note>
 
 To move `USDC` out of your Safe, relay a UserOperation whose **single call** is `transfer(to, amount)` on the USDC token:
 

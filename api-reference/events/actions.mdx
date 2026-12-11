@@ -24,7 +24,7 @@ GET https://api.futuur.com/v2.0/events/{id}/actions/
 </ParamField>
 
 <ParamField query="aggregate_by_orders" type="boolean" default="true">
-  When `true`, aggregates actions by order.
+  When `true`, groups actions by order. A grouped row is not one fill, so its fill fields are `null`. Set to `false` to get them.
 </ParamField>
 
 <ParamField query="currency_mode" type="string">
@@ -40,12 +40,94 @@ GET https://api.futuur.com/v2.0/events/{id}/actions/
 </ParamField>
 
 <ParamField query="search" type="string">
-  Full-text search query. Between 1 and 100 characters.
+  Matches a market title, or the username of a play money action. Between 1 and 100 characters.
+</ParamField>
+
+<ParamField query="limit" type="integer">
+  Number of results to return per page. Default 20, maximum 500.
+</ParamField>
+
+<ParamField query="offset" type="integer">
+  Number of results to skip.
 </ParamField>
 
 ## Response
 
-Returns an array of wager action objects.
+Returns `pagination` and `results`, newest first. Each element of `results` is an action:
+
+<ResponseField name="id" type="integer" required>
+  Action ID.
+</ResponseField>
+
+<ResponseField name="action" type="string" required>
+  What happened, for example `purchase`, `sale`, `partial_sale`, `win`, or `lose`. `action_display` is the readable label.
+</ResponseField>
+
+<ResponseField name="user" type="object" required>
+  The user. Anonymized on real money actions.
+</ResponseField>
+
+<ResponseField name="event" type="object" required>
+  The event.
+</ResponseField>
+
+<ResponseField name="market" type="object" required>
+  The market.
+</ResponseField>
+
+<ResponseField name="position" type="string" required>
+  `long` or `short`.
+</ResponseField>
+
+<ResponseField name="price" type="number" required>
+  Price of the action. On a fill, this price includes the fee.
+</ResponseField>
+
+<ResponseField name="shares" type="number" required>
+  Shares of the action.
+</ResponseField>
+
+<ResponseField name="amount" type="number" required>
+  Amount of the action.
+</ResponseField>
+
+<ResponseField name="currency" type="string" required>
+  Currency code.
+</ResponseField>
+
+<ResponseField name="created" type="string" required>
+  ISO 8601 datetime.
+</ResponseField>
+
+<ResponseField name="fill_id" type="integer | null">
+  ID of the order book fill.
+</ResponseField>
+
+<ResponseField name="order_id" type="integer | null">
+  The order behind the fill.
+</ResponseField>
+
+<ResponseField name="side" type="string | null">
+  `bid` or `ask`.
+</ResponseField>
+
+<ResponseField name="liquidity_role" type="string | null">
+  `maker` or `taker`.
+</ResponseField>
+
+<ResponseField name="fee" type="number | null">
+  Taker fee of the fill.
+</ResponseField>
+
+<ResponseField name="rebate" type="number | null">
+  Maker rebate of the fill.
+</ResponseField>
+
+<ResponseField name="fee_rate" type="number | null">
+  Taker fee rate of the match.
+</ResponseField>
+
+The fill fields (`fill_id` to `fee_rate`) are `null` when the row is not one order book fill.
 
 ## Example
 
@@ -54,6 +136,7 @@ Returns an array of wager action objects.
 ```bash cURL
 curl -G "https://api.futuur.com/v2.0/events/12345/actions/" \
   --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "aggregate_by_orders=false" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1712500000" \
   -H "HMAC: YOUR_HMAC_SIGNATURE"
@@ -64,7 +147,7 @@ import requests
 
 response = requests.get(
     "https://api.futuur.com/v2.0/events/12345/actions/",
-    params={"currency_mode": "play_money"},
+    params={"currency_mode": "play_money", "aggregate_by_orders": "false"},
     headers={
         "Key": "YOUR_PUBLIC_KEY",
         "Timestamp": "1712500000",
@@ -72,7 +155,7 @@ response = requests.get(
     },
 )
 
-actions = response.json()
+actions = response.json()["results"]
 for action in actions:
     print(action)
 ```

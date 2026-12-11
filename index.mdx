@@ -19,7 +19,7 @@ Welcome to the Futuur API. Use this API to integrate prediction markets into you
     Understand events, markets, orders, and wagers.
   </Card>
   <Card title="On-chain trading" icon="blocks" href="/concepts/on-chain-trading">
-    Coming soon: CLOB matching with on-chain settlement.
+    Play money orders are signed and settle on chain on Base.
   </Card>
   <Card title="API Reference" icon="code" href="/api-reference/events/list">
     Explore every endpoint with request and response details.
@@ -39,7 +39,7 @@ Welcome to the Futuur API. Use this API to integrate prediction markets into you
     Call `GET /events/` to list available prediction markets. Filter by category, tag, currency mode, or search term.
   </Step>
   <Step title="Place an order">
-    Call `POST /orders/` to place a limit order (`gtc` or `ioc`) on any open event outcome. Choose a side (bid/ask) and position (long/short).
+    Call `POST /orders/` to place a limit order (`gtc` or `ioc`) on any open event outcome. Choose a side (bid/ask) and position (long/short). A play money order also needs a [wallet signature](/guides/on-chain-first-order).
   </Step>
 </Steps>
 
@@ -48,5 +48,5 @@ Welcome to the Futuur API. Use this API to integrate prediction markets into you
 </Note>
 
 <Note>
-  Coming soon: on-chain trading, where every `OOM` and `USDC` order needs a wallet-signed intent. It is not yet available on `https://api.futuur.com`, which still uses HMAC-only ledger settlement. See [On-chain trading](/concepts/on-chain-trading).
+  Play money (`OOM`) trades on chain on Base. Every `OOM` order needs a wallet-signed intent. Real money orders use HMAC only and settle on the Futuur ledger. `USDC` on chain is coming soon. See [On-chain trading](/concepts/on-chain-trading).
 </Note>

@@ -14,7 +14,7 @@ GET https://api.futuur.com/v2.0/events/
 ## Authentication
 
 <Note>
-  This endpoint does not require authentication. Public event data is accessible without HMAC headers.
+  This endpoint does not require authentication. Public event data is accessible without HMAC headers. With HMAC headers, you get the same public data unless you send `include_mine=1`.
 </Note>
 
 ## Parameters
@@ -59,6 +59,18 @@ GET https://api.futuur.com/v2.0/events/
   Inclusive upper bound for `bet_end_date`, ISO 8601 with a timezone (for example `2026-11-01T00:00:00Z`). Events without `bet_end_date` are excluded. Combines with the list status window: open and pending resolution, unless `live`, `resolved_only`, or `pending_resolution` is set.
 </ParamField>
 
+<ParamField query="event_start_after" type="string">
+  Only events whose `event_start_date` is at or after this ISO 8601 time.
+</ParamField>
+
+<ParamField query="event_start_before" type="string">
+  Only events whose `event_start_date` is before this ISO 8601 time.
+</ParamField>
+
+<ParamField query="include_mine" type="boolean" default="false">
+  HMAC requests only. Set to `1` to add your own data, such as `wagers` and `is_following`.
+</ParamField>
+
 <ParamField query="hide_my_bets" type="boolean" default="false">
   Authenticated only. Omit events the user has already bet on.
 </ParamField>
@@ -72,7 +84,7 @@ GET https://api.futuur.com/v2.0/events/
 </ParamField>
 
 <ParamField query="limit" type="integer">
-  Number of results to return per page.
+  Number of results to return per page. Default 20, maximum 500.
 </ParamField>
 
 <ParamField query="offset" type="integer">
@@ -81,18 +93,10 @@ GET https://api.futuur.com/v2.0/events/
 
 ## Response
 
-Returns a paginated list of event objects.
+Returns a paginated list of event objects. Cancelled and stopped events are not listed.
 
-<ResponseField name="count" type="integer" required>
-  Total number of events matching the query.
-</ResponseField>
-
-<ResponseField name="next" type="string">
-  URL to the next page of results, or `null` if there are no more pages.
-</ResponseField>
-
-<ResponseField name="previous" type="string">
-  URL to the previous page of results, or `null` if on the first page.
+<ResponseField name="pagination" type="object" required>
+  Page details: `total`, `next`, `previous`, `page_size`, and `offset`. `next` and `previous` are URLs or `null`.
 </ResponseField>
 
 <ResponseField name="results" type="array" required>
@@ -110,16 +114,32 @@ Returns a paginated list of event objects.
 </ResponseField>
 
 <ResponseField name="markets" type="array" required>
-  Array of market objects representing possible outcomes for this event.
+  Markets of the event. Each has `id`, `title`, `price`, `status`, and more. `price` is an object keyed by currency, for example `{"OOM": 0.55, "USDC": 0.54}`.
+</ResponseField>
+
+<ResponseField name="bet_start_date" type="string">
+  ISO 8601 timestamp when betting opens.
 </ResponseField>
 
 <ResponseField name="bet_end_date" type="string">
   ISO 8601 timestamp when betting closes, or `null` if not set.
 </ResponseField>
 
-<ResponseField name="created_on" type="string">
-  ISO 8601 timestamp when the event was created.
+<ResponseField name="event_start_date" type="string">
+  ISO 8601 timestamp when the underlying event starts, or `null` if not set.
 </ResponseField>
+
+## Hourly Up/Down crypto events
+
+Filter by category slug to get the hourly Bitcoin, Ethereum, and Solana events in one call:
+
+```
+GET https://api.futuur.com/v2.0/events/?category_slug=bitcoin-hourly,ethereum-hourly,solana-hourly
+```
+
+The list includes unresolved events for up to 90 minutes after `bet_end_date`. A series can return the hour that just closed and the current hour. Keep rows whose `bet_end_date` is still in the future to take only the hour that is still taking bets.
+
+`category_slug=crypto-prices` returns these events together with the other Crypto Prices events. A parameter named `category` is ignored.
 
 ## Example
 
@@ -153,28 +173,27 @@ curl -G "https://api.futuur.com/v2.0/events/" \
 
 ```json Sample response
 {
-  "count": 42,
-  "next": "https://api.futuur.com/v2.0/events/?limit=5&offset=5",
-  "previous": null,
+  "pagination": {
+    "total": 42,
+    "next": "https://api.futuur.com/v2.0/events/?limit=1&offset=1",
+    "previous": null,
+    "page_size": 1,
+    "offset": 0
+  },
   "results": [
     {
       "id": 12345,
-      "title": "Who will win the 2024 US Presidential Election?",
+      "title": "Who will win the election?",
       "markets": [
-        {
-          "id": 67890,
-          "name": "Candidate A",
-          "price": 0.55
-        },
-        {
-          "id": 67891,
-          "name": "Candidate B",
-          "price": 0.45
-        }
+        { "id": 67890, "title": "Candidate A", "price": { "OOM": 0.55, "USDC": 0.54 } },
+        { "id": 67891, "title": "Candidate B", "price": { "OOM": 0.45, "USDC": 0.46 } }
       ],
-      "bet_end_date": "2024-11-05T00:00:00Z",
-      "created_on": "2024-01-15T12:00:00Z"
+      "bet_start_date": "2026-11-01T00:00:00Z",
+      "bet_end_date": "2026-12-31T00:00:00Z",
+      "event_start_date": null
     }
   ]
 }
 ```
+
+The sample is shortened. Each object has more fields.

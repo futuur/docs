@@ -89,6 +89,7 @@
               "api-reference/events/actions",
               "api-reference/events/get-tax",
               "api-reference/events/price-history",
+              "api-reference/events/chart",
               "api-reference/events/related-events",
               "api-reference/events/wagers"
             ]
@@ -103,12 +104,23 @@
             "group": "Orders",
             "pages": [
               "api-reference/orders/list",
+              "api-reference/orders/fills",
               "api-reference/orders/create",
               "api-reference/orders/batch-create",
               "api-reference/orders/batch-update",
               "api-reference/orders/cancel",
               "api-reference/orders/batch-cancel",
               "api-reference/orders/cancel-all"
+            ]
+          },
+          {
+            "group": "Portfolio",
+            "pages": [
+              "api-reference/portfolio/list",
+              "api-reference/portfolio/summary",
+              "api-reference/portfolio/fills",
+              "api-reference/portfolio/maker",
+              "api-reference/portfolio/pnl"
             ]
           },
           {

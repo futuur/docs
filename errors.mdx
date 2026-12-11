@@ -85,9 +85,13 @@ Returned by `POST /api-keys/derive/`.
 |---|---|---|---|
 | 400 | `api_key_derive_expired` | `timestamp` is more than 120 seconds from the server clock | Sign again with the current time |
 | 400 | `api_key_derive_invalid_signature` | The signature is malformed | Sign the exact `DeriveApiKey` typed data |
-| 400 | `api_key_derive_address_mismatch` | The signature recovers to a different address than `address` | Sign with the owner key, on the active chain ID |
+| 400 | `api_key_derive_address_mismatch` | The signature recovers to a different address than `address` | Sign with the owner key. Use chain ID `8453` and the [version 2 message](/guides/get-api-keys) |
 | 400 | `api_key_derive_replay` | The same `timestamp` and `nonce` were already used | Change `nonce` or wait a second |
 | 400 | `api_key_derive_signer_unknown` | No Futuur account has this wallet address | Sign in with the wallet once in the web app |
+| 400 | `api_key_derive_site_required` | You signed the version 1 message, which is not accepted | Sign the version 2 message, with `site` |
+| 400 | `api_key_derive_wrong_chain` | `chain_id` is not the chain Futuur runs on | Leave `chain_id` out |
+| 403 | `api_key_derive_disabled` | Wallet derive is not available | Create keys in **Settings** → **API keys** |
+| 403 | `api_key_derive_user_inactive` | The account is not active | Contact Futuur |
 | 403 | `public_api_access_blocked` | API access is blocked for the account | Contact Futuur |
 
 ## Order validation
@@ -107,28 +111,42 @@ Returned by `POST /orders/` before any signature check. In batch endpoints the s
 | 403 | `OutcomeDisabled` | — | The market is disabled, awaiting resolution | Stop quoting |
 | 403 | `InvalidPrice` | `price` | The price rounds to `0.00` or `1.00` | Use `0.01` to `0.99` |
 | 403 | `OrderBookMinAmountNotAllowed` | `amount` | The order is worth less than `0.01` | Increase shares or price |
-| 403 | `UserNotEnoughBalance` | `amount` | No account for the currency, or for `OOM` the Safe is not deployed or holds no OOM | Fund the Safe |
+| 403 | `UserNotEnoughBalance` | `amount` | No account for the currency, or for `OOM` the Safe is not deployed or holds no OOM | For `OOM`, sign in on the website once and check `GET /me/balances/?currency=OOM` |
 | 403 | `RealMoneyBetNotAllowed` | — | The event does not allow real money, or **Real money trading** is off for the API key | Turn it on in **Settings** → **API keys** |
 | 403 | `UserBlockedBets` | — | The account is blocked from trading | Contact Futuur |
 | 403 | `OrderBookNotWagerForAsk` | `shares` | An ask without an open position on that market and side | Check `GET /wagers/` |
 | 403 | `OrderBookNotEnoughSharesForAsk` | `shares` | The ask is larger than the position. Unsettled sales are subtracted | Sell fewer shares |
 | 403 | `OrderBookConflictingOrders` | — | Your open asks already reserve those shares | Cancel them, or send `cancel_conflicting_orders: true` |
 | 403 | `OrderBookInvalidAmount` | `amount` | You sent `amount` and it no longer matches the book | Omit `amount`, or requote |
-| 403 | `MakerOnlyOrder` | — | The account may only place resting orders and this one would cross | Reprice so it does not cross |
-| 503 | `IOCUnavailable` | — | An `ioc` order could not finish matching inside the request. The order was canceled | Fetch a new signing context and retry |
+| 403 | `MakerOnlyOrder` | — | A `post_only` order, or an account that may only place resting orders: the order would cross, has no price, or is `ioc` | Send a priced `gtc` order that does not cross |
+| 503 | `IOCUnavailable` | — | An `ioc` order could not finish matching inside the request. When the order was saved, the `detail` names its ID, status, and filled shares | Look it up in `GET /orders/` before you send it again. For `OOM`, use a new signing context |
 
 ## On-chain order errors
 
-<Note>
-  **Coming soon.** On-chain trading is not yet available on `https://api.futuur.com`. These errors describe how it will work.
-</Note>
+Returned by `POST /orders/` for play money (`OOM`) orders, in the [two-entry form](#on-chain-order-errors-look-different). All are `400`.
 
-Returned by `POST /orders/` with on-chain trading, in the [two-entry form](#on-chain-order-errors-look-different). All are `400`.
+```json 400 Bad Request
+{
+  "type": "validation_error",
+  "errors": [
+    {
+      "code": "invalid",
+      "detail": "order_intent_signature is required for on-chain limit orders.",
+      "attr": "detail"
+    },
+    {
+      "code": "invalid",
+      "detail": "order_intent_signature_required",
+      "attr": "code"
+    }
+  ]
+}
+```
 
 | Code | Cause | What to do |
 |---|---|---|
-| `order_intent_signature_required` | The order is in `OOM` or `USDC` and has no `order_intent_signature`. Message: `order_intent_signature is required for on-chain limit orders.` The code entry can be absent; match on the message | Sign a `LimitOrderIntent` |
-| `price_required` | A market order (`price: null`). An intent signs a price | Send a price with `time_in_force: "ioc"` |
+| `order_intent_signature_required` | An `OOM` order, bid or ask, has no `order_intent_signature` | [Sign a `LimitOrderIntent`](/guides/on-chain-first-order) |
+| `price_required` | A signed market order (`price: null`). An intent signs a price | Send a price with `time_in_force: "ioc"` |
 | `order_intent_expired` | `order_intent_expiry` is in the past | Fetch a new signing context and sign again |
 | `order_intent_nonce_stale` | The signed nonce was already used by another order on this Safe | Fetch a new signing context and sign again |
 | `order_intent_nonce_not_issued` | `order_intent_nonce` is higher than the Safe's next nonce | Use the `nonce` from the signing context |
@@ -141,7 +159,7 @@ On-chain errors without a code entry:
 | Message | Cause | What to do |
 |---|---|---|
 | `A deployed Safe wallet is required for on-chain limit orders.` | No Safe registered for the chain, or it is not deployed | Register and deploy the Safe |
-| `On-chain OOM is required before placing play-money orders.` | The Safe holds no OOM | Wait for the OOM mint, then check `GET /me/safe-wallet/?refresh=1` |
+| `On-chain OOM is required before placing play-money orders.` | The Safe holds no OOM | Wait for the OOM mint, then check `GET /me/balances/?currency=OOM` |
 | `order_intent_expiry is required for on-chain limit orders (pass expiry from signing context).` | `order_intent_expiry` missing | Send the `expiry` you signed |
 | `Intent signature does not recover to the Safe owner address.` | Wrong key, or the signed message differs from the order you sent in any field | Sign with the owner EOA. Send the same market, side, position, price, shares, nonce, expiry, and `max_usdc_raw` you signed |
 
@@ -190,7 +208,7 @@ Batch cancel and cancel-all report per-order results in a `200` response instead
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
-| 403 | `onchain_sell_requires_limit_order` | `PATCH /wagers/{id}/` on a position held on-chain | Sell with a signed `ask` order |
+| 403 | `onchain_sell_requires_limit_order` | `PATCH /wagers/{id}/` on an `OOM` position | Sell with a signed `ask` order. See [Selling a position](/guides/selling-a-position) |
 
 ## Websocket authorization
 

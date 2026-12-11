@@ -1,6 +1,6 @@
 ---
 title: "Environment"
-description: "The production base URL, URL rules, and what is live on api.futuur.com today."
+description: "The production base URL, the chain, URL rules, and what is live on api.futuur.com today."
 ---
 
 There is one API host: **production**. Every request in this documentation goes to it.
@@ -15,6 +15,15 @@ There is one API host: **production**. Every request in this documentation goes 
 
 Include the version in every request path. Paths end with a trailing slash, for example `POST /v2.0/orders/`.
 
+## Chain
+
+| | Value |
+|---|---|
+| Network | Base mainnet |
+| Chain ID | `8453` |
+
+Do not hard-code token or pool addresses. Read them from the API: `poolAddress` and `collateralToken` in [`POST /orders/signing-context/`](/guides/on-chain-first-order#step-1-get-a-signing-context) or [`GET /me/safe/trading-status/`](/api-reference/me/safe#trading-status).
+
 ## What is live
 
 | Feature | Status |
@@ -23,15 +32,25 @@ Include the version in every request path. Paths end with a trailing slash, for 
 | Events, markets, order book, wagers, balances | Live |
 | Limit orders (`gtc` and `ioc`), cancel, batch cancel, cancel all | Live |
 | Realtime WebSocket gateway. See [WebSocket overview](/api-reference/websocket/overview) | Live |
+| Play money (`OOM`) trading on chain, with wallet-signed orders. See [On-chain trading](/concepts/on-chain-trading) | Live |
+| [Safe wallet](/api-reference/me/safe) endpoints for `OOM` | Live |
+| [Wallet-derived API keys](/guides/get-api-keys) | Live |
 
 ## Coming soon
 
 <Note>
-  **Coming soon.** On-chain trading is not yet available on `https://api.futuur.com`. Its chain, token, and pool addresses will be published here when it launches. See [On-chain trading](/concepts/on-chain-trading).
+  **Coming soon.** These are not available on `https://api.futuur.com` yet:
+
+  - Real money (`USDC`) on chain. The date will be announced. `USDC` orders settle on the Futuur ledger and need no signature today
+  - [Conditional tokens](/concepts/conditional-tokens): split, merge, and redeem
+  - Inventory merge
+  - The Rust matching engine
+  - [Session keys](/concepts/session-keys) and API trading keys
 </Note>
 
 ## Next steps
 
 - [Get your API keys](/guides/get-api-keys)
+- [Place an on-chain order](/guides/on-chain-first-order)
 - [Authentication](/authentication)
 - [Errors](/errors)

@@ -21,6 +21,7 @@ An event defines the question, the resolution criteria, and the timeframe. Key f
 | `status` | Current state: `open`, `stopped`, `resolved`, `cancelled`, `paused`, or `reversed` |
 | `category` | Array of category objects the event belongs to |
 | `markets` | Array of outcome markets |
+| `bet_start_date` | When betting opens |
 | `bet_end_date` | When betting closes |
 | `resolve_date` | When the event was resolved |
 | `markets_correlation` | How markets relate to each other (see below) |
@@ -60,7 +61,7 @@ Key fields on a market object include:
 |---|---|
 | `id` | Unique identifier |
 | `title` | The outcome name |
-| `price` | Current price (probability) between 0 and 1 |
+| `price` | Current price (probability) between 0 and 1, as an object keyed by currency, for example `{"OOM": 0.55, "USDC": 0.54}` |
 | `liquidity_play_money` | Sum of shares in open orders (play money) |
 | `liquidity_real_money` | Sum of shares in open orders (real money) |
 | `depth_play_money` | Shares in orders priced 0.45–0.55 (play money) |

@@ -3,7 +3,7 @@ title: "Cancel all orders"
 description: "Cancel every active limit order on your account, optionally scoped to a single event or market."
 ---
 
-Cancel all active limit orders for the authenticated user in one call. You can scope the cancellation to a specific event or market — useful when you want to retire a single ladder or quickly unwind your exposure on one outcome without touching the rest of your book.
+Cancel all active limit orders for the authenticated user in one call. You can scope the cancellation to a specific event or market — useful when you want to retire a single ladder or quickly unwind your exposure on one outcome without touching the rest of your book. Canceling needs HMAC only, not a wallet signature, for `OOM` orders too.
 
 ## Endpoint
 
