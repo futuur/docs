@@ -1,13 +1,13 @@
 ---
 title: "End-to-end Python bot"
 description: "One runnable script: derive API keys, check the Safe and trading status, sign a LimitOrderIntent, create the order with HMAC, poll it, and cancel it."
-tag: "Preview"
+tag: "Coming soon"
 ---
 
 This script runs the whole phase-one flow against the preview host with nothing but the owner wallet key and a market ID. It places a resting bid, waits until the order is on the book, and cancels it.
 
 <Note>
-  The script targets the phase-one **preview host** on Base Sepolia (chain ID `84532`). See [Environment](/environment). It does not work against `https://api.futuur.com`.
+  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement, and this script does not work there. It targets the phase-one **preview host** on Base Sepolia (chain ID `84532`). See [Environment](/environment).
 </Note>
 
 ## Before you run it
@@ -23,11 +23,14 @@ Then:
 ```bash
 pip install requests eth-account
 export FUTUUR_OWNER_KEY=0x...        # owner EOA private key. Never commit it
+export FUTUUR_SITE=...               # host of the Futuur website of the environment, lower case, no https://
 export FUTUUR_MARKET_ID=3801         # an open market with an order book
 python bot.py
 ```
 
 Pick a `FUTUUR_PRICE` below the best ask so the bid rests instead of filling. The default is `0.05`.
+
+`FUTUUR_SITE` is the `site` of the version 2 derive message. See [Get your API keys](/guides/get-api-keys#from-your-wallet). To skip derive and reuse a stored pair, set `FUTUUR_API_KEY` and `FUTUUR_API_SECRET`.
 
 ## The script
 
@@ -49,6 +52,7 @@ BASE = "https://web3-phase-01-preview.staging.cloud.futuur.com/v2.0"
 CHAIN_ID = 84532  # Base Sepolia
 
 OWNER_KEY = os.environ["FUTUUR_OWNER_KEY"]
+SITE = os.environ.get("FUTUUR_SITE", "")          # website host of this environment
 MARKET_ID = os.environ["FUTUUR_MARKET_ID"]
 CURRENCY = os.environ.get("FUTUUR_CURRENCY", "OOM")
 PRICE = os.environ.get("FUTUUR_PRICE", "0.05")    # 0.01-0.99, two decimals
@@ -84,7 +88,7 @@ def derive_api_keys():
     signature = sign_typed_data(
         domain={
             "name": "FutuurApiAuth",
-            "version": "1",
+            "version": "2",                       # version 2 names the site
             "chainId": CHAIN_ID,
             "verifyingContract": "0x0000000000000000000000000000000000000000",
         },
@@ -92,6 +96,7 @@ def derive_api_keys():
             {"name": "address", "type": "address"},
             {"name": "timestamp", "type": "string"},
             {"name": "nonce", "type": "uint256"},
+            {"name": "site", "type": "string"},
             {"name": "message", "type": "string"},
         ]},
         primary_type="DeriveApiKey",
@@ -99,6 +104,7 @@ def derive_api_keys():
             "address": owner.address,
             "timestamp": str(timestamp),          # a string in the typed data
             "nonce": nonce,
+            "site": SITE,
             "message": "Derive Futuur API credentials",
         },
     )
@@ -107,14 +113,20 @@ def derive_api_keys():
         "timestamp": timestamp,                   # an integer in the body
         "nonce": nonce,
         "signature": signature,
-        "chain_id": CHAIN_ID,
     })
     response.raise_for_status()
     keys = response.json()
     return keys["public_key"], keys["private_key"]
 
 
-PUBLIC_KEY, PRIVATE_KEY = derive_api_keys()
+# Derive can issue a new pair on every call and switch the earlier ones off.
+# Store the pair and reuse it when you have one.
+if os.environ.get("FUTUUR_API_KEY") and os.environ.get("FUTUUR_API_SECRET"):
+    PUBLIC_KEY, PRIVATE_KEY = os.environ["FUTUUR_API_KEY"], os.environ["FUTUUR_API_SECRET"]
+else:
+    if not SITE:
+        sys.exit("Set FUTUUR_SITE, or FUTUUR_API_KEY and FUTUUR_API_SECRET.")
+    PUBLIC_KEY, PRIVATE_KEY = derive_api_keys()
 
 
 # --- 2. HMAC: sign the parameters exactly as the server rebuilds them ---
@@ -285,7 +297,7 @@ if __name__ == "__main__":
 
 | Part | Rule it follows |
 |---|---|
-| Derive | `FutuurApiAuth` v1 domain on chain `84532`, `timestamp` within 120 seconds, and a signer that already has a Futuur account. Derive returns the existing key pair, so running the script again does not rotate keys |
+| Derive | `FutuurApiAuth` version 2 domain on chain `84532`, with the `site` of the environment in the message. `timestamp` within 120 seconds, a `timestamp` and `nonce` pair you have not sent before, and a signer that already has a Futuur account. Limited to 30 requests per minute |
 | HMAC | Python `urlencode` of the sorted parameters plus `Key` and `Timestamp`. Bodies use string values so the signed text equals the sent text. See [Authentication](/authentication) |
 | Prerequisites | `deploy_status` must be `deployed` and `enabled` must be `true` for the currency |
 | Intent | `FutuurLimitOrder` v1 domain. `priceRaw = price × 100`, `sharesRaw = shares × 100`, `maxUsdcRaw` in 6-decimal token units, `orderId = 0` |
@@ -293,11 +305,21 @@ if __name__ == "__main__":
 | Poll | `GET /orders/?status=open` returns `open` and `processing` orders. A `gtc` create returns `processing` first |
 | Cancel | Only `open` orders cancel. `403` means `processing`; `404` means the order is no longer open |
 
+## Derive and key rotation
+
+Whether derive rotates your keys depends on how the environment is set up:
+
+- **Open.** Derive accepts the version 2 message and the older version 1 message (no `site`, domain version `1`). It returns your existing active pair, or creates one if you have none. Running the script again does not rotate keys.
+- **Site-bound.** Derive accepts version 2 only. A version 1 signature returns `400 api_key_derive_site_required`, and a `chain_id` in the body that is not the environment's chain returns `400 api_key_derive_wrong_chain`. Every call issues a **new** pair and switches the earlier ones off.
+- **Off.** Derive returns `403 api_key_derive_disabled`. Create keys under **Settings** instead.
+
+Sign version 2 so the script works in both cases, and store the pair instead of deriving on every start. In a site-bound environment, a second process that derives disables the first one's key.
+
 ## Adapting it
 
 - **Take liquidity:** call `place_order("bid", "long", "0.47", "10", time_in_force="ioc")`. The order fills at that price or better and the rest is canceled. Read `shares_filled` and `average_price` from the response, then from `GET /orders/?status=filled` or `status=partial_filled_cancelled`.
 - **Sell:** call `place_order("ask", "long", "0.60", "10")` with an exact share count no larger than your position.
-- **Quote several orders:** call `place_order` in a loop, one after another. The nonce is sequential per Safe, and creates are limited to 30 per minute.
+- **Quote several orders:** call `place_order` in a loop, one after another. By default the nonce is one counter per Safe, and creates are limited to 30 per minute. [Nonce reservation](/guides/on-chain-first-order#nonce-reservation), which lets several creates run at once, is coming soon.
 - **USDC:** set `FUTUUR_CURRENCY=USDC`, enable trading for USDC, and turn on **Real money trading** for the API key.
 
 <Warning>

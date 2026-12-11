@@ -1,0 +1,182 @@
+---
+title: "Resolution"
+description: "How an event closes, resolves, and pays out, and what cancelled and reversed mean for your wagers and orders."
+---
+
+An event moves from trading, to a result, to a payout. This page describes that path as you see it through the API: the statuses, the fields that announce a result before it is final, and what happens to your wagers and open orders.
+
+## Event lifecycle
+
+```mermaid
+flowchart LR
+    O[open] -->|bet_end_date passes| W[open and not wagerable]
+    O --> P[paused]
+    P --> O
+    W --> R[resolved]
+    O --> R
+    O --> C[cancelled]
+    R --> V[reversed]
+    V --> R
+    V --> C
+```
+
+### Event statuses
+
+| `status` | Meaning | Can you trade? |
+|---|---|---|
+| `open` | The event is live. It stays `open` after `bet_end_date` until it resolves | Only while `is_wagerable` is `true` |
+| `paused` | Trading is suspended. Existing positions stay valid | No |
+| `stopped` | Futuur stopped trading on the event. Existing positions stay valid | No |
+| `resolved` | The result is set and positions are settled | No |
+| `cancelled` | The event was voided and positions are refunded | No |
+| `reversed` | A result was withdrawn. The event waits for a new result | No |
+
+`cancelled` and `stopped` events are never returned by [`GET /events/`](/api-reference/events/list). You can still fetch them by ID.
+
+### `is_wagerable`
+
+Read `is_wagerable`, not `status`, to decide whether you can place an order. It is `true` only when all of these hold:
+
+- `status` is `open`.
+- `bet_start_date` has passed.
+- `bet_end_date` is empty or has not passed.
+
+After `bet_end_date`, an unresolved event keeps `status: "open"` with `is_wagerable: false`. List those events with `pending_resolution=true` on [`GET /events/`](/api-reference/events/list).
+
+### Market statuses
+
+Each market has its own `status`. Event lists and event detail return markets in these statuses:
+
+| `status` | Meaning |
+|---|---|
+| `active` | The market accepts orders while its event is wagerable |
+| `paused` | No new orders. Existing positions stay valid |
+| `resolved` | The market has a result |
+
+## How an event resolves
+
+The `resolution_mode` field on the event tells you how results are set.
+
+| `resolution_mode` | How it resolves |
+|---|---|
+| `exclusive` | One market wins. The winning market resolves to `long` and every other market resolves to `short`. The event becomes `resolved` in the same step |
+| `non_exclusive` | Each market resolves on its own, to `long` or `short`. The event status follows the statuses of its markets |
+
+When a market resolves:
+
+- Its `status` becomes `resolved` and its `resolution` field shows the winning position.
+- Your open orders on that market are canceled automatically. You do not need to cancel them.
+- Your wagers on that market are settled shortly after. Settlement is asynchronous, so a wager can still read `purchased` for a short time after the event reads `resolved`.
+
+## Payouts
+
+| Your position | Wager `status` | Payout |
+|---|---|---|
+| Matches the market's resolution | `won` | 1 unit of the wager currency for each share |
+| Does not match | `lost` | Nothing |
+
+A `long` wager wins when the market resolves to `long`. A `short` wager wins when the market resolves to `short`.
+
+The payout is credited to your balance in the currency of the wager. There is no claim call on `https://api.futuur.com`. Read your settled positions with [`GET /wagers/`](/api-reference/wagers/list) and `past_bets=true`.
+
+## Proposed results and the challenge window
+
+A result can be announced before it is final. The proposal waits out a **challenge window**, then the event resolves. [`GET /events/{id}/`](/api-reference/events/retrieve) carries this in the `proposed_resolution` block.
+
+```json
+{
+  "proposed_resolution": {
+    "window_seconds": 86400,
+    "auto_resolve": true,
+    "proposals": [
+      {
+        "id": 311,
+        "market_id": 67890,
+        "position": null,
+        "window_seconds": 86400,
+        "proposed_at": "2026-12-10T18:00:00Z",
+        "challenge_deadline": "2026-12-11T18:00:00Z"
+      }
+    ]
+  }
+}
+```
+
+| Field | Description |
+|---|---|
+| `window_seconds` | The challenge window a proposal on this event would get now, in seconds |
+| `auto_resolve` | `true` when a proposal resolves the event and pays out by itself at its `challenge_deadline`, unless an editor changes or withdraws it first. `false` when an editor resolves the event |
+| `proposals` | The proposals pending now. Empty when nothing is proposed |
+| `proposals[].market_id` | The market the proposal is about. On an `exclusive` event, this is the proposed winner |
+| `proposals[].position` | `null` on an `exclusive` event. On a `non_exclusive` event, the side (`long` or `short`) that `market_id` is proposed to resolve to |
+| `proposals[].window_seconds` | The window this proposal was given |
+| `proposals[].proposed_at` | When the result was proposed |
+| `proposals[].challenge_deadline` | When the window ends |
+
+An `exclusive` event has at most one pending proposal. A `non_exclusive` event can have one per market.
+
+<Warning>
+  Read `challenge_deadline` for the deadline. Do not compute it from `proposed_at` and `window_seconds`: an editor can restart the window or resolve early.
+</Warning>
+
+`proposed_resolution` is `null` when proposals are not in use. In that case an event goes straight to `resolved` with no advance notice, so your integration must handle both paths.
+
+A proposal is not a result. Until the event reads `resolved`, a proposal can be changed or withdrawn.
+
+## The oracle block
+
+Some events are decided by an external oracle. For those, event detail carries an `oracle` block that mirrors the oracle's state. It is `null` for every other event.
+
+| Field | Description |
+|---|---|
+| `provider` | The oracle provider |
+| `chain_id`, `oracle_address`, `spec_hash`, `condition_id` | Where the oracle market lives |
+| `details_url`, `dispute_url` | Pages on the oracle's side with the details of the market and the way to dispute a proposed result |
+| `challenge_window_seconds` | The oracle's own challenge window |
+| `dispute_bond` | The bond a dispute requires: `amount` (base units, as a decimal string), `decimals`, and `symbol` |
+| `state` | `open`, `proposed`, `disputed`, `arbiter_queue`, `finalized`, or `unknown` |
+| `round` | The current round of the oracle market |
+| `proposed_outcome` | `null`, or `label` and `market_id` of the proposed result. `market_id` is `null` when the label has no market on the event |
+| `proposed_at`, `challenge_deadline` | When the result was proposed and when its window ends |
+| `final_outcome`, `finalized_at` | The final result and when it was finalized |
+| `last_synced_at` | When Futuur last read the oracle |
+
+The block reports what the oracle says. The event's own `status` and the wager statuses remain the source of truth for settlement: a `finalized` oracle state does not mean your wagers are paid yet.
+
+Trading on the event can be paused while the oracle has a result on the table (`proposed`, `disputed`, `arbiter_queue`, or `finalized`). The event reopens if the oracle returns to `open`.
+
+## Cancelled
+
+A cancelled event or market is void.
+
+- The event `status` becomes `cancelled`. `cancellation_reason` on event detail explains why, when a reason was given.
+- Your active wagers become `cancelled` and you get back what you paid for the shares you still hold.
+- Your open orders on the event are canceled automatically.
+- Wagers you already sold keep their `sold` status. Sales that happened before the cancellation stand.
+
+`cancelled` is a final status.
+
+## Reversed
+
+A resolved event can be reversed when its result was wrong.
+
+- The event `status` becomes `reversed`. Its result and `resolve_date` are cleared.
+- Your `won` and `lost` wagers on it return to `purchased`.
+- A payout you received for a `won` wager is taken back from your balance. The debit goes through even if you already spent the payout, so your balance can go below zero.
+- You cannot trade on a `reversed` event.
+
+A reversed event then resolves again with the corrected result, or is cancelled. Your wagers settle again at that point, under the rules above.
+
+<Tip>
+  Do not treat `won` as final in your own accounting the moment you see it. Subscribe to [`position-update`](/api-reference/websocket/channels-and-events#position-update) on your private channel, or re-read [`GET /wagers/`](/api-reference/wagers/list), to catch a reversal.
+</Tip>
+
+## Coming soon
+
+<Note>
+  **Coming soon.** Nothing in this section is live on `https://api.futuur.com`.
+</Note>
+
+- **Oracle prices for crypto Up/Down events.** Recurring crypto Up/Down events will resolve from an on-chain-verified oracle price. The opening and the closing price will come from the same source.
+- **Reversals per currency.** When an event is reversed, a currency whose winners were already paid on-chain will keep its first result, and the other currencies will be reversed. Such an event will not reopen and cannot be cancelled. It resolves again.
+- **On-chain payouts.** With on-chain trading, winning positions are paid to your Safe. See [On-chain trading](/concepts/on-chain-trading).

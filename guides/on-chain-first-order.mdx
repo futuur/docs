@@ -1,11 +1,11 @@
 ---
 title: "Place an on-chain order"
 description: "Enable trading, fetch a signing context, sign LimitOrderIntent, and POST a limit order on the phase-one preview host."
-tag: "Preview"
+tag: "Coming soon"
 ---
 
 <Note>
-  This flow is live on the phase-one **preview host** on Base Sepolia (chain ID `84532`). All paths below are relative to `https://web3-phase-01-preview.staging.cloud.futuur.com`. See [Environment](/environment) for addresses and test funds. The endpoints are **not live** on `https://api.futuur.com`.
+  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement, and this flow is **not live** there: the Safe endpoints answer `403` for accounts that are not enabled yet, and order create ignores the intent fields. You can try the flow on the phase-one **preview host** on Base Sepolia (chain ID `84532`). All paths below are relative to `https://web3-phase-01-preview.staging.cloud.futuur.com`. See [Environment](/environment) for addresses and test funds.
 </Note>
 
 Every on-chain create is pre-signed. HMAC authenticates the HTTP request. The Safe **owner EOA** signs EIP-712 `LimitOrderIntent`. HMAC keys alone cannot create OOM or USDC orders.
@@ -85,12 +85,13 @@ HMAC-authenticated. Body:
 | Request field | Required | Notes |
 |---|---|---|
 | `market` | Yes | Market (outcome) ID |
-| `price` | Yes | `0.01`–`0.99`, at most two decimals |
+| `price` | Yes | At most two decimals. Create rejects a price outside `0.01`–`0.99` |
 | `shares` | Yes | Greater than `0.02`. Use at most two decimals |
 | `currency` | Yes | `OOM` or `USDC` |
 | `position` | Yes | `long` or `short` |
 | `side` | Yes | `bid` or `ask` |
 | `chain_id` | No | Defaults to your Safe's chain |
+| `reserve_nonce` | No | Boolean, default `false`. Asks for a nonce reserved for this call alone. Not enabled yet. See [Nonce reservation](#nonce-reservation) |
 
 | Response field | Meaning |
 |---|---|
@@ -102,6 +103,8 @@ HMAC-authenticated. Body:
 | `currency` | Echo of the request currency |
 | `collateralToken` | ERC-20 address of the currency. `usdcToken` carries the same value |
 | `nonce` | The Safe's **next** order nonce. Pass back as `order_intent_nonce` |
+| `nonceReserved` | `true` when the nonce is reserved for you alone. `false` today: the nonce is the Safe's current one |
+| `nonceExpiresAt` | Unix seconds until which a reserved nonce can be used. `null` when `nonceReserved` is `false` |
 | `expiry` | Unix seconds, **30 days** from now. Pass back as `order_intent_expiry` |
 | `maxUsdcRaw` | String. Bid cap in raw token units (6 decimals): the larger of the current book cost and `price × shares` plus the taker fee. `"0"` for an ask. Pass back as `max_usdc_raw` |
 | `allowanceRaw` | String. Current pool allowance, read for bids. `"0"` for asks or when the chain read fails |
@@ -109,7 +112,7 @@ HMAC-authenticated. Body:
 
 Things to know about the context:
 
-- It does **not** reserve the nonce. The nonce is one counter per Safe, and the first accepted create takes it. Two contexts fetched back to back return the same nonce.
+- By default it does **not** reserve the nonce: `nonceReserved` is `false`. The nonce is one counter per Safe, and the first accepted create takes it. Two contexts fetched back to back return the same nonce.
 - `maxUsdcRaw` follows the live book. Send the value you signed as `max_usdc_raw` so the API verifies that amount. If the book has moved against you, create returns `max_usdc_raw_too_low`.
 - It does not check your balance or that the market is open. Create does.
 - A failed request returns `400` with a message such as `Safe is not deployed on-chain yet.` See [Errors](/errors#on-chain-order-errors).
@@ -117,6 +120,18 @@ Things to know about the context:
 <Warning>
   Run **signing context → sign → create** strictly one after another for each Safe. Do not sign several orders from one context and do not run two of these sequences in parallel: the second create gets `order_intent_nonce_stale`. After any failed create, start again from a new signing context.
 </Warning>
+
+### Nonce reservation
+
+<Note>
+  Nonce reservation is coming soon. It is not enabled yet. Until it is, `reserve_nonce` is accepted and has no effect, and `nonceReserved` is always `false`.
+</Note>
+
+Once enabled, send `reserve_nonce: true` to get a nonce that belongs to this signing context alone. Other signing contexts of the same Safe get other nonces, so you can run several **signing context → sign → create** sequences at once.
+
+- `nonceReserved` is `true` and `nonceExpiresAt` tells you until when you can create with it.
+- Each reserved nonce works for one order. After `nonceExpiresAt`, fetch a new signing context.
+- Check `nonceReserved` in every response. When it is `false`, fall back to one sequence at a time.
 
 ## Step 3 — Sign LimitOrderIntent
 
@@ -281,7 +296,8 @@ An ask signs `maxUsdcRaw: 0` and needs no allowance. Send an exact share count. 
 
 | Symptom | Cause |
 |---|---|
-| `order_intent_signature is required for on-chain limit orders.` | The create was unsigned |
+| `order_intent_signature_required` | The create was unsigned. The message is `order_intent_signature is required for on-chain limit orders.` |
+| `order_intent_expired` | The signed `expiry` is in the past. Fetch a new signing context and sign again |
 | `order_intent_nonce_stale` | Another order used that nonce first. Fetch a new signing context and sign again |
 | `order_intent_nonce_not_issued` | You sent a nonce above the Safe's next nonce |
 | `max_usdc_raw_too_low` | The book moved after you signed. Fetch a new signing context |
@@ -291,7 +307,11 @@ An ask signs `maxUsdcRaw: 0` and needs no allowance. Send an exact share count. 
 | `needsApproval: true` | Enable trading first |
 | `onchain_sell_requires_limit_order` | Used `PATCH /wagers/` instead of a signed ask |
 | `Not enough shares to complete the Ask limit order.` | The ask is larger than your position |
-| `403 UserNotEnoughBalance` | The Safe holds no OOM, or is not deployed |
+| `On-chain OOM is required before placing play-money orders.` | The Safe holds no OOM |
+| `A deployed Safe wallet is required for on-chain limit orders.` | No Safe is registered for the chain, or it is not deployed |
+| `conversion_required` | Your account still holds balances, wagers, or orders in a currency other than USDC. Move them to USDC first. Signing-context returns the same code as an error on `currency`. See [Legacy balances](/concepts/on-chain-trading#funding-withdrawals-and-payouts) |
+| `account_excluded_from_onchain` | The account is excluded from on-chain trading and cannot place on-chain orders |
+| `403` on a real-money create or on a Safe endpoint | On-chain trading is not enabled for your account yet |
 | `403 RealMoneyBetNotAllowed` | Real money trading is off for the API key or the event |
 | `401 authentication_failed` | Bad HMAC string, clock skew, or a deactivated key |
 | `429 throttled` | More than 30 creates in a minute |

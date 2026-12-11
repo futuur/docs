@@ -10,7 +10,7 @@ This guide walks you through finding an event, checking the current price, and p
 </Note>
 
 <Note>
-  On the phase-one preview host, orders in `OOM` and `USDC` also need the signed-intent fields (`order_intent_signature`, `order_intent_expiry`, `order_intent_nonce`, `max_usdc_raw`). The bodies below show the order fields only. See [Place an on-chain order](/guides/on-chain-first-order) and [Environment](/environment).
+  **Coming soon: on-chain orders.** The orders in this guide settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Place an on-chain order](/guides/on-chain-first-order).
 </Note>
 
 <Steps>
@@ -47,7 +47,7 @@ curl -G "https://api.futuur.com/v2.0/events/" \
 
 </CodeGroup>
 
-The response includes a `results` array of events. Each event has an `id` and a `markets` array containing individual outcomes you can bet on.
+The response includes a `results` array of events. Each event has an `id` and a `markets` array with the markets you can bet on.
 
 <Tip>
   Set `currency_mode=play_money` while testing. Switch to `real_money` when you're ready to trade with USDC, USDT, or USD.
@@ -57,7 +57,7 @@ The response includes a `results` array of events. Each event has an `id` and a 
 
 <Step title="Inspect the event's markets">
 
-Each event has one or more markets, each representing a possible outcome. Retrieve a single event to see its markets in detail.
+Each event has one or more markets. Retrieve a single event to see its markets in detail.
 
 <CodeGroup>
 
@@ -94,7 +94,7 @@ Note the `id` of the market you want to bet on and its current `price` (implied 
 
 To buy shares right away, send `time_in_force: "ioc"` with the highest `price` you accept. The order fills at that price or better, and any unfilled remainder is canceled.
 
-A market order (`price: null`) cannot be used for `OOM` or `USDC` on the phase-one preview host, because the signed intent contains a price.
+A market order (`price: null`) also fills right away, but it has no price cap and is not returned by `GET /orders/`. Prefer `ioc` with a price.
 
 <CodeGroup>
 
@@ -118,7 +118,8 @@ response = requests.post(
     },
 )
 
-print(response.json())
+order = response.json()
+print(order["id"], order["status"], order["shares_filled"])
 ```
 
 ```bash curl
@@ -139,6 +140,8 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
 ```
 
 </CodeGroup>
+
+The response can show `status: "processing"` while the fills settle. Read the final state from [`GET /orders/`](/api-reference/orders/list), and each fill from [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
 
 </Step>
 
@@ -190,6 +193,8 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
 
 If the best ask is above 0.45, your order rests on the book until someone sells at that price. The response shows `status: "processing"` first; the order becomes `open` once matching has run. See [Order lifecycle](/concepts/orders#order-lifecycle).
 
+To make sure the order only rests and never takes liquidity, add `"post_only": true`. If it would fill immediately, the API rejects it with `403 MakerOnlyOrder` instead.
+
 </Step>
 
 </Steps>
@@ -199,3 +204,4 @@ If the best ask is above 0.45, your order rests on the book until someone sells 
 - [Reading the order book](/guides/reading-the-order-book) — understand market depth before placing orders
 - [Selling a position](/guides/selling-a-position) — exit or reduce your wager
 - [Orders reference](/api-reference/orders/create) — full endpoint documentation
+- [Order fills](/api-reference/orders/fills) — the price, fee, and rebate of each fill

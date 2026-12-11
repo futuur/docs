@@ -17,6 +17,10 @@ Terminology: **event** = a question; **market** = an outcome.
   **Pusher is deprecated.** Pusher keeps working unchanged until **2027-03-18**. On that date Futuur stops delivering realtime data to API users through Pusher. If you use Pusher today, see [Migrating from Pusher](#migrating-from-pusher) and move to the gateway before that date. The legacy setup stays documented in [Pusher (legacy)](/api-reference/websocket/pusher).
 </Warning>
 
+<Note>
+  The gateway serves production. The phase-one preview host has no gateway and delivers realtime data over its own Pusher app. See [Environment](/environment).
+</Note>
+
 ## Channels
 
 | Channel | Type | Use it for |

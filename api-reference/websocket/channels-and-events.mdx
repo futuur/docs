@@ -161,7 +161,7 @@ Events on this channel: `order-book-update`, plus every event of the global chan
 
 Absolute top-N (default 5) bid/ask levels for the affected market — one message per market. The legacy refetch ping (`{ endpoint, question, currency }`) and the separate `order-book-delta` event are removed; use this payload only.
 
-For depth beyond top-N, call [GET /markets/{id}/book/](/api-reference/markets/order-book).
+For depth beyond top-N, call [`GET /markets/{id}/book/`](/api-reference/markets/order-book).
 
 | Field | Type | Description |
 |-------|------|-------------|

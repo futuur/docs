@@ -10,7 +10,7 @@ Selling a position means placing an **ask** (sell) order on a market where you a
 </Note>
 
 <Note>
-  On the phase-one preview host, orders in `OOM` and `USDC` also need the signed-intent fields (`order_intent_signature`, `order_intent_expiry`, `order_intent_nonce`, `max_usdc_raw`). The bodies below show the order fields only. See [Place an on-chain order](/guides/on-chain-first-order) and [Environment](/environment).
+  **Coming soon: on-chain orders.** The orders in this guide settle on the Futuur ledger and need HMAC only. Wallet-signed on-chain orders are not live yet. See [Place an on-chain order](/guides/on-chain-first-order).
 </Note>
 
 <Steps>
@@ -37,7 +37,7 @@ response = requests.get(
 wagers = response.json()["results"]
 for wager in wagers:
     print(
-        f"Wager {wager['id']} — Market: {wager['market']}, "
+        f"Wager {wager['id']} — Market: {wager['market']['id']} ({wager['market']['title']}), "
         f"Shares: {wager['shares']}, Position: {wager['position']}"
     )
 ```
@@ -52,7 +52,7 @@ curl -G "https://api.futuur.com/v2.0/wagers/" \
 
 </CodeGroup>
 
-The response includes each wager's `market` ID, the number of `shares` you hold, and the `position` (`long` or `short`).
+Each wager includes a nested `market` object, the number of `shares` you hold, and the `position` (`long` or `short`).
 
 </Step>
 
@@ -60,16 +60,16 @@ The response includes each wager's `market` ID, the number of `shares` you hold,
 
 Identify the wager you want to sell. Note the following fields from the wager response:
 
-- **`market`** — the market ID you'll use in the sell order
+- **`market.id`** — the market ID you'll use in the sell order. `market` is an object, not a bare ID
 - **`shares`** — the total number of shares you hold (your maximum sell quantity)
-- **`position`** — `long` if you bet the outcome happens, `short` if you bet against it
+- **`position`** — `long` if you bet the market resolves true, `short` if you bet against it
 - **`currency`** — the currency the wager was placed in
 
 ```python python
 # Pick the wager you want to exit
 target_wager = wagers[0]
 
-market_id = target_wager["market"]
+market_id = target_wager["market"]["id"]
 shares_held = target_wager["shares"]
 position = target_wager["position"]
 currency = target_wager["currency"]
@@ -87,9 +87,9 @@ print(f"Selling {shares_held} shares on market {market_id} ({position} position)
 
 To sell, place a `POST /orders/` request with `side="ask"`. Match the `position` field to the position type you hold — `long` for long shares, `short` for short shares.
 
-Use `shares` to specify exactly how many shares to sell. Send `time_in_force="ioc"` with the lowest `price` you accept to sell immediately, or leave the default (`gtc`) to rest a limit sell on the book.
+Use `shares` to specify exactly how many shares to sell, or send `"shares": "max"` to sell everything you hold that your open asks do not already reserve. `"max"` requires a `price`. The quantity it resolved to comes back in `shares_requested`.
 
-A market sell (`price=null`) cannot be used for `OOM` or `USDC` on the phase-one preview host, because the signed intent contains a price. On that host, on-chain positions also cannot be sold with `PATCH /wagers/{id}/`; that call returns `onchain_sell_requires_limit_order`.
+Send `time_in_force="ioc"` with the lowest `price` you accept to sell immediately, or leave the default (`gtc`) to rest a limit sell on the book. Send decimals as strings.
 
 **Immediate sell (`ioc`):**
 
@@ -104,7 +104,7 @@ response = requests.post(
         "side": "ask",
         "currency": currency,
         "position": position,
-        "shares": shares_held,
+        "shares": "max",
         "price": "0.40",
         "time_in_force": "ioc",
     },
@@ -132,7 +132,7 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
     "side": "ask",
     "currency": "OOM",
     "position": "long",
-    "shares": "150",
+    "shares": "max",
     "price": "0.40",
     "time_in_force": "ioc"
   }'
@@ -153,8 +153,8 @@ response = requests.post(
         "side": "ask",
         "currency": currency,
         "position": position,
-        "shares": shares_held,
-        "price": 0.70,
+        "shares": "max",
+        "price": "0.70",
     },
     headers={
         "Key": "YOUR_PUBLIC_KEY",
@@ -180,8 +180,8 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
     "side": "ask",
     "currency": "OOM",
     "position": "long",
-    "shares": 150.0,
-    "price": 0.70
+    "shares": "max",
+    "price": "0.70"
   }'
 ```
 
@@ -191,16 +191,38 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
 
 <Step title="Confirm the order is filled and the wager is closed">
 
-Check the order's `status` in the response. For market sells, the status is typically `filled` immediately. For limit sells, it remains `open` until a buyer matches your price.
+The create response is a snapshot. A `gtc` order returns `processing` and then becomes `open` or `filled`. An `ioc` order can also return `processing` while its fills settle. Read the final state from `GET /orders/`, filtered by market and status.
 
 ```python python
-order = response.json()
+import time
 
-if order["status"] == "filled":
-    print("Position closed. Proceeds:", order["amount"])
-elif order["status"] == "open":
-    print("Limit sell is open. Waiting for price:", order["price"])
+order_id = order["id"]
+headers = {
+    "Key": "YOUR_PUBLIC_KEY",
+    "Timestamp": "1712500000",
+    "HMAC": "YOUR_HMAC_SIGNATURE",
+}
+
+def find_order(status):
+    response = requests.get(
+        "https://api.futuur.com/v2.0/orders/",
+        params={"market": market_id, "status": status},
+        headers=headers,  # sign each request separately
+    )
+    return next((o for o in response.json()["results"] if o["id"] == order_id), None)
+
+time.sleep(1)
+if (found := find_order("filled")):
+    print("Position sold. Proceeds:", found["proceeds"])
+elif (found := find_order("open")):
+    print("Sell order is", found["status"], "at price", found["price"])
+elif (found := find_order("partial_filled_cancelled")):
+    print("Partly sold:", found["shares_filled"], "shares. Proceeds:", found["proceeds"])
+else:
+    print("Nothing filled. The order was canceled.")
 ```
+
+`proceeds` is the net cash of the fills where your order was the taker, after the fee. The order has no `amount` field. For the price, fee, and rebate of each fill, call [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
 
 To confirm the wager is fully closed, re-fetch your wagers list. A fully sold wager will no longer appear in the `active=true` results.
 
@@ -243,8 +265,8 @@ curl -G "https://api.futuur.com/v2.0/wagers/" \
 You don't have to sell your entire position at once. Pass a `shares` value smaller than your total holding to partially exit. The remaining shares stay open in your wager.
 
 ```python python
-# Sell only half your shares
-shares_to_sell = shares_held / 2
+# Sell only half your shares, at 0.40 or better
+shares_to_sell = round(shares_held / 2, 2)
 
 response = requests.post(
     "https://api.futuur.com/v2.0/orders/",
@@ -253,8 +275,9 @@ response = requests.post(
         "side": "ask",
         "currency": currency,
         "position": position,
-        "shares": shares_to_sell,
-        "price": None,
+        "shares": str(shares_to_sell),
+        "price": "0.40",
+        "time_in_force": "ioc",
     },
     headers={
         "Key": "YOUR_PUBLIC_KEY",
@@ -267,18 +290,20 @@ response = requests.post(
 
 After a partial fill, your wager's `shares` field decreases by the number of shares sold.
 
+If your open asks already reserve the shares, the new ask fails with `OrderBookConflictingOrders`. Send `"cancel_conflicting_orders": true` to cancel those asks first, or send `"shares": "max"` with `max_shares` as a cap to sell only what is free.
+
 ## Long vs short positions
 
 | Position | What it means | How to sell |
 |---|---|---|
-| Long (`"long"`) | You bet the outcome **happens** | Place `side="ask"`, `position="long"` |
-| Short (`"short"`) | You bet the outcome **does not happen** | Place `side="ask"`, `position="short"` |
+| Long (`"long"`) | You bet the market **resolves true** | Place `side="ask"`, `position="long"` |
+| Short (`"short"`) | You bet the market **resolves false** | Place `side="ask"`, `position="short"` |
 
-Always match the `position` field in your sell order to the position type you hold. Mismatching will result in an error or an unintended new position.
+Always match the `position` field in your sell order to the position type you hold. An ask never opens a new position: if you hold no shares on that side, the API returns `403 OrderBookNotWagerForAsk`.
 
 ## Cancelling an unfilled limit sell
 
-If your limit sell order hasn't filled yet and you want to cancel it, use `PATCH /orders/{id}/cancel/`:
+If your limit sell order hasn't filled yet and you want to cancel it, use `PATCH /orders/{id}/cancel/`. Only an `open` order can be canceled; a `processing` order returns `403 LimitOrderBeingProcessing`, so retry shortly.
 
 <CodeGroup>
 

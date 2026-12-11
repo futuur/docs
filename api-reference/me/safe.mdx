@@ -1,13 +1,14 @@
 ---
 title: "Safe wallet"
-description: "Register your Safe, read its state, relay UserOperations, and enable trading."
+description: "Coming soon: register your Safe, read its state, relay UserOperations, and enable trading."
+tag: "Coming soon"
 ---
 
-Your [Safe](https://safe.global) smart account holds the collateral you trade with. This page covers the endpoints that register it, report its state, relay its ERC-4337 UserOperations, and give the pool the standing allowance that bids need.
-
 <Note>
-  These endpoints are part of phase one and run on the preview host only. See [Environment](/environment) for the chain and addresses. They are not live on `https://api.futuur.com`.
+  **Coming soon.** Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement, and these endpoints are not live there: they answer `403` for accounts that are not enabled yet. They are part of phase one and run on the preview host. See [Environment](/environment) for the chain and addresses.
 </Note>
+
+Your [Safe](https://safe.global) smart account holds the collateral you trade with. This page covers the endpoints that register it, report its state, relay its ERC-4337 UserOperations, and give the pool the standing allowance that bids need.
 
 | Endpoint | Purpose | API keys |
 |---|---|---|
@@ -22,6 +23,13 @@ Your [Safe](https://safe.global) smart account holds the collateral you trade wi
 | [`POST /me/safe/pimlico-rpc/`](#relay) | Allowlisted bundler JSON-RPC | Allowed |
 
 [Withdrawing USDC](#withdraw-from-the-safe) uses the relay endpoints and is not available to API keys.
+
+### Errors shared by these endpoints
+
+| Status | When |
+|---|---|
+| `403` | Safe wallets are not enabled for your account yet. The endpoints that register, deploy, enable trading, or relay return this to every regular account on production today |
+| `429` | Too many requests. Registering allows 20 requests per minute. The relay endpoints and enable-trading allow 60 per minute |
 
 ## Authentication
 
@@ -77,7 +85,14 @@ A rejected address returns `400` with `attr: "safe_address"` and one of these me
 
 ### Response
 
-Returns `200 OK` with the [Safe wallet object](#safe-wallet-object) plus a `migration` object describing the legacy-balance migration check (it includes a `reason`).
+Returns `200 OK` with the [Safe wallet object](#safe-wallet-object) plus a `migration` object describing the legacy-balance migration check. It carries `status`, `reason`, `message`, and `issues`.
+
+Two `reason` values mean that nothing was migrated:
+
+| `reason` | Meaning |
+|---|---|
+| `onchain_settlement_disabled` | Real money is not on-chain on this host. The address is stored and no balance moves |
+| `conversion_required` | Your account still holds balances, wagers, or orders in a currency other than USDC. The move starts by itself once you hold only USDC. See [Legacy balances](/concepts/on-chain-trading#funding-withdrawals-and-payouts) |
 
 ## Read your Safe
 
@@ -151,6 +166,10 @@ Returns `200 OK` with the Safe wallet object. If you have no Safe on that chain 
 
 <ResponseField name="migration_error" type="string | null">
   Last migration error.
+</ResponseField>
+
+<ResponseField name="conversion_required" type="boolean">
+  `true` while the legacy-balance migration waits for your account to hold only USDC. It is a state, not an error.
 </ResponseField>
 
 <ResponseField name="onchain_settlement_enabled" type="boolean">
@@ -251,6 +270,8 @@ Reports whether the pool has a standing allowance on your Safe for one currency.
   A reason when trading is not enabled, for example `No Safe registered for this chain.` or `Safe is not deployed on-chain yet.`
 </ResponseField>
 
+The response also carries a `ctf` object. It belongs to a later phase. Ignore it for phase-one orders.
+
 ```json Sample response (200 OK)
 {
   "enabled": false,
@@ -314,7 +335,7 @@ The request blocks while the API polls the allowance, for up to about 20 seconds
 
 ### Errors
 
-Every failure returns `400` in the [two-entry form](/errors#on-chain-order-errors-look-different) with code `trading_not_enabled`. Read the message:
+A rejected request returns `400` in the [two-entry form](/errors#on-chain-order-errors-look-different) with code `trading_not_enabled`. Read the message:
 
 | Message | What to do |
 |---|---|
@@ -325,6 +346,14 @@ Every failure returns `400` in the [two-entry form](/errors#on-chain-order-error
 | `user_operation must be approve(pool, amount) on the settlement token` | Build the call against `collateralToken` and `poolAddress` from the trading status |
 | `Invalid Safe UserOperation signature (AA24). ...` | The owner signature does not match the final UserOperation. Sign after sponsorship |
 | `Approval UserOperation was submitted but standing allowance was not confirmed in time. ...` | Wait, then check the trading status again before resubmitting |
+
+Other failures:
+
+| Status | When |
+|---|---|
+| `403` | Safe wallets are not enabled for your account yet |
+| `403 account_excluded_from_onchain` | The account is excluded from on-chain trading |
+| `429` | More than 60 requests per minute |
 
 ## Relay
 
@@ -423,7 +452,13 @@ A UserOperation that breaks a rule returns `400` with `This UserOperation is not
 
 ### Relay errors
 
-Relay failures return `400` with the message in the entry whose `attr` is `detail`. When the bundler rejected the call, further entries whose `attr` starts with `pimlico` carry its error data.
+A request the relay refuses returns `400` with the message in the entry whose `attr` is `detail`. When the bundler rejected the call, further entries whose `attr` starts with `pimlico` carry its error data.
+
+| Status | When |
+|---|---|
+| `403` | Safe wallets are not enabled for your account yet |
+| `429` | More than 60 requests per minute on sponsor, submit, enable-trading, and the JSON-RPC pass-through |
+| `503 paymaster_busy` | Sponsorship is temporarily busy. Wait for the `Retry-After` header, then retry |
 
 ## Related
 

@@ -3,25 +3,25 @@ title: "Wagers"
 description: "Understand wagers and how to track your open positions."
 ---
 
-A **wager** represents a position you hold in a market. When an order fills (fully or partially), the resulting shares you own become a wager. You can think of a wager as a record of your stake in a particular outcome.
+A **wager** represents a position you hold in a market. When an order fills (fully or partially), the shares you receive are added to your wager on that market. You can think of a wager as the record of your stake in a market.
 
-Wagers are read-only — they are created automatically when orders execute, not by direct API calls.
+Wagers are read-only. They are created and updated automatically when orders execute, not by direct API calls.
 
 ## How wagers relate to orders and events
 
 ```mermaid
 flowchart LR
-    A[Event] --> B[Market / Outcome]
+    A[Event] --> B[Market]
     B --> C[Order placed]
-    C -->|filled| D[Wager created]
-    D -->|event resolves| E{Outcome}
+    C -->|filled| D[Wager created or updated]
+    D -->|event resolves| E{Resolution}
     E -->|correct| F[won]
     E -->|incorrect| G[lost]
 ```
 
-- One order can produce one or more wagers as it fills over time.
-- A wager is always linked to a specific market (outcome) within an event.
-- Multiple wagers on the same market are aggregated into your net position.
+- You have at most one wager per market, position (`long` or `short`), and currency.
+- Every fill adds an **action** to that wager instead of creating a new wager. Read the actions from [`GET /wagers/{id}/`](/api-reference/wagers/retrieve).
+- A wager is always linked to a specific market within an event.
 
 ## Wager statuses
 
@@ -29,13 +29,14 @@ flowchart LR
 |---|---|
 | `purchased` | Active position — the event is still open or closed but unresolved |
 | `sold` | You sold this position before the event resolved |
-| `won` | The event resolved and this outcome was correct — payout received |
-| `lost` | The event resolved and this outcome was incorrect — stake forfeited |
-| `cancelled` | The wager was cancelled before resolution |
-| `disabled` | The wager has been administratively disabled |
+| `won` | The event resolved in favor of your position — payout received |
+| `lost` | The event resolved against your position — stake forfeited |
+| `cancelled` | The event was cancelled before resolution |
+| `disabled` | The market was disabled |
+| `converted` | The position was moved to another currency |
 
 <Note>
-  A `purchased` wager means your position is active. It will transition to `won`, `lost`, or `sold` once the event resolves or you sell your shares.
+  A `purchased` wager means your position is active. It usually moves to `won`, `lost`, or `sold` once the event resolves or you sell your shares. It can also end as `cancelled`, `disabled`, or `converted`.
 </Note>
 
 ## Fetching your wagers
@@ -49,10 +50,11 @@ The `/wagers/` endpoint supports several filters:
 | Filter | Description |
 |---|---|
 | `active` | Returns only wagers with `purchased` status |
-| `past_bets` | Returns settled wagers (`won`, `lost`, `sold`) |
+| `past_bets` | Returns finished wagers (`won`, `lost`, `sold`, `disabled`) |
 | `event` | Filter by event ID |
-| `following` | Wagers on events you follow |
-| `user` | Filter by user ID (for public wager history) |
+| `following` | With `event` and `user`: returns the wagers only if you follow that user |
+| `user` | Another user's wagers. Play money only |
+| `currency_mode` | `play_money` or `real_money` |
 
 ```bash
 # Get your active positions
@@ -66,9 +68,9 @@ GET /wagers/?past_bets=true&event=123
 
 When an event resolves, the API automatically settles all wagers associated with it:
 
-- Wagers on the **winning** market transition to `won`. Any payout is credited to your account.
-- Wagers on **losing** markets transition to `lost`. The staked amount is not returned.
-- If you sold your position before resolution (via an `ask` order), the wager transitions to `sold` regardless of the outcome.
+- Wagers on the **winning** side transition to `won`. Any payout is credited to your account.
+- Wagers on the **losing** side transition to `lost`. The staked amount is not returned.
+- If you sold your position before resolution (via an `ask` order), the wager transitions to `sold` regardless of the resolution.
 
 <Tip>
   Use `GET /events/{id}/wagers/` to retrieve wager history for a specific event across all users, useful for displaying market participation data in your application.
