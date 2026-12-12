@@ -7,13 +7,13 @@ This guide is for a bot that already places orders with an HMAC public and priva
 
 ## What changes
 
-| Currency | Today | After real money moves on chain |
+| Currency | From 14 December 2026 | After real money moves on chain |
 |---|---|---|
 | Play money (`OOM`) | Every create needs a wallet signature. An unsigned create returns `400` with `order_intent_signature_required` | The same |
 | Real money (`USDC`) | HMAC only. A signed order is accepted and the API ignores the signature | Every create needs a wallet signature |
 
 <Note>
-  **Coming soon.** Real money (`USDC`) on chain is not live. The date will be announced. Play money (`OOM`) has settled on chain on Base (chain ID `8453`) since 11 December 2026.
+  **Coming soon.** Real money (`USDC`) on chain is not live. The date will be announced. Play money (`OOM`) settles on chain on Base (chain ID `8453`) from Monday 14 December 2026. Until then, the API still accepts an unsigned `OOM` order.
 </Note>
 
 The signature is an EIP-712 `LimitOrderIntent`, signed with the owner wallet private key of your Safe. It does not replace HMAC. Every request keeps its `Key`, `Timestamp`, and `HMAC` headers. Reads, cancels, and the rest of your bot do not change.
