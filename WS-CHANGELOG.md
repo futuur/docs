@@ -10,7 +10,7 @@ Terminology: **event** = a `Question`, **market** = an `Outcome`.
 
 ### Play money on chain
 
-2026-12-11.
+2026-12-14.
 
 - No new channels, event names or payload fields.
 - Play money (`OOM`) now settles on chain. `balance-change` also follows `OOM` changes confirmed on chain,

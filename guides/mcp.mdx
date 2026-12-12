@@ -8,7 +8,7 @@ import { McpConfigBuilder } from "/snippets/mcp-config-builder.jsx";
 The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) lets Claude call external tools on your behalf. The Futuur MCP server exposes tools covering market discovery, order placement, position management, and account info — all accessible through natural language.
 
 <Note>
-  The MCP server cannot sign orders. Play money (`OOM`) orders now need a wallet signature, so `place_bet` and `sell_bet` do not work with `OOM`. Place and sell `OOM` positions on the website, or [sign orders with the REST API](/guides/on-chain-first-order). `USDC` orders, market data, account tools, and order cancels work as before.
+  The MCP server cannot sign orders. From 14 December 2026, play money (`OOM`) orders need a wallet signature, so `place_bet` and `sell_bet` do not work with `OOM`. Place and sell `OOM` positions on the website, or [sign orders with the REST API](/guides/on-chain-first-order). `USDC` orders, market data, account tools, and order cancels work as before.
 </Note>
 
 **Get connected in under a minute:** paste your API keys, copy the `claude mcp add` command, run it in your terminal, then start a new Claude session.
