@@ -22,8 +22,9 @@ Run:
 
     python scripts/signed_orders/test_signed_orders.py --core-path ../core --js-dir /path/with/node_modules
 
-``--js-dir`` is a folder where ``npm install viem ethers`` was run. Without it the JavaScript
-checks are skipped and the run says so.
+``--js-dir`` is a folder where ``npm install viem ethers`` was run. ``--rust-bin`` is the binary
+of ``cargo build --release`` in ``scripts/signed_orders/rust``. Without them the JavaScript and
+Rust checks are skipped and the run says so.
 """
 from __future__ import annotations
 
@@ -229,6 +230,9 @@ class MockApi:
         api = self
 
         class Handler(BaseHTTPRequestHandler):
+            # Keep-alive, so a client that reuses its connection (Node fetch) never meets a closed socket.
+            protocol_version = 'HTTP/1.1'
+
             def log_message(self, *args):
                 pass
 
@@ -286,6 +290,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--core-path', required=True, type=Path, help='a futuur/core checkout')
     parser.add_argument('--js-dir', type=Path, help='folder with node_modules holding viem and ethers')
+    parser.add_argument('--rust-bin', type=Path, help='binary built from scripts/signed_orders/rust')
     args = parser.parse_args()
 
     from eth_account import Account
@@ -420,7 +425,8 @@ def main():
             (work / 'context.json').write_text(json.dumps(context))
             result = run([node, 'sign_intent_ethers.mjs', 'context.json'], env, cwd=work)
             check('javascript signer (ethers v6): backend verifier accepts the signature',
-                  result.returncode == 0 and accepted(result.stdout.strip()), result.stderr.strip()[-300:])
+                  result.returncode == 0 and accepted(result.stdout.strip()),
+                  f'rc={result.returncode} out={result.stdout.strip()[:140]!r} err={result.stderr.strip()[-300:]!r}')
 
             (work / 'vector.mjs').write_text(
                 'import { hashTypedData } from "viem";\n'
@@ -433,6 +439,22 @@ def main():
                   result.stderr.strip()[-300:])
         finally:
             shutil.rmtree(work, ignore_errors=True)
+
+    # 7. Rust (alloy): the program hashes and signs the fixed message of the guide.
+    if not (args.rust_bin and args.rust_bin.exists()):
+        skip('rust (alloy): hash vector and signature', 'no --rust-bin')
+    else:
+        result = run([str(args.rust_bin)], {'FUTUUR_OWNER_KEY': env['FUTUUR_OWNER_KEY']})
+        lines = result.stdout.split()
+        check('rust (alloy): hash vector equals the backend digest', lines[:1] == [digest])
+        vector_payload = order_auth.OrderIntentPayload(
+            chain_id=8453, safe_address=VECTOR_MESSAGE['safeAddress'], market_id=3801, side='bid',
+            position='long', price_raw=42, shares_raw=300, max_usdc_raw=1296540, nonce=17, expiry=1799539200)
+        check('rust (alloy): backend verifier accepts the signature',
+              len(lines) == 2 and accepted(lines[1], vector_payload))
+        if blocks is not None:
+            source = (HERE / 'rust' / 'src' / 'main.rs').read_text(encoding='utf-8').rstrip('\n')
+            check('guide: main.rs block is the tested file', blocks.get('main.rs') == source)
 
     server.shutdown()
     failed = [name for name, ok in RESULTS if ok is False]

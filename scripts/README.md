@@ -148,7 +148,8 @@ The code blocks of `guides/move-bot-to-signed-orders.mdx` are the files in `scri
 ```bash
 pip install requests eth-account==0.13.6 web3==7.14.0 django      # the backend's pins
 (mkdir js && cd js && npm init -y && npm install viem ethers)
-python scripts/signed_orders/test_signed_orders.py --core-path ../core --js-dir js
+(cd scripts/signed_orders/rust && cargo build --release)       # optional
+python scripts/signed_orders/test_signed_orders.py --core-path ../core --js-dir js --rust-bin scripts/signed_orders/rust/target/release/futuur_intent
 ```
 
-Without `--js-dir` the JavaScript checks are skipped and reported as skipped. The stand-in re-implements the HMAC check, the nonce counter and `maxUsdcRaw`; the module docstring lists what is real and what is not. Run it again after any change to the guide's code or to `finance/settlement/order_auth.py`.
+Without `--js-dir` or `--rust-bin` the JavaScript or Rust checks are skipped and reported as skipped. The stand-in re-implements the HMAC check, the nonce counter and `maxUsdcRaw`; the module docstring lists what is real and what is not. Run it again after any change to the guide's code or to `finance/settlement/order_auth.py`.
