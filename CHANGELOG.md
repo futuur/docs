@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-12 — Play money on-chain date corrected to 14 December
+
+Play money (`OOM`) moves on chain on Monday 14 December 2026. The docs said 11 December.
+
+### Changed
+
+- The date on `guides/move-bot-to-signed-orders.mdx`, `concepts/on-chain-trading.mdx`, `environment.mdx`, `coming-soon.mdx`, `guides/mcp.mdx`, the 2026-12-11 entries of `changelog.mdx`, `WS-CHANGELOG.md`, and the on-chain line in `AGENTS.md`.
+- The signed-orders guide and the changelog say that the API still accepts an unsigned `OOM` order until 14 December.
+- Pages that describe the signed `OOM` flow without a date are unchanged. They link to `concepts/on-chain-trading.mdx`, which carries the date.
+
 ## 2026-12-12 — Docs round 2: new reference pages, examples in three languages, playground
 
 ### Added
@@ -57,7 +67,7 @@ Every page was checked against the production backend and the public OpenAPI sch
 
 ## 2026-12-11 — Play money trades on-chain
 
-Play money (`OOM`) orders are now signed by your wallet and settle on-chain on Base (chain ID 8453). Real money (`USDC`) works as before.
+From 14 December 2026, play money (`OOM`) orders are signed by your wallet and settle on-chain on Base (chain ID 8453). This entry first said 11 December. Real money (`USDC`) works as before.
 
 ### Changed
 

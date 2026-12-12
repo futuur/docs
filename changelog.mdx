@@ -5,10 +5,18 @@ description: "Dated changes to the Futuur API, the realtime WebSocket feed, and 
 
 Entries are labelled **API** for REST changes, **WebSocket** for changes to channels, event names, and payloads, and **Docs** for documentation-only changes. An entry describes the state on its date: a later entry can replace it. Features that are not live yet are listed on [Coming soon](/coming-soon).
 
+<Update label="2026-12-12" description="Play money on chain starts on 14 December" tags={["Docs", "On-chain"]}>
+  Corrected the date in these docs. Play money (`OOM`) moves on chain on Monday 14 December 2026. Earlier pages and entries said 11 December.
+
+  - From 14 December, every `OOM` create needs a wallet signature. An unsigned `OOM` create then returns `400` with `order_intent_signature_required`. Until then, the API still accepts an unsigned `OOM` order.
+  - Nothing changes for real money (`USDC`) on 14 December. Its date will be announced.
+  - To prepare your bot, see [Move a bot to signed orders](/guides/move-bot-to-signed-orders).
+</Update>
+
 <Update label="2026-12-12" description="New guide: move a bot to signed orders" tags={["Docs", "On-chain"]}>
   Added [Move a bot to signed orders](/guides/move-bot-to-signed-orders), with complete Python and JavaScript examples and a hash you can check offline. The examples are tested against the code that verifies order signatures.
 
-  - Every play money (`OOM`) create must be signed with an EIP-712 `LimitOrderIntent`. An unsigned `OOM` create returns `400` with `order_intent_signature_required`.
+  - From 14 December 2026, every play money (`OOM`) create must be signed with an EIP-712 `LimitOrderIntent`. An unsigned `OOM` create returns `400` with `order_intent_signature_required`.
   - Real money (`USDC`) settles on the Futuur ledger and needs HMAC only today. It moves on chain on a date to be announced, and an unsigned `USDC` create will then be refused the same way.
   - The API accepts a signed `USDC` order today and ignores the signature, so your bot can move to signed orders now.
   - Accounts that signed up with email cannot export the owner wallet private key, so they cannot sign from a script yet. See [Place an on-chain order](/guides/on-chain-first-order).
@@ -38,7 +46,7 @@ Entries are labelled **API** for REST changes, **WebSocket** for changes to chan
 </Update>
 
 <Update label="2026-12-11" description="Play money trades on-chain" tags={["API", "On-chain"]}>
-  Play money (`OOM`) orders are now signed by your wallet and settle on-chain on Base (chain ID `8453`). Real money (`USDC`) works as before.
+  From 14 December 2026, play money (`OOM`) orders are signed by your wallet and settle on-chain on Base (chain ID `8453`). This entry first said 11 December. Real money (`USDC`) works as before.
 
   ### Changed
 
@@ -62,7 +70,7 @@ Entries are labelled **API** for REST changes, **WebSocket** for changes to chan
 
 <Update label="2026-12-11" description="Play money on chain: realtime" tags={["WebSocket", "On-chain"]}>
   - No new channels, event names, or payload fields.
-  - Play money (`OOM`) now settles on chain. `balance-change` also follows `OOM` changes confirmed on chain, such as a mint, a settled fill, or a resolution payout. Refetch [`GET /me/balances/`](/api-reference/me/balances).
+  - Play money (`OOM`) settles on chain from 14 December 2026. `balance-change` also follows `OOM` changes confirmed on chain, such as a mint, a settled fill, or a resolution payout. Refetch [`GET /me/balances/`](/api-reference/me/balances).
   - A sale lowers your shares only when it settles, a few seconds after the fill.
 </Update>
 
