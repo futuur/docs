@@ -65,7 +65,7 @@ This endpoint takes no query parameters and no body. It returns all fills of the
       Shares filled.
     </ResponseField>
     <ResponseField name="fee_rate" type="number" required>
-      Taker fee rate of the match, as a fraction (`0.05` is 5%).
+      Taker fee rate of the match, as a fraction (`0.05` is 5%). `0` when the match had no fee, as on play money fills today.
     </ResponseField>
     <ResponseField name="maker_reward_rate" type="number" required>
       Share of the taker fee paid to the maker, as a fraction.
@@ -105,7 +105,7 @@ curl --request GET \
 ```json Sample response (200 OK)
 {
   "order_id": 10482,
-  "currency": "OOM",
+  "currency": "USDC",
   "results": [
     {
       "fill_id": 55101,

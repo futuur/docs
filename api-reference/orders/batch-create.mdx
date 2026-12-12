@@ -233,4 +233,4 @@ See [Placing a bet](/guides/placing-a-bet) for `place_order()`.
 
 Unlike this endpoint, the loop does not cancel your existing orders. Cancel the quotes you replace with [Batch cancel](/api-reference/orders/batch-cancel).
 
-Create, batch create, and batch update share one limit, 30 requests a minute per account today. A batch counts as one request. The limit is a platform setting that can change. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).
+Create, batch create, and batch update share one per-minute limit per account. A batch counts as one request. Futuur sets the limit and can change it, so do not hard-code a figure. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).

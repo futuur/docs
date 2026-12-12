@@ -315,7 +315,7 @@ Canceling needs HMAC only, with no wallet signature. This applies to [single can
 | `403 UserNotEnoughBalance` | A bid when the Safe holds no `OOM`, or is not deployed |
 | `403 UserUnconfirmedEmail` | Your account email is not confirmed |
 | `401 authentication_failed` | Bad HMAC string, clock skew, or a deactivated key |
-| `429 throttled` | More create requests per minute than the limit (currently 30, and it can change). See [Rate limits](/rate-limits) |
+| `429 throttled` | More create requests per minute than the limit, which Futuur sets and can change. Wait the seconds in `Retry-After`. See [Rate limits](/rate-limits) |
 
 An on-chain `400` has two entries: the message (`attr: "detail"`) and the code (`attr: "code"`, with the code in `detail`). Some errors have only the message. The full list, with what to do for each, is in [Errors](/errors#on-chain-order-errors).
 

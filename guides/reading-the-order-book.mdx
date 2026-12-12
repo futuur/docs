@@ -55,7 +55,7 @@ import requests
 response = requests.get(
     "https://api.futuur.com/v2.0/markets/67890/book/",
     params={
-        "currency_mode": "play_money",
+        "currency_mode": "real_money",
         "position": "long",
     },
 )
@@ -66,7 +66,7 @@ print(order_book)
 
 ```bash curl
 curl -G "https://api.futuur.com/v2.0/markets/67890/book/" \
-  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "currency_mode=real_money" \
   --data-urlencode "position=long"
 ```
 
@@ -90,7 +90,7 @@ See the [Order book reference](/api-reference/markets/order-book) for every fiel
 
 ## Example response
 
-The fees in this example use a 5% taker fee rate.
+This is a real money book, so the fees use the 5% taker fee rate. The play money rate is currently 0%, so a play money book shows `0.00` fees.
 
 ```json
 {
@@ -162,7 +162,7 @@ ask total_amount = total_shares * price + total_fees
 bid total_amount = total_shares * price - total_fees
 ```
 
-On an ask level, `total_amount` is what you pay to buy the whole level. On a bid level, it is what you receive for selling the whole level into it. The fee rate is currently 5%. It is a platform setting that can change. The fee of a trade you made is `fee_rate` on its fill. See [On-chain trading](/concepts/on-chain-trading#fees) for the fee and maker reward rules.
+On an ask level, `total_amount` is what you pay to buy the whole level. On a bid level, it is what you receive for selling the whole level into it. The fee rate is currently 5% for real money and 0% for play money. It is a platform setting that can change. The fee of a trade you made is `fee_rate` on its fill. See [On-chain trading](/concepts/on-chain-trading#fees) for the fee and maker reward rules.
 
 ### Worked example: buy 250 shares
 

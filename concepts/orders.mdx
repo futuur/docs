@@ -99,7 +99,7 @@ The `position` field specifies which direction you are betting.
 | Minimum value | `0.01` in the order currency, counted on the part that matches the book when you place it. See [Create order](/api-reference/orders/create#limits-and-validation) |
 | Share precision in `OOM` | `0.01`. Send at most two decimals in `shares` |
 | Orders in one batch | 1 to 20, for [batch create](/api-reference/orders/batch-create) and [batch update](/api-reference/orders/batch-update) |
-| Create rate | 30 requests a minute per account today, shared by create, batch create, and batch update. It can change. See [Rate limits](/rate-limits) |
+| Create rate | One per-minute limit per account, shared by create, batch create, and batch update. Futuur sets it and can change it. See [Rate limits](/rate-limits) |
 
 ## Matching
 
@@ -124,7 +124,7 @@ To avoid trading with yourself, cancel the resting order first, or send the new 
 
 ## Fees
 
-The taker pays a fee on each fill. The fee is `fee_rate * shares * price * (1 - price)`, so it is largest at `0.50` and falls toward the ends. The current taker rate is 5%, in play money and in real money. Futuur can change it, so read the rate that applied to each fill from `fee_rate` in [Order fills](/api-reference/orders/fills) instead of hard-coding it.
+The taker pays a fee on each fill. The fee is `fee_rate * shares * price * (1 - price)`, so it is largest at `0.50` and falls toward the ends. The current taker rate is 5% in real money and 0% in play money. Futuur can change it, so read the rate that applied to each fill from `fee_rate` in [Order fills](/api-reference/orders/fills) instead of hard-coding it.
 
 A maker pays no fee. When the maker order is a bid, the maker receives a share of the taker fee as a rebate. The current share is 80%, reported as `maker_reward_rate` on the fill. When the resting order is an ask, no rebate is paid. Your totals are in [Rebates and taker fees](/api-reference/wagers/rebates).
 
