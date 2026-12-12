@@ -254,7 +254,7 @@ curl --request GET \
   "market": { "id": 3801, "title": "Yes", "status": "open" },
   "position": "long",
   "position_display": "long",
-  "currency": "OOM",
+  "currency": "USDC",
   "shares": 100.0,
   "total_amount": 51.25,
   "purchases_amount": 51.25,
@@ -286,4 +286,4 @@ curl --request GET \
 }
 ```
 
-The sample is shortened. Each object has more fields. It shows a taker bid of 100 shares that filled at `0.50`: the fee is `0.05 x 100 x 0.50 x 0.50 = 1.25`, so the action `amount` is `51.25` and its `price` is `0.5125`. The rate is the current one and can change: read the real figure in `fee_rate`. See [Fees and maker rebates](/concepts/fees).
+The sample is shortened. Each object has more fields. It shows a real money taker bid of 100 shares that filled at `0.50`: the fee is `0.05 x 100 x 0.50 x 0.50 = 1.25`, so the action `amount` is `51.25` and its `price` is `0.5125`. The rate is the current one and can change: read the real figure in `fee_rate`. See [Fees and maker rebates](/concepts/fees).

@@ -156,7 +156,7 @@ A bid needs trading turned on for `OOM` once (a standing approval to the Pool). 
 | Maximum size | Fewer than 10 billion shares per order, and no more than your balance (bid) or your position (ask) covers. There is no other cap. |
 | Minimum value | `0.01` in the order currency. It is checked on the part of the order that matches the book when you place it, up to your `price`: for a bid, the cost including the taker fee; for an ask, what you receive after the fee. A market order is checked on everything it would match. An order that only rests is not checked. An `amount` below `0.01` also fails. Below it returns `403` `OrderBookMinAmountNotAllowed`. |
 | Share precision | Up to 20 decimals. In `OOM`, at most 2. |
-| Create rate | Create, [batch create](/api-reference/orders/batch-create), and [batch update](/api-reference/orders/batch-update) share one limit of 30 requests a minute per account today. A batch counts as one request. It is a platform setting that can change. A `429` carries a `Retry-After` header. See [Rate limits](/rate-limits). |
+| Create rate | Create, [batch create](/api-reference/orders/batch-create), and [batch update](/api-reference/orders/batch-update) share one per-minute limit per account. A batch counts as one request. Futuur sets the limit and can change it. A `429` carries a `Retry-After` header. See [Rate limits](/rate-limits). |
 | Trading halt | While trading is halted, creates return `503` `trading_halted`. Cancels still work. |
 
 ### Matching against your own orders
@@ -286,7 +286,7 @@ Errors use the format in [Errors](/errors), which lists every code with its HTTP
 | 403 | `OrderBookConflictingOrders` | Your open orders already reserve those shares or that balance. Send `cancel_conflicting_orders: true`. |
 | 403 | `MakerOnlyOrder` | A `post_only` order would take liquidity, has no price, or is `ioc`. |
 | 409 | `idempotency_key_in_progress` | An earlier request with the same `Idempotency-Key` is still running. |
-| 429 | `throttled` | More creates than the per-minute limit, 30 today. Wait the seconds in `Retry-After`. See [Rate limits](/rate-limits). |
+| 429 | `throttled` | More creates than the per-minute limit. Wait the seconds in `Retry-After`. See [Rate limits](/rate-limits). |
 | 503 | `IOCUnavailable` | The `ioc` match could not finish. When the order was saved, the message names its ID, status, and filled shares. Look it up in [List orders](/api-reference/orders/list) before you send it again. |
 | 503 | `trading_halted` | Trading is paused. |
 | 503 | `site_maintenance` | Futuur is in maintenance. Wait the seconds in the `Retry-After` header, then retry. See [Errors](/errors#authentication-and-limits). |

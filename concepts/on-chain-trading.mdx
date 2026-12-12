@@ -73,7 +73,7 @@ Only the **taker** pays a fee. The taker is the order that arrives second and cr
 taker fee = fee rate × shares × p × (1 − p)
 ```
 
-`p` is the price of the fill. The fee rate is currently **5%**, for both `OOM` and `USDC`. It is a platform setting and can change: read the rate that applied to a fill from `fee_rate` on [`GET /orders/{id}/fills/`](/api-reference/orders/fills). The fee is highest at `p = 0.50` and falls toward zero at the extremes.
+`p` is the price of the fill. The fee rate is currently **5%** for real money (`USDC`) and **0%** for play money (`OOM`), so a play money fill has no fee today. The table below uses the 5% rate. The rate is a platform setting and can change: read the rate that applied to a fill from `fee_rate` on [`GET /orders/{id}/fills/`](/api-reference/orders/fills). The fee is highest at `p = 0.50` and falls toward zero at the extremes.
 
 | Fill | Notional | Fee |
 |---|---|---|
@@ -85,7 +85,7 @@ taker fee = fee rate × shares × p × (1 − p)
 - A taker **ask** receives `shares × price − fee`.
 - A resting **bid** that gets filled pays `shares × price` minus a maker reward of 80% of the taker's fee. A resting ask receives `shares × price` with no reward.
 
-The 5% rate and the 80% maker reward are the current values. They are platform settings and can change, so do not hard-code them. The rate that applied to a fill is `fee_rate` on each row of [`GET /orders/{id}/fills/`](/api-reference/orders/fills), next to `fee` and `rebate`. `maxUsdcRaw` in the signing context already includes the fee for a bid, so you never need to compute it to sign. After a fill, `proceeds` on the order shows the net cash of its taker fills.
+These fee rates and the 80% maker reward are the current values. They are platform settings and can change, so do not hard-code them. The rate that applied to a fill is `fee_rate` on each row of [`GET /orders/{id}/fills/`](/api-reference/orders/fills), next to `fee` and `rebate`. `maxUsdcRaw` in the signing context already includes the fee for a bid, so you never need to compute it to sign. After a fill, `proceeds` on the order shows the net cash of its taker fills.
 
 ## Funding, withdrawals, and payouts
 

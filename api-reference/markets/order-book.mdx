@@ -133,7 +133,7 @@ ask total_amount = shares * price + fee      (cost to buy the level)
 bid total_amount = shares * price - fee      (proceeds from selling into the level)
 ```
 
-The fee rate is currently 5% for both currencies. It is a platform setting that can change. The rate of an executed trade is reported as `fee_rate` on its fill, see [Order fills](/api-reference/orders/fills). For the full fee and rebate rules, see [On-chain trading](/concepts/on-chain-trading#fees). The book rounds every figure to 2 decimals, so a very small level can show `0.00` fees.
+The fee rate is currently 5% for real money and 0% for play money, so a play money book shows `0.00` fees today. It is a platform setting that can change. The rate of an executed trade is reported as `fee_rate` on its fill, see [Order fills](/api-reference/orders/fills). For the full fee and rebate rules, see [On-chain trading](/concepts/on-chain-trading#fees). The book rounds every figure to 2 decimals, so a very small level can show `0.00` fees.
 
 ## Errors
 
@@ -157,14 +157,14 @@ With HMAC and your own size at each level:
 
 ```bash cURL
 curl -G "https://api.futuur.com/v2.0/markets/501/book/" \
-  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "currency_mode=real_money" \
   --data-urlencode "include_mine=1" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1712500000" \
   -H "HMAC: YOUR_HMAC_SIGNATURE"
 ```
 
-The sample below is from a request with `include_mine=1`. Without it, the two `total_user_*` fields are absent. The fees use a 5% rate.
+The sample below is from a request with `include_mine=1`. Without it, the two `total_user_*` fields are absent. It is a real money book, so the fees use the 5% rate.
 
 ```json Sample response
 {

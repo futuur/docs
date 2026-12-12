@@ -17,7 +17,7 @@ Futuur charges one trading fee: the **taker fee**. The fee is taken when your or
 | **Maker** | Your order was already resting on the book when another order crossed it | Pays no fee. A resting `bid` earns a rebate. A resting `ask` earns nothing |
 | **Platform** | Every fill with a fee | Keeps what is left of the fee after the maker rebate |
 
-The fee applies in both trading modes. It is charged in the currency of the order, so `OOM` fills pay `OOM` and `USDC` fills pay `USDC`. The same real money rate applies to `USDC`, `USDT`, and `USD`. A [post-only order](/concepts/orders#post-only-orders) can never be a taker, so it never pays the fee.
+Each trading mode has its own fee rate. The play money (`OOM`) rate is currently 0%, so an `OOM` fill has no fee and no rebate today. A fee is charged in the currency of the order. The same real money rate applies to `USDC`, `USDT`, and `USD`. A [post-only order](/concepts/orders#post-only-orders) can never be a taker, so it never pays the fee.
 
 ## The fee formula
 
@@ -29,13 +29,13 @@ taker fee = fee rate x shares x p x (1 - p)
 
 | Setting | Current value |
 |---|---|
-| Taker fee rate, play money (`OOM`) | 5% (`0.05`) |
+| Taker fee rate, play money (`OOM`) | 0% (`0`) |
 | Taker fee rate, real money (`USDC`) | 5% (`0.05`) |
 | Maker reward: share of the taker fee paid to a resting bid | 80% (`0.8`) |
 
 The fee rate is rounded to three decimals when the match is made. The fee is the same on every event: event fields such as `tax_play_money` and `tax_real_money` (see [Event tax](/api-reference/events/get-tax)) do not feed the taker fee, so do not use them to compute it.
 
-Fee per share at the current 5% rate:
+Fee per share at the current 5% real money rate:
 
 | Fill price `p` | `p x (1 - p)` | Fee per share | Fee on 100 shares |
 |---|---|---|---|
@@ -57,11 +57,11 @@ For a fill of `shares` at price `p`, with `fee` as above:
 | Maker `bid` | Pays `shares x p - rebate` |
 | Maker `ask` | Receives `shares x p` |
 
-The rebate is `maker reward x fee`, that is 80% of the taker fee on that fill. When two bids match each other (a bid long against a bid short whose prices sum to 1 or more), the order that arrived second is the taker and the resting bid earns the rebate. The fill price for the taker is the complement of the maker price: a taker bid short against a resting bid long at `0.55` fills at `0.45`.
+The rebate is `maker reward x fee`, that is 80% of the taker fee on that fill. With a 0% fee rate the rebate is zero. When two bids match each other (a bid long against a bid short whose prices sum to 1 or more), the order that arrived second is the taker and the resting bid earns the rebate. The fill price for the taker is the complement of the maker price: a taker bid short against a resting bid long at `0.55` fills at `0.45`.
 
 ### Example 1: a taker buys from a resting ask
 
-You send an `ioc` bid for 100 long shares at `0.50`. It crosses a resting ask at `0.50`.
+You send an `ioc` bid for 100 long shares at `0.50` in `USDC`. It crosses a resting ask at `0.50`.
 
 | | Taker (you) | Maker (resting ask) |
 |---|---|---|
@@ -74,7 +74,7 @@ The platform keeps the whole 1.25, because a resting ask earns no rebate.
 
 ### Example 2: a taker sells into a resting bid
 
-You send an `ioc` ask for 100 long shares at `0.50`. It crosses a resting bid at `0.50`.
+You send an `ioc` ask for 100 long shares at `0.50` in `USDC`. It crosses a resting bid at `0.50`.
 
 | | Taker (you) | Maker (resting bid) |
 |---|---|---|
@@ -125,7 +125,7 @@ Futuur stores the rates on each match at the moment it is made. Later rate chang
 
 ### Reconcile a fill
 
-Take the fill from [`GET /orders/{id}/fills/`](/api-reference/orders/fills):
+Take a real money fill from [`GET /orders/{id}/fills/`](/api-reference/orders/fills):
 
 ```json
 {
@@ -148,7 +148,7 @@ Check it: `0.05 x 10 x 0.45 x 0.55 = 0.12375`, and a taker bid pays `4.5 + 0.123
 
 - A taker fee is part of what a bid paid. If an event is cancelled, the refund returns the amount your position paid, which includes the fees you paid as a taker and reflects any rebate you received. See [Resolution and settlement](/concepts/resolution-and-settlement#cancelled-events).
 - A canceled or expired order that never filled has no fee.
-- On `OOM` bids, the collateral you sign for (`maxUsdcRaw` in the signing context) already includes the fee. You do not need to compute it to sign.
+- On `OOM` bids, the collateral you sign for (`maxUsdcRaw` in the signing context) already includes any fee. You do not need to compute it to sign.
 
 ## Next steps
 

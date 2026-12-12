@@ -103,7 +103,7 @@ A failed item is reported inside the array with status `200`. The request as a w
 | 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
 | 403 | `UserUnconfirmedEmail` | The account email is not confirmed. |
 | 409 | `idempotency_key_in_progress` | An earlier request with the same `Idempotency-Key` is still running. |
-| 429 | `throttled` | The create limit was reached (30 a minute today, shared with create and batch create). A batch counts as one request. |
+| 429 | `throttled` | The create limit was reached (one per-minute limit, shared with create and batch create). Wait the seconds in `Retry-After`. A batch counts as one request. |
 | 503 | `trading_halted` | Trading is halted. Cancels still work. |
 
 For a failed item, `errors` carries the same errors as [Create order](/api-reference/orders/create#error-codes).

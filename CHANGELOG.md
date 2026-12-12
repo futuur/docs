@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-12 — Live fee rates confirmed
+
+### Fixed
+
+- The play money (`OOM`) taker fee rate was shown as 5%. The live production value is 0%, so play money fills have no fee and no rebate today. The real money rate (5%) and the maker reward (80%) were confirmed against production and did not change. Fixed in `concepts/fees.mdx`, `concepts/orders.mdx`, `concepts/on-chain-trading.mdx`, the order book pages and the market making guide. Samples that show a fee are now real money samples.
+- The order pages still quoted 30 order creation requests per minute. They now state no figure, like `rate-limits.mdx`.
+
 ## 2026-12-11 — Rate limit figure removed
 
 ### Fixed

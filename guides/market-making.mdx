@@ -198,7 +198,7 @@ Treat the feed as a hint and REST as the source of truth. After every connect an
 
 ## Fees and rebates
 
-Your resting orders pay no fee. A resting **bid** that is filled earns a rebate, which is a share of the fee the taker paid. A resting ask earns none. See [Fees and maker rebates](/concepts/fees) for the formula, the current rates, and the cases with no rebate. The rates can change, so read the rate that applied to a fill from the fill.
+Your resting orders pay no fee. A resting **bid** that is filled earns a rebate, which is a share of the fee the taker paid. A resting ask earns none. See [Fees and maker rebates](/concepts/fees) for the formula, the current rates, and the cases with no rebate. The play money fee rate is currently 0%, so play money fills earn no rebate today. The rates can change, so read the rate that applied to a fill from the fill.
 
 - [`GET /wagers/rebates/`](/api-reference/wagers/rebates) returns `rebates_earned` and `taker_fees_paid` per currency. Filter by `date` or `event`.
 - [`GET /portfolio/maker/`](/api-reference/portfolio/maker) returns your maker rebates and maker volume for the last 30 days in one currency.
