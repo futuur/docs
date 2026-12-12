@@ -1,15 +1,10 @@
 ---
 title: 'Retrieve event'
+api: 'GET /events/{id}/'
 description: 'Get one event by ID with all of its markets, descriptions, and resolution details.'
 ---
 
 Retrieve a single event by its numeric ID, with every market and the detail fields that the list leaves out. Unlike the list, this endpoint also returns `stopped` and `cancelled` events.
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/{id}/
-```
 
 ## Authentication
 
@@ -73,9 +68,7 @@ The response has every field of the [event object in List events](/api-reference
 | 404 | `not_found` | No event has this ID, or you cannot see it |
 | 429 | `throttled` | A [rate limit](/rate-limits) was exceeded on a signed request |
 
-## Example
-
-<CodeGroup>
+<RequestExample>
 
 ```bash cURL
 curl "https://api.futuur.com/v2.0/events/12345/"
@@ -84,25 +77,18 @@ curl "https://api.futuur.com/v2.0/events/12345/"
 ```python Python
 import requests
 
-response = requests.get("https://api.futuur.com/v2.0/events/12345/")
-event = response.json()
-
-print(f"Event: {event['title']} ({event['status']})")
-for market in event["markets"]:
-    print(f"  Market {market['id']}: {market['title']}  OOM price {market['price']['OOM']}")
+response = requests.get("https://api.futuur.com/v2.0/events/12345/", timeout=30)
+print(response.json())
 ```
 
-</CodeGroup>
-
-With HMAC, add your own positions:
-
-```bash cURL
-curl -G "https://api.futuur.com/v2.0/events/12345/" \
-  --data-urlencode "include_mine=1" \
-  -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1712500000" \
-  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```javascript JavaScript
+const res = await fetch("https://api.futuur.com/v2.0/events/12345/");
+console.log(await res.json());
 ```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response (200 OK)
 {
@@ -189,4 +175,87 @@ curl -G "https://api.futuur.com/v2.0/events/12345/" \
 }
 ```
 
+</ResponseExample>
+
 The sample is shortened. The markets also carry the fields listed in [List events](/api-reference/events/list#market-object).
+
+## With your own positions
+
+With HMAC, add your own positions:
+
+<CodeGroup>
+
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/events/12345/" \
+  --data-urlencode "include_mine=1" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1712500000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+params = {"include_mine": "1"}
+response = requests.get("https://api.futuur.com/v2.0/events/12345/", params=params, headers=sign(params), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const params = { include_mine: "1" };
+const res = await fetch(`https://api.futuur.com/v2.0/events/12345/?${new URLSearchParams(params)}`, { headers: sign(params) });
+console.log(await res.json());
+```
+
+</CodeGroup>

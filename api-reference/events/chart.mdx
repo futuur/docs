@@ -1,15 +1,10 @@
 ---
 title: "Event chart"
+api: 'GET /events/{id}/chart/'
 description: "Get the price of every market of an event on one shared time grid."
 ---
 
 Return a price series for each market of an event, sampled on a regular time grid. Use it to draw a chart. For raw snapshots with their own timestamps, use [Price history](/api-reference/events/price-history) instead.
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/{id}/chart/
-```
 
 ## Authentication
 
@@ -99,13 +94,34 @@ The response carries `Cache-Control: public, max-age=N`. For a live event `N` is
 | 400 | `invalid_choice` | `currency_mode` or `range` has an unknown value |
 | 404 | `not_found` | No event has this ID, or you cannot see it |
 
-## Example
+<RequestExample>
 
 ```bash cURL
 curl -G "https://api.futuur.com/v2.0/events/12345/chart/" \
   --data-urlencode "currency_mode=play_money" \
   --data-urlencode "range=1d"
 ```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/events/12345/chart/",
+    params={"currency_mode": "play_money", "range": "1d"},
+    timeout=30,
+)
+print(response.json())
+```
+
+```javascript JavaScript
+const params = new URLSearchParams({ currency_mode: "play_money", range: "1d" });
+const res = await fetch(`https://api.futuur.com/v2.0/events/12345/chart/?${params}`);
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response
 {
@@ -121,5 +137,7 @@ curl -G "https://api.futuur.com/v2.0/events/12345/chart/" \
   ]
 }
 ```
+
+</ResponseExample>
 
 The sample shows the first three of 289 ticks. A real response has one value per tick in every `prices` array.

@@ -62,13 +62,82 @@ GET https://api.futuur.com/v2.0/me/avatar/
   </Expandable>
 </ResponseField>
 
-```bash curl
+<CodeGroup>
+
+```bash cURL
 curl --request GET \
   --url "https://api.futuur.com/v2.0/me/avatar/" \
   --header "Key: YOUR_PUBLIC_KEY" \
   --header "Timestamp: 1712345678" \
   --header "HMAC: YOUR_HMAC_SIGNATURE"
 ```
+
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+response = requests.get(f"{BASE}/me/avatar/", headers=sign({}), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const response = await fetch(`${BASE}/me/avatar/`, { headers: sign() });
+console.log(await response.json());
+```
+
+</CodeGroup>
 
 ```json 200 OK
 {
@@ -115,7 +184,9 @@ Draws the robot and sets it as your profile picture. It **replaces** any picture
   URL of the new picture.
 </ResponseField>
 
-```bash curl
+<CodeGroup>
+
+```bash cURL
 curl --request PUT \
   --url "https://api.futuur.com/v2.0/me/avatar/" \
   --header "Key: YOUR_PUBLIC_KEY" \
@@ -124,6 +195,41 @@ curl --request PUT \
   --header "Content-Type: application/json" \
   --data '{"parts": {"clothing": "hoodie_blue_cyan", "eyes": "happy"}, "colourway": "light_sky", "background": 482913}'
 ```
+
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+body = {
+    "parts": {"clothing": "hoodie_blue_cyan", "eyes": "happy"},
+    "colourway": "light_sky",
+    "background": 482913,
+}
+
+response = requests.put(f"{BASE}/me/avatar/", json=body, headers=sign(body), timeout=30)
+print(response.json())
+```
+
+</CodeGroup>
 
 <Warning>
   `parts` is a nested object. With HMAC, a nested value is signed as its Python `repr`. Sign this request from Python, or see [How values become text](/authentication#how-values-become-text).
@@ -161,6 +267,56 @@ POST https://api.futuur.com/v2.0/me/avatar/preview/
 
 Takes the same body as `PUT` and returns a 256-pixel JPEG (`Content-Type: image/jpeg`). Nothing is saved. Errors are the same as for `PUT`.
 
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url "https://api.futuur.com/v2.0/me/avatar/preview/" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712345678" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE" \
+  --header "Content-Type: application/json" \
+  --output preview.jpg \
+  --data '{"parts": {"clothing": "hoodie_blue_cyan", "eyes": "happy"}, "colourway": "light_sky", "background": 482913}'
+```
+
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+body = {
+    "parts": {"clothing": "hoodie_blue_cyan", "eyes": "happy"},
+    "colourway": "light_sky",
+    "background": 482913,
+}
+
+response = requests.post(f"{BASE}/me/avatar/preview/", json=body, headers=sign(body), timeout=30)
+with open("preview.jpg", "wb") as file:
+    file.write(response.content)
+print(response.status_code, response.headers["Content-Type"])
+```
+
+</CodeGroup>
+
 ## Random avatar
 
 ```
@@ -168,6 +324,83 @@ GET https://api.futuur.com/v2.0/me/avatar/random/
 ```
 
 Returns a random [recipe](#the-recipe). Nothing is saved. Preview it or save it with the endpoints above.
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/me/avatar/random/" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712345678" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+response = requests.get(f"{BASE}/me/avatar/random/", headers=sign({}), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const response = await fetch(`${BASE}/me/avatar/random/`, { headers: sign() });
+console.log(await response.json());
+```
+
+</CodeGroup>
 
 ## Limits
 

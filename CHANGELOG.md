@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-12 — Docs round 2: new reference pages, examples in three languages, playground
+
+### Added
+
+- Reference pages for live public endpoints that the schema does not list yet: search, categories, tags, leaderboard, and trading status.
+- `concepts/maker-rebates-program.mdx` and `concepts/real-money-availability.mdx`.
+- `guides/funding.mdx`, `guides/migrate-to-v2.mdx`, and `faq.mdx`.
+- cURL, Python, and JavaScript request examples on every reference page and on four guides.
+- The interactive API playground on public GET reference pages.
+
+### Fixed
+
+- `errors.mdx`: added `RealMoneyForbiddenCountry` (403).
+- `api-reference/orders/list.mdx`: a request without auth headers returns `200` with an empty list, not `401`.
+- `api-conventions.mdx`: the idempotency example used `"position": "l"`. The API accepts `long` and `short`.
+- `guides/placing-a-bet.mdx`: `price` on a market is an object keyed by currency.
+
+### Changed
+
+- `AGENTS.md`: live public endpoints may be documented before the schema lists them, with a note and an allow-list entry. New rules for the playground and examples.
+- `.github/workflows/docs-coverage.yml`: the check runs on every pull request, so it can be a required check.
+
 ## 2026-12-12 — Live fee rates confirmed
 
 ### Fixed

@@ -75,7 +75,7 @@ The server signs what it **parsed**, not the bytes you sent. For a JSON body, ea
 Form-encoded bodies and query strings are always strings and are signed exactly as sent. If a name repeats, the last value is signed.
 
 <Tip>
-  Send a form-encoded body, or a JSON body whose values are all strings (`"price": "0.42"`, `"shares": "3"`, `"market": "3801"`). Then the signed text is the text you sent, in any language. Numeric, decimal, and boolean fields accept strings. Sign nested objects or arrays only from Python, where `str()` gives the server's form. The endpoints with nested bodies are `POST /orders/batch/`, `POST /orders/batch-update/`, `POST /orders/batch-cancel/`, and the Safe relay endpoints.
+  Send a form-encoded body, or a JSON body whose values are all strings (`"price": "0.42"`, `"shares": "3"`, `"market": "3801"`). Then the signed text is the text you sent, in any language. Numeric, decimal, and boolean fields accept strings. For a nested object or array, the signed text is Python's `str()` of the value. Python gives it directly. In another language you must build that text yourself, as the JavaScript example on [Batch create orders](/api-reference/orders/batch-create) does. The endpoints with nested bodies are `POST /orders/batch/`, `POST /orders/batch-update/`, `POST /orders/batch-cancel/`, and the Safe relay endpoints.
 </Tip>
 
 ### Timestamp window

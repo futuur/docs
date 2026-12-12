@@ -1,15 +1,10 @@
 ---
 title: "Event news"
+api: 'GET /events/{id}/news_events/'
 description: "Get the real-world news items drawn as dots on an event's price chart."
 ---
 
 Return the news items that go with an event's price chart. Each item has a time, so you can place it on the [Event chart](/api-reference/events/chart) at the moment it happened.
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/{id}/news_events/
-```
 
 ## Authentication
 
@@ -61,11 +56,27 @@ Returns an array, sorted by `exact_date` (oldest first). The array is empty when
 |---|---|---|
 | 404 | `not_found` | No event has this ID, or you cannot see it |
 
-## Example
+<RequestExample>
 
 ```bash cURL
 curl "https://api.futuur.com/v2.0/events/12345/news_events/"
 ```
+
+```python Python
+import requests
+
+response = requests.get("https://api.futuur.com/v2.0/events/12345/news_events/", timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+const res = await fetch("https://api.futuur.com/v2.0/events/12345/news_events/");
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response
 [
@@ -80,3 +91,5 @@ curl "https://api.futuur.com/v2.0/events/12345/news_events/"
   }
 ]
 ```
+
+</ResponseExample>

@@ -1,15 +1,10 @@
 ---
 title: 'Event actions'
+api: 'GET /events/{id}/actions/'
 description: 'List the public trading activity of an event: purchases, sales, and settlements, newest first.'
 ---
 
 Retrieve the trading actions on an event, newest first. Use it for an activity feed or to audit fills. Real-money actions are anonymized, and bots and Futuur's own liquidity accounts are left out.
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/{id}/actions/
-```
 
 ## Authentication
 
@@ -119,9 +114,7 @@ The fill fields (`fill_id`, `order_id`, `side`, `liquidity_role`, `fee`, `rebate
 | 400 | `invalid` | `offset` is above 10000 |
 | 404 | `not_found` | No event has this ID |
 
-## Example
-
-<CodeGroup>
+<RequestExample>
 
 ```bash cURL
 curl -G "https://api.futuur.com/v2.0/events/12345/actions/" \
@@ -135,14 +128,21 @@ import requests
 
 response = requests.get(
     "https://api.futuur.com/v2.0/events/12345/actions/",
-    params={"currency_mode": "play_money", "aggregate_by_orders": "false", "limit": 2},
+    params={"currency_mode": "play_money", "aggregate_by_orders": "false", "limit": "2"},
+    timeout=30,
 )
-
-for action in response.json()["results"]:
-    print(action["created"], action["action"], action["shares"], "@", action["price"])
+print(response.json())
 ```
 
-</CodeGroup>
+```javascript JavaScript
+const params = new URLSearchParams({ currency_mode: "play_money", aggregate_by_orders: "false", limit: "2" });
+const res = await fetch(`https://api.futuur.com/v2.0/events/12345/actions/?${params}`);
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response (200 OK)
 {
@@ -192,5 +192,7 @@ for action in response.json()["results"]:
   ]
 }
 ```
+
+</ResponseExample>
 
 The sample is shortened. `market` has all the fields of a market object.

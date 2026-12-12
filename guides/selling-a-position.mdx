@@ -23,9 +23,18 @@ Call `GET /wagers/` to see all positions you currently hold. Filter by `active=t
 
 <CodeGroup>
 
-```python python
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/wagers/" \
+  --data-urlencode "active=true" \
+  --data-urlencode "currency_mode=play_money" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1796980000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
 query = {"active": "true", "currency_mode": "play_money"}
-response = requests.get(f"{BASE}/wagers/", params=query, headers=sign(query))
+response = requests.get(f"{BASE}/wagers/", params=query, headers=sign(query), timeout=30)
 
 wagers = response.json()["results"]
 for wager in wagers:
@@ -35,13 +44,49 @@ for wager in wagers:
     )
 ```
 
-```bash curl
-curl -G "https://api.futuur.com/v2.0/wagers/" \
-  --data-urlencode "active=true" \
-  --data-urlencode "currency_mode=play_money" \
-  -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1796980000" \
-  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const query = { active: "true", currency_mode: "play_money" };
+const response = await fetch(`${BASE}/wagers/?${new URLSearchParams(query)}`, { headers: sign(query) });
+const { results: wagers } = await response.json();
+for (const wager of wagers) {
+  console.log(
+    `Wager ${wager.id}, Market: ${wager.market.id}, ` +
+      `Shares: ${wager.shares}, Position: ${wager.position}`,
+  );
+}
 ```
 
 </CodeGroup>
@@ -91,9 +136,37 @@ To sell, create an order with `side="ask"`. Match the `position` field to the po
 
 Send `time_in_force="ioc"` with the lowest `price` you accept to sell immediately, or leave the default (`gtc`) to rest a limit sell on the book. `OOM` has no market sell (`price=null`).
 
+In the cURL and JavaScript tabs, the create request carries the signature fields. For an ask, `max_usdc_raw` is `"0"`.
+
 **Immediate sell (`ioc`):**
 
-```python python
+<CodeGroup>
+
+```bash cURL
+# The create request that place_order() sends in the Python tab. Get the last five values
+# from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+curl -X POST "https://api.futuur.com/v2.0/orders/" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1796980000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "market": "67890",
+    "side": "ask",
+    "currency": "OOM",
+    "position": "long",
+    "shares": "150",
+    "price": "0.40",
+    "time_in_force": "ioc",
+    "chain_id": "8453",
+    "order_intent_signature": "0xYOUR_SIGNATURE",
+    "order_intent_expiry": "1799539200",
+    "order_intent_nonce": "18",
+    "max_usdc_raw": "0"
+  }'
+```
+
+```python Python
 # Sell all shares now, at 0.40 or better. The unfilled remainder is canceled.
 order = place_order({
     "market": market_id,
@@ -108,25 +181,74 @@ order = place_order({
 print("Sell order ID:", order["id"], "Status:", order["status"])
 ```
 
-**Limit sell (only fill at your target price or better):**
+```javascript JavaScript
+import crypto from "node:crypto";
 
-```python python
-# Limit sell: only sell if the price reaches 0.70 or higher
-order = place_order({
-    "market": market_id,
-    "side": "ask",
-    "currency": "OOM",
-    "position": position,
-    "shares": shares_held,
-    "price": "0.70",
-})
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
 
-print("Limit sell order placed. ID:", order["id"])
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+// The create request that place_order() sends in the Python tab. Get the last five values
+// from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+const body = {
+  market: "67890",
+  side: "ask",
+  currency: "OOM",
+  position: "long",
+  shares: "150",
+  price: "0.40",
+  time_in_force: "ioc",
+  chain_id: "8453",
+  order_intent_signature: "0xYOUR_SIGNATURE",
+  order_intent_expiry: "1799539200",
+  order_intent_nonce: "18",
+  max_usdc_raw: "0",
+};
+
+const response = await fetch(`${BASE}/orders/`, {
+  method: "POST",
+  headers: { ...sign(body), "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+console.log(await response.json());
 ```
 
-The create request carries the signature fields. For an ask, `max_usdc_raw` is `"0"`:
+</CodeGroup>
 
-```bash curl
+**Limit sell (only fill at your target price or better):**
+
+<CodeGroup>
+
+```bash cURL
+# The create request that place_order() sends in the Python tab. Get the last five values
+# from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
 curl -X POST "https://api.futuur.com/v2.0/orders/" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1796980000" \
@@ -147,6 +269,80 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
   }'
 ```
 
+```python Python
+# Limit sell: only sell if the price reaches 0.70 or higher
+order = place_order({
+    "market": market_id,
+    "side": "ask",
+    "currency": "OOM",
+    "position": position,
+    "shares": shares_held,
+    "price": "0.70",
+})
+
+print("Limit sell order placed. ID:", order["id"])
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+// The create request that place_order() sends in the Python tab. Get the last five values
+// from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+const body = {
+  market: "67890",
+  side: "ask",
+  currency: "OOM",
+  position: "long",
+  shares: "150",
+  price: "0.70",
+  chain_id: "8453",
+  order_intent_signature: "0xYOUR_SIGNATURE",
+  order_intent_expiry: "1799539200",
+  order_intent_nonce: "18",
+  max_usdc_raw: "0",
+};
+
+const response = await fetch(`${BASE}/orders/`, {
+  method: "POST",
+  headers: { ...sign(body), "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+console.log(await response.json());
+```
+
+</CodeGroup>
+
 Your open asks reserve shares. If a new ask needs reserved shares, the API returns `OrderBookConflictingOrders`. Cancel the old ask, or add `cancel_conflicting_orders: true`. If you ask for more than you hold, minus shares you already sold that have not settled, the API returns `OrderBookNotEnoughSharesForAsk`. A sell on a market where you hold nothing on that position returns `OrderBookNotWagerForAsk`.
 
 A resting ask does not match your own bids when you send it as `ioc`. A `gtc` ask can match your own resting bid. See [Matching your own orders](/concepts/orders#matching-your-own-orders).
@@ -157,19 +353,81 @@ A resting ask does not match your own bids when you send it as `ioc`. A `gtc` as
 
 The create response often shows `processing`, because matching and settlement finish after it. Check the fills of the order, then your wagers.
 
-```python python
-fills = requests.get(f"{BASE}/orders/{order['id']}/fills/", headers=sign({})).json()
+<CodeGroup>
+
+```bash cURL
+curl "https://api.futuur.com/v2.0/orders/99999/fills/" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1796980000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
+fills = requests.get(f"{BASE}/orders/{order['id']}/fills/", headers=sign({}), timeout=30).json()
 for fill in fills["results"]:
     print("Sold", fill["shares"], "@", fill["price"], "net", fill["net"])
 ```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const orderId = "99999"; // the id from the create response
+const response = await fetch(`${BASE}/orders/${orderId}/fills/`, { headers: sign() });
+const fills = await response.json();
+for (const fill of fills.results) {
+  console.log("Sold", fill.shares, "@", fill.price, "net", fill.net);
+}
+```
+
+</CodeGroup>
 
 To confirm the wager is fully closed, re-fetch your wagers list. A fully sold wager no longer appears in the `active=true` results.
 
 <CodeGroup>
 
-```python python
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/wagers/" \
+  --data-urlencode "active=true" \
+  --data-urlencode "currency_mode=play_money" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1796980000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
 query = {"active": "true", "currency_mode": "play_money"}
-response = requests.get(f"{BASE}/wagers/", params=query, headers=sign(query))
+response = requests.get(f"{BASE}/wagers/", params=query, headers=sign(query), timeout=30)
 
 active_ids = [w["id"] for w in response.json()["results"]]
 if target_wager["id"] not in active_ids:
@@ -178,13 +436,51 @@ else:
     print("Wager is still open (partial fill or limit order pending).")
 ```
 
-```bash curl
-curl -G "https://api.futuur.com/v2.0/wagers/" \
-  --data-urlencode "active=true" \
-  --data-urlencode "currency_mode=play_money" \
-  -H "Key: YOUR_PUBLIC_KEY" \
-  -H "Timestamp: 1796980000" \
-  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const query = { active: "true", currency_mode: "play_money" };
+const response = await fetch(`${BASE}/wagers/?${new URLSearchParams(query)}`, { headers: sign(query) });
+const { results } = await response.json();
+
+const targetWagerId = 12345; // the wager you sold from
+const activeIds = results.map((wager) => wager.id);
+if (!activeIds.includes(targetWagerId)) {
+  console.log("Wager is fully closed.");
+} else {
+  console.log("Wager is still open (partial fill or limit order pending).");
+}
 ```
 
 </CodeGroup>
@@ -199,7 +495,33 @@ The list is paginated. Page through it if you hold many wagers.
 
 You don't have to sell your entire position at once. Pass a `shares` value smaller than your total holding to partially exit. The remaining shares stay open in your wager. The order still needs a price and a signature.
 
-```python python
+<CodeGroup>
+
+```bash cURL
+# The create request that place_order() sends in the Python tab. Get the last five values
+# from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+curl -X POST "https://api.futuur.com/v2.0/orders/" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1796980000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "market": "67890",
+    "side": "ask",
+    "currency": "OOM",
+    "position": "long",
+    "shares": "75",
+    "price": "0.40",
+    "time_in_force": "ioc",
+    "chain_id": "8453",
+    "order_intent_signature": "0xYOUR_SIGNATURE",
+    "order_intent_expiry": "1799539200",
+    "order_intent_nonce": "18",
+    "max_usdc_raw": "0"
+  }'
+```
+
+```python Python
 # Sell half your shares now, at 0.40 or better
 order = place_order({
     "market": market_id,
@@ -211,6 +533,67 @@ order = place_order({
     "time_in_force": "ioc",
 })
 ```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+// The create request that place_order() sends in the Python tab. Get the last five values
+// from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+const body = {
+  market: "67890",
+  side: "ask",
+  currency: "OOM",
+  position: "long",
+  shares: "75",
+  price: "0.40",
+  time_in_force: "ioc",
+  chain_id: "8453",
+  order_intent_signature: "0xYOUR_SIGNATURE",
+  order_intent_expiry: "1799539200",
+  order_intent_nonce: "18",
+  max_usdc_raw: "0",
+};
+
+const response = await fetch(`${BASE}/orders/`, {
+  method: "POST",
+  headers: { ...sign(body), "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+console.log(await response.json());
+```
+
+</CodeGroup>
 
 `shares` must be greater than `0.02`. After a fill settles, your wager's `shares` field decreases by the number of shares sold.
 
@@ -237,19 +620,58 @@ If your limit sell order hasn't filled yet and you want to cancel it, use `PATCH
 
 <CodeGroup>
 
-```python python
-order_id = order["id"]
-
-response = requests.patch(f"{BASE}/orders/{order_id}/cancel/", headers=sign({}))
-
-print("Cancelled:", response.status_code == 204)
-```
-
-```bash curl
+```bash cURL
 curl -X PATCH "https://api.futuur.com/v2.0/orders/99999/cancel/" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1796980000" \
   -H "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
+order_id = order["id"]
+
+response = requests.patch(f"{BASE}/orders/{order_id}/cancel/", headers=sign({}), timeout=30)
+
+print("Cancelled:", response.status_code == 204)
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const orderId = "99999"; // the id from the create response
+const response = await fetch(`${BASE}/orders/${orderId}/cancel/`, { method: "PATCH", headers: sign() });
+console.log("Cancelled:", response.status === 204);
 ```
 
 </CodeGroup>

@@ -1,20 +1,13 @@
 name: Docs coverage
 
 # Compares the public OpenAPI schema with the docs (scripts/docs_coverage.py).
-#  - pull_request: fails when a PR leaves drift that scripts/docs_coverage_ignore.json does not allow.
+#  - pull_request: runs on every PR and fails when it leaves drift that scripts/docs_coverage_ignore.json does not allow.
 #  - schedule: weekly; opens or updates ONE issue titled "Docs coverage drift" when drift is found.
 #  - workflow_dispatch: runs the check; tick "open_issue" to also create or update the issue.
 
 on:
+  # No path filter: "Check coverage" is a required check on main, so it must report on every pull request.
   pull_request:
-    paths:
-      - "**/*.mdx"
-      - "docs.json"
-      - ".mintignore"
-      - "scripts/docs_coverage.py"
-      - "scripts/test_docs_coverage.py"
-      - "scripts/docs_coverage_ignore.json"
-      - ".github/workflows/docs-coverage.yml"
   schedule:
     - cron: "17 6 * * 1" # Mondays 06:17 UTC
   workflow_dispatch:

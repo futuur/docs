@@ -1,5 +1,6 @@
 ---
 title: "Event tax"
+api: 'GET /events/{id}/get_tax/'
 description: "Retrieve the per-event tax setting for play money and real money."
 ---
 
@@ -8,12 +9,6 @@ Return the `tax` values of an event, one per currency mode. They only change how
 <Note>
   For the taker fee, read `fee_rate` on a fill in [Order fills](/api-reference/orders/fills) or [Event actions](/api-reference/events/actions). The [fee formula](/concepts/on-chain-trading#fees) is in the on-chain trading concept.
 </Note>
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/{id}/get_tax/
-```
 
 ## Authentication
 
@@ -43,12 +38,28 @@ The same two values are on the event object as `tax_play_money` and `tax_real_mo
 |---|---|---|
 | 404 | `not_found` | No event has this ID, or you cannot see it |
 
-## Example
+<RequestExample>
 
 ```bash cURL
 curl --request GET \
   --url "https://api.futuur.com/v2.0/events/1023/get_tax/"
 ```
+
+```python Python
+import requests
+
+response = requests.get("https://api.futuur.com/v2.0/events/1023/get_tax/", timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+const res = await fetch("https://api.futuur.com/v2.0/events/1023/get_tax/");
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response
 {
@@ -56,3 +67,5 @@ curl --request GET \
   "tax_real_money": null
 }
 ```
+
+</ResponseExample>

@@ -1,0 +1,131 @@
+---
+title: "Where real money trading is available"
+description: "Play money is available everywhere. Real money is not available from some countries. This page lists them, explains how an event can add its own restrictions, and shows the error your client receives."
+---
+
+Play money (`OOM`) is available everywhere. Real money (`USDC`, `USDT`, `USD`) is not available from every country. This page lists the countries, says what Futuur refuses and what it always allows, and names the error and the event fields your client can read.
+
+<Warning>
+  The list below is the **current** list and it can change. The Futuur help center and the Futuur terms are the authority on where real money trading is available. This page is not legal advice. You are responsible for following the laws that apply to you.
+</Warning>
+
+## Play money
+
+Play money has no country restriction. Use `currency_mode=play_money` and `currency: "OOM"` to build and test your integration from anywhere. See [Currencies](/concepts/currencies).
+
+## Countries where real money is not available
+
+Real money is not available from these countries.
+
+| Country | ISO code |
+|---|---|
+| Australia | `AU` |
+| Austria | `AT` |
+| Belarus | `BY` |
+| Belgium | `BE` |
+| Burundi | `BI` |
+| Canada | `CA` |
+| Central African Republic | `CF` |
+| Comoros | `KM` |
+| Congo (Kinshasa) | `CD` |
+| Cuba | `CU` |
+| Ethiopia | `ET` |
+| France | `FR` |
+| Germany | `DE` |
+| Iran | `IR` |
+| Iraq | `IQ` |
+| Italy | `IT` |
+| Japan | `JP` |
+| Lebanon | `LB` |
+| Libya | `LY` |
+| Malta | `MT` |
+| Myanmar | `MM` |
+| Netherlands | `NL` |
+| Nicaragua | `NI` |
+| North Korea | `KP` |
+| Poland | `PL` |
+| Russia | `RU` |
+| Singapore | `SG` |
+| Slovakia | `SK` |
+| Somalia | `SO` |
+| South Sudan | `SS` |
+| Sudan | `SD` |
+| Syria | `SY` |
+| Taiwan | `TW` |
+| Thailand | `TH` |
+| Ukraine | `UA` |
+| United Kingdom | `GB` |
+| United States | `US` |
+| United States Minor Outlying Islands | `UM` |
+| Venezuela | `VE` |
+| Yemen | `YE` |
+| Zimbabwe | `ZW` |
+
+The codes are ISO 3166-1 alpha-2.
+
+## Restrictions on one event
+
+An individual event can add countries of its own. Futuur can set them on the event or on its category. A country that is not on the list above can still be restricted for one event. Check the event before you place a real money order. See [Which event fields to read](#which-event-fields-to-read).
+
+## How the country is decided
+
+Futuur uses the country of the IP address of the request. It does not use the country on your profile. If Futuur cannot work out the country of a request, it refuses the real money action with a `503`. See [`RealMoneyGeoUnavailable`](/errors#authentication-and-limits). Play money is not affected.
+
+## What is refused and what stays possible
+
+| Action | When the country check refuses real money |
+|---|---|
+| Open a real money position: a **buy** (`side: "bid"`) | Refused |
+| Sell shares you already hold: a **sell** (`side: "ask"`) | Always possible |
+| Cancel an order | Possible |
+| Play money trading | Possible |
+
+A sell is always allowed because it can only sell shares you already hold. You can always exit a position.
+
+## The error
+
+A refused buy returns `403` with the code `RealMoneyForbiddenCountry`:
+
+```json
+{
+  "type": "client_error",
+  "errors": [
+    {
+      "code": "RealMoneyForbiddenCountry",
+      "detail": "Cannot perform action, due to accessing from a forbidden country.",
+      "attr": null
+    }
+  ]
+}
+```
+
+| Status | Code | When | What to do |
+|---|---|---|---|
+| 403 | `RealMoneyForbiddenCountry` | A real money buy comes from a country on the list above, or from a country the event restricts | Do not retry. Trade play money, or sell a position you hold |
+| 503 | `RealMoneyGeoUnavailable` | Futuur could not determine the country of the request | Retry in a minute |
+
+In a batch, the refusal appears on the item, not as a `403` on the whole request. See [Batch create orders](/api-reference/orders/batch-create). Futuur also refuses real money deposits from the countries on the list.
+
+<Note>
+  The country list is a rule about who may trade real money, not only a technical check. Futuur's terms apply to you wherever your requests come from.
+</Note>
+
+## Which event fields to read
+
+Read these fields before you offer or place a real money order. Do not assume them.
+
+| Field | Where | Meaning |
+|---|---|---|
+| `real_currency_available` | [List events](/api-reference/events/list), [Get event](/api-reference/events/retrieve) | `true` when the event accepts real money at all. When it is `false`, the event takes play money only |
+| `available_currencies` | Same | The currencies you can trade on the event |
+| `is_real_money_bets_forbidden` | [Get event](/api-reference/events/retrieve) | `true` when real money bets on this event are not allowed from the country of your request, because of the event's own restrictions |
+
+`is_real_money_bets_forbidden` reports the restrictions set on that event. It does not report the country list on this page. A `false` value does not mean a real money buy from your country will be accepted.
+
+When you list events with `currency_mode=real_money`, Futuur leaves out events that are restricted for the country of your request. See [List events](/api-reference/events/list).
+
+## Next steps
+
+- [Currencies](/concepts/currencies): play money, real money, and `currency_mode`
+- [Errors](/errors): every error code and what to do
+- [Events and markets](/concepts/events-and-markets): the event fields

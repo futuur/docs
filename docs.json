@@ -54,7 +54,9 @@
               "concepts/orders",
               "concepts/wagers",
               "concepts/currencies",
+              "concepts/real-money-availability",
               "concepts/fees",
+              "concepts/maker-rebates-program",
               "concepts/resolution-and-settlement",
               "concepts/crypto-up-down"
             ]
@@ -79,13 +81,16 @@
               "guides/split-before-quoting",
               "guides/reading-the-order-book",
               "guides/market-making",
-              "guides/pagination-and-filtering"
+              "guides/pagination-and-filtering",
+              "guides/funding",
+              "guides/migrate-to-v2"
             ]
           },
           {
             "group": "Resources",
             "pages": [
               "glossary",
+              "faq",
               "coming-soon",
               "changelog"
             ]
@@ -113,6 +118,21 @@
             "group": "Markets",
             "pages": [
               "api-reference/markets/order-book"
+            ]
+          },
+          {
+            "group": "Discovery",
+            "pages": [
+              "api-reference/search",
+              "api-reference/categories/list",
+              "api-reference/tags/list",
+              "api-reference/leaderboard/list"
+            ]
+          },
+          {
+            "group": "Platform status",
+            "pages": [
+              "api-reference/trading-status"
             ]
           },
           {
@@ -197,5 +217,21 @@
   "logo": {
     "light": "/images/light-M.svg",
     "dark": "/images/dark-M.svg"
+  },
+  "api": {
+    "mdx": {
+      "server": "https://api.futuur.com/v2.0"
+    },
+    "playground": {
+      "display": "interactive",
+      "proxy": true
+    },
+    "examples": {
+      "languages": [
+        "curl",
+        "python",
+        "javascript"
+      ]
+    }
   }
 }

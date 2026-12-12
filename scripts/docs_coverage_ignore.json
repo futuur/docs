@@ -60,6 +60,26 @@
     {
       "page": "api-reference/portfolio/maker.mdx",
       "reason": "Live endpoint that the public schema does not list yet. Remove this entry when the portfolio routes are added to the schema."
+    },
+    {
+      "page": "api-reference/search.mdx",
+      "reason": "Live public endpoint that the public schema does not list yet. Remove this entry when the route is added to the schema."
+    },
+    {
+      "page": "api-reference/categories/list.mdx",
+      "reason": "Live public endpoint that the public schema does not list yet. Remove this entry when the route is added to the schema."
+    },
+    {
+      "page": "api-reference/tags/list.mdx",
+      "reason": "Live public endpoint that the public schema does not list yet. Remove this entry when the route is added to the schema."
+    },
+    {
+      "page": "api-reference/leaderboard/list.mdx",
+      "reason": "Live public endpoint that the public schema does not list yet. Remove this entry when the route is added to the schema."
+    },
+    {
+      "page": "api-reference/trading-status.mdx",
+      "reason": "Live public endpoint that the public schema does not list yet. Remove this entry when the route is added to the schema."
     }
   ],
   "websocket": []
