@@ -1,0 +1,219 @@
+---
+title: "Search"
+api: 'GET /search/'
+description: "Search events, categories, tags, and users with one request and get a short list and a total for each."
+---
+
+Search Futuur with one request. The response holds four short lists: events, categories, tags, and users. Each list comes with the total number of matches. Use it for a search box or to find an ID, then call the full list endpoint for the section you need.
+
+<Note>
+  This endpoint is live. It is not yet listed in the OpenAPI schema.
+</Note>
+
+## Authentication
+
+<Note>
+  This endpoint does not require authentication. Do not send HMAC headers.
+</Note>
+
+## Parameters
+
+<ParamField query="search" type="string">
+  The text to look for. Maximum 100 characters, otherwise the call returns `400` with code `max_length`. Each section matches in its own way: events match the title, market names, categories, and tags; categories match the title; tags match the name and slug; users match the username. Without `search`, each section returns its default top items and the total of everything.
+</ParamField>
+
+<ParamField query="currency_mode" type="string">
+  `play_money` or `real_money`. Narrows the events, categories, and tags sections to that mode. It does not change the users section.
+</ParamField>
+
+<ParamField query="categories" type="string">
+  Comma-separated category IDs. Narrows the events section, as on [`GET /events/`](/api-reference/events/list).
+</ParamField>
+
+<ParamField query="category_slug" type="string">
+  Comma-separated category slugs. Narrows the events section, as on `GET /events/`.
+</ParamField>
+
+<ParamField query="tag" type="string">
+  Comma-separated tag slugs or names. Narrows the events section, as on `GET /events/`.
+</ParamField>
+
+<ParamField query="resolved_only" type="boolean" default="false">
+  When `true`, the events section holds resolved events. Without it, the events section holds open events only.
+</ParamField>
+
+<Note>
+  `limit` and `offset` have no effect here. Each list has a fixed size: 6 events, 10 categories, 5 tags, and 10 users. To page through one section, use its own endpoint: [`GET /events/`](/api-reference/events/list), [`GET /categories/`](/api-reference/categories/list), or [`GET /tags/`](/api-reference/tags/list).
+</Note>
+
+## Response
+
+<ResponseField name="events" type="array" required>
+  Up to 6 events, as the event objects of [`GET /events/`](/api-reference/events/list). They have the same fields, including `markets`. Without HMAC headers, `wagers` is `null` and `is_following` is `false`.
+</ResponseField>
+
+<ResponseField name="events_total" type="integer" required>
+  Number of events that match, not only the 6 returned.
+</ResponseField>
+
+<ResponseField name="categories" type="array" required>
+  Up to 10 categories, as the category objects of [`GET /categories/`](/api-reference/categories/list): `id`, `title`, `slug`, `parent`, `in_leaderboard`, `icon`, `tree`, `volume_play_money`, `volume_real_money`, and `open_events_count`.
+</ResponseField>
+
+<ResponseField name="categories_total" type="integer" required>
+  Number of categories that match.
+</ResponseField>
+
+<ResponseField name="tags" type="array" required>
+  Up to 5 tags with the fields of [`GET /tags/`](/api-reference/tags/list): `id`, `name`, `slug`, `volume_play_money`, `volume_real_money`, and `volume_7d`. In this response, all three volume fields are `0`. Use `GET /tags/` when you need `volume_7d`.
+</ResponseField>
+
+<ResponseField name="tags_total" type="integer" required>
+  Number of tags that match.
+</ResponseField>
+
+<ResponseField name="users" type="array" required>
+  Up to 10 users. Without `search`, the users with the most bets come first.
+  <Expandable title="User properties">
+    <ResponseField name="id" type="integer" required>
+      User ID.
+    </ResponseField>
+    <ResponseField name="username" type="string" required>
+      Public username.
+    </ResponseField>
+    <ResponseField name="picture" type="string | null">
+      Absolute URL of the profile picture.
+    </ResponseField>
+    <ResponseField name="has_custom_picture" type="boolean" required>
+      `true` when the user uploaded a picture.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="users_total" type="integer" required>
+  Number of users that match.
+</ResponseField>
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 400 | `max_length` | `search` is longer than 100 characters. The `attr` is `search` |
+| 400 | `invalid_choice` | A filter has a value that is not allowed, for example `currency_mode` that is not `play_money` or `real_money` |
+| 503 | `site_maintenance` | Futuur is in maintenance. See [Errors](/errors) and [`GET /trading-status/`](/api-reference/trading-status) |
+
+<RequestExample>
+
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/search/" \
+  --data-urlencode "search=bitcoin" \
+  --data-urlencode "currency_mode=real_money"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/search/",
+    params={"search": "bitcoin", "currency_mode": "real_money"},
+    timeout=30,
+)
+response.raise_for_status()
+data = response.json()
+
+print(data["events_total"], "events")
+for event in data["events"]:
+    print(event["id"], event["title"])
+```
+
+```javascript JavaScript
+const params = new URLSearchParams({ search: "bitcoin", currency_mode: "real_money" });
+
+const res = await fetch(`https://api.futuur.com/v2.0/search/?${params}`);
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+const data = await res.json();
+console.log(data.events_total, "events");
+for (const event of data.events) {
+  console.log(event.id, event.title);
+}
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Sample response (trimmed)
+{
+  "users_total": 23,
+  "events_total": 15,
+  "categories_total": 3,
+  "tags_total": 3,
+  "users": [
+    {
+      "id": 1001,
+      "username": "example_user",
+      "picture": "https://futuur-media-production.s3.amazonaws.com/cache/ab/cd/example.png",
+      "has_custom_picture": true
+    }
+  ],
+  "events": [
+    {
+      "id": 283043,
+      "title": "Bitcoin Price up or down today: $46,749.45",
+      "slug": "bitcoin-price-up-or-down-today-4674945",
+      "status": "open",
+      "tags": [{"name": "Bitcoin", "slug": "bitcoin"}],
+      "bet_end_date": "2026-12-12T17:00:00Z",
+      "is_wagerable": true,
+      "available_currencies": ["OOM", "USDC"],
+      "volume_play_money": 9279.443,
+      "volume_real_money": 222.94703635,
+      "is_following": false,
+      "wagers": null,
+      "markets": [
+        {
+          "id": 641544,
+          "title": "Bitcoin Price up or down today: $46,749.45",
+          "price": {"OOM": 0.8, "USDC": 0.8},
+          "long_label": "Up",
+          "short_label": "Down",
+          "status": "active"
+        }
+      ]
+    }
+  ],
+  "categories": [
+    {
+      "id": 2675,
+      "title": "Bitcoin",
+      "slug": "bitcoin",
+      "parent": 1092,
+      "in_leaderboard": false,
+      "icon": null,
+      "tree": [
+        {"id": 123, "title": "Finance", "slug": "business-finance", "parent": null, "in_leaderboard": true, "icon": null},
+        {"id": 2675, "title": "Bitcoin", "slug": "bitcoin", "parent": 1092, "in_leaderboard": false, "icon": null}
+      ],
+      "volume_play_money": 1660802.44933474,
+      "volume_real_money": 119309.61776078,
+      "open_events_count": 6
+    }
+  ],
+  "tags": [
+    {"id": 348, "name": "Bitcoin", "slug": "bitcoin", "volume_play_money": 0, "volume_real_money": 0, "volume_7d": 0}
+  ]
+}
+```
+
+</ResponseExample>
+
+The sample is trimmed to one item per list and a few event fields. The username and picture URL are placeholders.
+
+In the sample the `tree` of the category is shortened. The real response lists every ancestor.
+
+## Related
+
+- [List events](/api-reference/events/list)
+- [List categories](/api-reference/categories/list)
+- [List tags](/api-reference/tags/list)

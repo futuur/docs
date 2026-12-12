@@ -27,6 +27,7 @@
 - Not live: real money (`USDC`) on-chain, conditional tokens (split, merge, redeem), the Rust matching engine, session keys and API trading keys, inventory merge
 - Pages about a feature that is not live open with a **Coming soon** `<Note>` and use frontmatter `tag: "Coming soon"`
 - Do **not** add `api-reference/` pages for endpoints missing from production OpenAPI (`https://api.futuur.com/docs/schema/`)
+  - Exception: an endpoint that is live and public, confirmed in the production code and by a request to `api.futuur.com`, may have a page before the schema lists it. Open the page with a `<Note>` that says so, and add the page to `scripts/docs_coverage_ignore.json` with a reason. Current cases: search, categories, tags, leaderboard, trading status, portfolio
 
 ## Style preferences
 
@@ -49,6 +50,12 @@ Some numbers are platform settings that Futuur changes from the admin without a 
 - If you cannot read the live value, do not state a number. Describe the limit or rate in words and point to the response that reports it (`429` with `Retry-After` for limits, `fee_rate` and `maker_reward_rate` on a fill for fees)
 - When you state a live value, add that Futuur can change it and that integrators must not hard-code it
 - Tell the user which values you could not confirm
+
+## API playground
+
+- Public GET reference pages carry an `api:` frontmatter line, which turns on the interactive playground. Their examples sit in `<RequestExample>` and `<ResponseExample>` with no `<CodeGroup>` inside
+- Authenticated pages have no `api:` line: the playground cannot sign requests, and readers must not paste keys into it
+- Every request example comes in cURL, Python, and JavaScript, in that order. The signing helper must match `authentication.mdx`
 
 ## Content boundaries
 

@@ -1,15 +1,10 @@
 ---
 title: "Event wagers"
+api: 'GET /events/{id}/wagers/'
 description: "List the play money wagers placed on a specific event."
 ---
 
 Retrieve the play money wagers of all users on an event. The response is paginated.
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/{id}/wagers/
-```
 
 ## Authentication
 
@@ -143,12 +138,33 @@ Returns `pagination` and `results`. Each element of `results` is a wager object,
     </ResponseField>
 </Expandable>
 
-## Example
+<RequestExample>
 
 ```bash cURL
 curl --request GET \
   --url "https://api.futuur.com/v2.0/events/1023/wagers/?currency_mode=play_money&limit=20"
 ```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/events/1023/wagers/",
+    params={"currency_mode": "play_money", "limit": "20"},
+    timeout=30,
+)
+print(response.json())
+```
+
+```javascript JavaScript
+const params = new URLSearchParams({ currency_mode: "play_money", limit: "20" });
+const res = await fetch(`https://api.futuur.com/v2.0/events/1023/wagers/?${params}`);
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response
 {
@@ -180,5 +196,7 @@ curl --request GET \
   ]
 }
 ```
+
+</ResponseExample>
 
 The sample is shortened. Each object has more fields.

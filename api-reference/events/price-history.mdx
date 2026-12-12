@@ -1,15 +1,10 @@
 ---
 title: 'Price history'
+api: 'GET /events/{id}/price_history/'
 description: 'Get the price history of every market of an event as timestamped points.'
 ---
 
 Retrieve the recorded price of every market of an event, one series per market. Use it for a history table or a custom chart. To draw a chart on an even time grid, use [Event chart](/api-reference/events/chart).
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/{id}/price_history/
-```
 
 ## Authentication
 
@@ -74,9 +69,7 @@ Notes on the data:
 | 400 | `invalid_choice` | `currency_mode` or `time_interval` has an unknown value |
 | 404 | `not_found` | No event has this ID, or you cannot see it |
 
-## Example
-
-<CodeGroup>
+<RequestExample>
 
 ```bash cURL
 curl -G "https://api.futuur.com/v2.0/events/12345/price_history/" \
@@ -90,14 +83,20 @@ import requests
 response = requests.get(
     "https://api.futuur.com/v2.0/events/12345/price_history/",
     params={"currency_mode": "play_money", "time_interval": "week"},
+    timeout=30,
 )
-
-for series in response.json():
-    last = series["data"][-1] if series["data"] else None
-    print(series["name"], last)
+print(response.json())
 ```
 
-</CodeGroup>
+```javascript JavaScript
+const params = new URLSearchParams({ currency_mode: "play_money", time_interval: "week" });
+const res = await fetch(`https://api.futuur.com/v2.0/events/12345/price_history/?${params}`);
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response
 [
@@ -117,3 +116,5 @@ for series in response.json():
   }
 ]
 ```
+
+</ResponseExample>

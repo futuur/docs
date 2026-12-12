@@ -168,7 +168,153 @@ curl --request POST \
   }'
 ```
 
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+body = {
+    "orders": [
+        {
+            "event": 873,
+            "market": 2231,
+            "shares": "13",
+            "currency": "OOM",
+            "position": "long",
+            "side": "bid",
+            "price": "0.43",
+            "chain_id": "8453",
+            "order_intent_signature": "0xYOUR_SIGNATURE",
+            "order_intent_expiry": "1799539200",
+            "order_intent_nonce": "17",
+            "max_usdc_raw": "5749315",
+        },
+        {
+            "event": 873,
+            "market": 2231,
+            "shares": "13",
+            "currency": "OOM",
+            "position": "short",
+            "side": "bid",
+            "price": "0.44",
+        },
+    ],
+}
+response = requests.post(
+    f"{BASE}/orders/batch/",
+    json=body,
+    headers={**sign(body), "Idempotency-Key": "5b1f0c0a-0b9f-4d3a-9f8c-1d2b3a4e5f60"},
+    timeout=30,
+)
+print(response.json())
+```
+
+```javascript JavaScript
+import { createHmac } from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  if (typeof value === "object") return pyRepr(value);
+  throw new Error("Send decimals as strings");
+}
+
+// Python repr of a list or object. Handles the plain strings, integers and
+// booleans used here: no quotes or backslashes inside a string.
+function pyRepr(value) {
+  if (typeof value === "string") return `'${value}'`;
+  if (Array.isArray(value)) return `[${value.map(pyRepr).join(", ")}]`;
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.entries(value).map(([k, v]) => `${pyRepr(k)}: ${pyRepr(v)}`).join(", ")}}`;
+  }
+  return pyStr(value);
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const body = {
+  orders: [
+    {
+      event: 873,
+      market: 2231,
+      shares: "13",
+      currency: "OOM",
+      position: "long",
+      side: "bid",
+      price: "0.43",
+      chain_id: "8453",
+      order_intent_signature: "0xYOUR_SIGNATURE",
+      order_intent_expiry: "1799539200",
+      order_intent_nonce: "17",
+      max_usdc_raw: "5749315",
+    },
+    {
+      event: 873,
+      market: 2231,
+      shares: "13",
+      currency: "OOM",
+      position: "short",
+      side: "bid",
+      price: "0.44",
+    },
+  ],
+};
+const res = await fetch(`${BASE}/orders/batch/`, {
+  method: "POST",
+  headers: {
+    ...sign(body),
+    "Idempotency-Key": "5b1f0c0a-0b9f-4d3a-9f8c-1d2b3a4e5f60",
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify(body),
+});
+console.log(await res.json());
+```
+
 </CodeGroup>
+
+The `order_intent_*`, `chain_id`, and `max_usdc_raw` values are placeholders. To produce real ones, follow [Place an on-chain order](/guides/on-chain-first-order).
 
 ```json Sample response (200 OK), nested objects trimmed
 {

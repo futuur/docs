@@ -1,0 +1,176 @@
+---
+title: "Trading status"
+api: 'GET /trading-status/'
+description: "Check whether Futuur has paused trading or the whole site, and how a bot should react."
+---
+
+Read the platform pause state. The response tells you whether new orders are paused and whether Futuur is in maintenance. Poll it before you start a trading loop, and again whenever an order returns `503`.
+
+<Note>
+  This endpoint is live. It is not yet listed in the OpenAPI schema.
+</Note>
+
+<Note>
+  This is the platform-wide status. It is not [`GET /me/safe/trading-status/`](/api-reference/me/safe#trading-status), which reports whether your own Safe wallet has trading enabled.
+</Note>
+
+## Authentication
+
+<Note>
+  This endpoint does not require authentication. Send the request without HMAC headers. A request with an invalid credential returns `401`, so a bot that polls this route should never sign it.
+</Note>
+
+## Parameters
+
+None.
+
+## Response
+
+The endpoint returns `200` with a small JSON object. It sends `Cache-Control: no-store`, so every call is a fresh read.
+
+<ResponseField name="trading_halted" type="boolean" required>
+  `true` when you should not send new orders. It is `true` when Futuur has halted trading for everyone, or when a trading pause applies to you. It is `false` during a whole-site pause, so a bot must also read `site_control`. See [How a bot should use it](#how-a-bot-should-use-it).
+</ResponseField>
+
+<ResponseField name="site_control" type="object" required>
+  The current site pause, as a short public summary.
+  <Expandable title="Site control properties">
+    <ResponseField name="level" type="string" required>
+      How much is paused. `open`: nothing is paused. `trading`: trading is paused and the rest of the site works. `site`: the whole site is in maintenance.
+    </ResponseField>
+    <ResponseField name="scope" type="string" required>
+      What the pause covers. `site`: the website only. `both`: the website and the API. A pause with `scope` `site` does not block API requests.
+    </ResponseField>
+    <ResponseField name="audience" type="string" required>
+      Who the pause covers. `public`: everyone except Futuur staff. `all`: everyone.
+    </ResponseField>
+    <ResponseField name="message" type="string" required>
+      A short note for users, at most 280 characters. An empty string when there is none. The API also returns it as the `detail` of a `site_maintenance` error.
+    </ResponseField>
+    <ResponseField name="applies" type="boolean" required>
+      `true` when the pause applies to the caller. For a request without credentials, it is `true` whenever `level` is not `open`.
+    </ResponseField>
+    <ResponseField name="stage" type="integer" required>
+      Progress step of the maintenance page, from `0` to `5`. It is `0` unless `level` is `site`. `0` means the page shows no progress.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## How a bot should use it
+
+This route stays up while the platform is paused. During a whole-API maintenance (`level` `site` with `scope` `both`), every other route returns `503` with code `site_maintenance`, and this one still answers. That makes it the one place a bot can wait on.
+
+1. Call it with no credentials before you start placing orders.
+2. Place orders only when `trading_halted` is `false` and no pause that covers the API applies to you. The next section has the check.
+3. When `POST /orders/` returns `503` `trading_halted`, or any call returns `503` `site_maintenance`, stop and poll this endpoint. Pause between polls. Do not hot-loop, and for `site_maintenance` wait at least the seconds in the `Retry-After` header.
+4. Resume when the check passes again. Read your open orders before you quote again.
+
+During a trading pause, new orders return `503` `trading_halted` and cancels still work. See [Create order](/api-reference/orders/create) and [Errors](/errors).
+
+### The check
+
+`trading_halted` alone is not enough. During a whole-site maintenance it stays `false` while the API answers `503`. Use both fields:
+
+```python
+def can_send_orders(status: dict) -> bool:
+    site = status["site_control"]
+    if status["trading_halted"]:
+        return False
+    # A pause that covers the API and applies to you blocks orders.
+    return not (site["level"] != "open" and site["scope"] == "both" and site["applies"])
+```
+
+| `trading_halted` | `level` | `scope` | What it means for a bot |
+|---|---|---|---|
+| `false` | `open` | `site` | Normal. Trade |
+| `true` | any | any | Do not send new orders. A trading pause that applies to you, or a halt for everyone |
+| `false` | `site` | `both` | The API is in maintenance. Every route except this one returns `503` |
+| `false` | `site` | `site` | The website is in maintenance. The API still works |
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 401 | `authentication_failed` | You sent credentials that are not valid. Retry without credentials |
+
+This endpoint is not affected by `site_maintenance`: it answers during maintenance.
+
+<RequestExample>
+
+```bash cURL
+curl "https://api.futuur.com/v2.0/trading-status/"
+```
+
+```python Python
+import time
+
+import requests
+
+STATUS_URL = "https://api.futuur.com/v2.0/trading-status/"
+
+
+def can_send_orders(status: dict) -> bool:
+    site = status["site_control"]
+    if status["trading_halted"]:
+        return False
+    return not (site["level"] != "open" and site["scope"] == "both" and site["applies"])
+
+
+def wait_until_open(poll_seconds: float = 10.0) -> None:
+    while True:
+        response = requests.get(STATUS_URL, timeout=10)
+        response.raise_for_status()
+        if can_send_orders(response.json()):
+            return
+        time.sleep(poll_seconds)
+
+
+wait_until_open()
+```
+
+```javascript JavaScript
+const STATUS_URL = "https://api.futuur.com/v2.0/trading-status/";
+
+function canSendOrders(status) {
+  const site = status.site_control;
+  if (status.trading_halted) return false;
+  return !(site.level !== "open" && site.scope === "both" && site.applies);
+}
+
+async function waitUntilOpen(pollMs = 10_000) {
+  for (;;) {
+    const res = await fetch(STATUS_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (canSendOrders(await res.json())) return;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+}
+
+await waitUntilOpen();
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Sample response
+{
+  "trading_halted": false,
+  "site_control": {
+    "level": "open",
+    "scope": "site",
+    "audience": "public",
+    "message": "",
+    "applies": false,
+    "stage": 0
+  }
+}
+```
+
+</ResponseExample>
+
+## Related
+
+- [Errors](/errors): `trading_halted` and `site_maintenance`
+- [API conventions](/api-conventions#retries-after-a-timeout-or-a-5xx): what to do after a `503` on an order
+- [Create order](/api-reference/orders/create)

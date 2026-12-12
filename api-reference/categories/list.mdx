@@ -1,0 +1,202 @@
+---
+title: "List categories"
+api: 'GET /categories/'
+description: "List the categories that have open events, search them by title, and retrieve one category with its children."
+---
+
+List the categories that currently have open events, or retrieve one category by ID. Categories form a tree: a root category such as Politics has children such as USA, and those can have children of their own. Use a category ID with [`GET /events/`](/api-reference/events/list) to list the events in it.
+
+<Note>
+  This endpoint is live. It is not yet listed in the OpenAPI schema.
+</Note>
+
+## Authentication
+
+<Note>
+  These endpoints do not require authentication. Do not send HMAC headers.
+</Note>
+
+## List categories
+
+The list is flat: every category at every depth is one item. The list returns only active categories that have at least one open event. It is sorted by `title`.
+
+### Parameters
+
+<ParamField query="search" type="string">
+  Text search on the category title.
+</ParamField>
+
+<ParamField query="currency_mode" type="string">
+  `play_money` or `real_money`. Keeps only categories that have open events in that mode, and sets which count `open_events_count` reports. Without it, a category is listed when it has open events in either mode, and `open_events_count` is the play money count. A value that is not one of the two is ignored.
+
+  With `real_money`, categories that are closed to the country of your request are left out. Futuur reads the country from your IP address.
+</ParamField>
+
+<ParamField query="limit" type="integer">
+  Number of results per page. The default is `20` and the maximum is `500`. See [Pagination](/api-conventions#pagination).
+</ParamField>
+
+<ParamField query="offset" type="integer">
+  Number of results to skip. See [Pagination](/api-conventions#pagination).
+</ParamField>
+
+### Response
+
+The response uses the standard [pagination envelope](/api-conventions#pagination): a `pagination` object and a `results` array.
+
+<ResponseField name="pagination" type="object" required>
+  `total`, `next`, `previous`, `page_size`, and `offset`.
+</ResponseField>
+
+<ResponseField name="results" type="array" required>
+  Array of category objects.
+  <Expandable title="Category object properties">
+    <ResponseField name="id" type="integer" required>
+      Unique category identifier. Pass it in the `categories` filter of `GET /events/`.
+    </ResponseField>
+    <ResponseField name="title" type="string" required>
+      Display name of the category.
+    </ResponseField>
+    <ResponseField name="slug" type="string" required>
+      URL-safe name. Pass it in the `category_slug` filter of `GET /events/`.
+    </ResponseField>
+    <ResponseField name="parent" type="integer | null" required>
+      ID of the parent category, or `null` for a root category. On the retrieve endpoint this field is a full object.
+    </ResponseField>
+    <ResponseField name="in_leaderboard" type="boolean" required>
+      `true` when the category has its own [leaderboard](/api-reference/leaderboard/list). Use its `id` as `category` there.
+    </ResponseField>
+    <ResponseField name="icon" type="string | null" required>
+      Absolute URL of the category icon, or `null` when it has none.
+    </ResponseField>
+    <ResponseField name="tree" type="array" required>
+      The path from the root category down to this category, including the category itself. Each item has `id`, `title`, `slug`, `parent`, `in_leaderboard`, and `icon`, as above. The last item is the category itself.
+    </ResponseField>
+    <ResponseField name="volume_play_money" type="number" required>
+      Total play money volume traded on the events of this category. `0` when there is none. It counts the category's own events, so a parent category can show `0` while its children show volume.
+    </ResponseField>
+    <ResponseField name="volume_real_money" type="number" required>
+      Total real money volume traded on the events of this category. `0` when there is none. The same rule as `volume_play_money` applies.
+    </ResponseField>
+    <ResponseField name="open_events_count" type="integer" required>
+      Number of open events in the category, for the `currency_mode` you sent (play money when you send none). On the list this is a stored count, so it can differ slightly from the number of events `GET /events/` returns.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Retrieve a category
+
+`GET /categories/{id}/` returns one category by its numeric ID.
+
+### Parameters
+
+This endpoint takes these parameters. They are not part of the playground above, which sends `GET /categories/`.
+
+| Name | In | Type | Description |
+|---|---|---|---|
+| `id` | path | integer, required | The category ID. Slugs are not accepted. An unknown ID returns `404` with code `not_found`. |
+| `currency_mode` | query | string | `play_money` or `real_money`. With either value, `open_events_count` is the number of events the events list would show for that mode, and it is cached for up to 60 seconds. With `real_money`, the count leaves out events that are closed to the country of your request. The same value also filters `children` to the child categories that have open events in that mode. |
+
+### Response
+
+The response has every field of the category object above, with these differences and additions:
+
+| Field | Type | Description |
+|---|---|---|
+| `parent` | object or null | The parent category as `{ "id", "title", "slug", "parent", "in_leaderboard", "icon" }`, or `null` for a root category. In the list this field is only the parent ID |
+| `children` | array | The direct child categories that have open events, each as `{ "id", "title", "slug", "parent", "in_leaderboard", "icon" }` |
+| `has_children` | boolean | `true` when the category has any child category in the tree, even if none has an open event |
+| `seo` | object | Metadata the website uses for the category page. Keys: `seo_title_en`, `seo_title_pt_br`, `seo_description_en`, `seo_description_pt_br`, `seo_image`, `seo_image_alt_en`, `seo_image_alt_pt_br`, and `share_thumbnail`. The image fields are absolute URLs or `null`. The title and description fields always hold text, with a default when none is set |
+
+Unlike the list, the retrieve endpoint also returns an active category that has no open events.
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 404 | `not_found` | Retrieve only. No active category has this ID |
+| 503 | `site_maintenance` | Futuur is in maintenance. See [Errors](/errors) and [`GET /trading-status/`](/api-reference/trading-status) |
+
+<RequestExample>
+
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/categories/" \
+  --data-urlencode "search=bitcoin" \
+  --data-urlencode "currency_mode=real_money" \
+  --data-urlencode "limit=2"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/categories/",
+    params={"search": "bitcoin", "currency_mode": "real_money", "limit": 2},
+    timeout=30,
+)
+response.raise_for_status()
+
+for category in response.json()["results"]:
+    path = " > ".join(item["title"] for item in category["tree"])
+    print(category["id"], path, category["open_events_count"])
+```
+
+```javascript JavaScript
+const params = new URLSearchParams({
+  search: "bitcoin",
+  currency_mode: "real_money",
+  limit: "2",
+});
+
+const res = await fetch(`https://api.futuur.com/v2.0/categories/?${params}`);
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+const { results } = await res.json();
+for (const category of results) {
+  const path = category.tree.map((item) => item.title).join(" > ");
+  console.log(category.id, path, category.open_events_count);
+}
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Sample response (trimmed)
+{
+  "pagination": {
+    "total": 3,
+    "next": "https://api.futuur.com/v2.0/categories/?currency_mode=real_money&limit=2&offset=2&search=bitcoin",
+    "previous": null,
+    "page_size": 2,
+    "offset": 0
+  },
+  "results": [
+    {
+      "id": 2675,
+      "title": "Bitcoin",
+      "slug": "bitcoin",
+      "parent": 1092,
+      "in_leaderboard": false,
+      "icon": null,
+      "tree": [
+        {"id": 123, "title": "Finance", "slug": "business-finance", "parent": null, "in_leaderboard": true, "icon": null},
+        {"id": 2669, "title": "Crypto", "slug": "crypto", "parent": 123, "in_leaderboard": false, "icon": null},
+        {"id": 1092, "title": "Cryptocurrencies", "slug": "cryptocurrencies", "parent": 2669, "in_leaderboard": false, "icon": null},
+        {"id": 2675, "title": "Bitcoin", "slug": "bitcoin", "parent": 1092, "in_leaderboard": false, "icon": null}
+      ],
+      "volume_play_money": 1660802.44933474,
+      "volume_real_money": 119309.61776078,
+      "open_events_count": 6
+    }
+  ]
+}
+```
+
+</ResponseExample>
+
+## Related
+
+- [List events](/api-reference/events/list): filter events with `categories` or `category_slug`
+- [Leaderboard](/api-reference/leaderboard/list): rank traders inside a category that has `in_leaderboard` set
+- [Search](/api-reference/search): find categories, tags, events, and users in one call

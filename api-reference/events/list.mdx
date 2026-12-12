@@ -1,15 +1,10 @@
 ---
 title: 'List events'
+api: 'GET /events/'
 description: 'Retrieve a paginated list of prediction market events with filters, ordering, and nested markets.'
 ---
 
 Retrieve a page of events with their markets. Filter by category, tag, search text, currency mode, dates, and resolution state. This endpoint does not require authentication.
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/
-```
 
 ## Authentication
 
@@ -327,30 +322,9 @@ The list includes unresolved events for up to 90 minutes after `bet_end_date`. A
 
 `category_slug=crypto-prices` returns these events together with the other Crypto Prices events. A parameter named `category` is ignored. See [Crypto Up/Down series](/concepts/crypto-up-down) for all 12 series slugs, their timing, and how they resolve.
 
-## Example
+<RequestExample>
 
-<CodeGroup>
-
-```python python
-import requests
-
-response = requests.get(
-    "https://api.futuur.com/v2.0/events/",
-    params={
-        "search": "bitcoin",
-        "currency_mode": "play_money",
-        "ordering": "-volume",
-        "limit": 5,
-    },
-)
-
-page = response.json()
-print(page["pagination"]["total"], "events")
-for event in page["results"]:
-    print(event["id"], event["title"], event["is_wagerable"])
-```
-
-```bash curl
+```bash cURL
 curl -G "https://api.futuur.com/v2.0/events/" \
   --data-urlencode "search=bitcoin" \
   --data-urlencode "currency_mode=play_money" \
@@ -358,7 +332,26 @@ curl -G "https://api.futuur.com/v2.0/events/" \
   --data-urlencode "limit=5"
 ```
 
-</CodeGroup>
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/events/",
+    params={"search": "bitcoin", "currency_mode": "play_money", "ordering": "-volume", "limit": "5"},
+    timeout=30,
+)
+print(response.json())
+```
+
+```javascript JavaScript
+const params = new URLSearchParams({ search: "bitcoin", currency_mode: "play_money", ordering: "-volume", limit: "5" });
+const res = await fetch(`https://api.futuur.com/v2.0/events/?${params}`);
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response
 {
@@ -448,5 +441,7 @@ curl -G "https://api.futuur.com/v2.0/events/" \
   ]
 }
 ```
+
+</ResponseExample>
 
 The sample shows one market. A real event can have many.

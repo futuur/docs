@@ -1,0 +1,209 @@
+---
+title: "Migrate from API v1 to v2"
+description: "Move an integration from the deprecated public API v1 to v2.0: the new base URL, renamed resources and fields, endpoints that moved or have no v2 equivalent, and the behavior changes that need code."
+---
+
+Public API v1 is deprecated. Version 2.0 renames the main resources, replaces the `bets` endpoints with order book orders, and adds endpoints v1 never had. This guide lists what to change, in the order you meet it.
+
+<Info>
+  **Which v1 this covers.** Public v1 had the base URL `https://api.futuur.com/api/v1/` and five resources: `markets`, `bets`, `me`, `categories`, and `orders`. Its reference was at `https://api.futuur.com/v1.0/docs`. The versions `/v1/`, `/v1.1/`, `/v1.2/`, `/v1.3/`, and `/v1.4/` are a different case: they are retired and answer `426`. See [Versioning](/api-conventions#versioning). These docs do not cover the `/v1.5/` prefix. Build on `/v2.0/`.
+</Info>
+
+## What stays the same
+
+You do not need to change these:
+
+- **HMAC signing.** The headers are still `Key`, `Timestamp`, and `HMAC`. The digest is still SHA-512 over the sorted parameters. Your existing key pair works on v2. See [Authentication](/authentication).
+- **The pagination envelope.** Lists return `pagination` and `results`. `limit` defaults to `20` and is capped at `500`. See [Pagination](/api-conventions#pagination).
+- **The error format.** Errors still have `type` and an `errors` array of `code`, `detail`, and `attr`. See [Errors](/errors).
+- **The `User-Agent` header.** Send a non-empty value. It is not part of the signature.
+- **Public reads.** Listing events and categories needs no authentication. In v2 the order book needs none either.
+
+## Step 1: change the base URL
+
+| | v1 | v2 |
+|---|---|---|
+| Base URL | `https://api.futuur.com/api/v1/` | `https://api.futuur.com/v2.0/` |
+| Reference | `https://api.futuur.com/v1.0/docs` | [`https://api.futuur.com/docs/`](https://api.futuur.com/docs/) and these docs |
+| OpenAPI schema | `https://api.futuur.com/v1.0/docs/schema/` | `https://api.futuur.com/docs/schema/` |
+
+Keep the trailing slash on every path. If a request returns `426` with `deprecated_api_version`, your base URL starts with `/v1/` or `/v1.1/` to `/v1.4/`. Change it to `https://api.futuur.com/v2.0`. Retrying does not help.
+
+## Step 2: learn the new names
+
+<Warning>
+  The word **market** changed meaning. In v1, a `market` was the thing you bet on, with several outcomes inside it. In v2, that thing is an **event**, and each outcome inside it is a **market**. A v1 `/markets/` call becomes `/events/`. A v2 `/markets/` path points at one outcome.
+</Warning>
+
+| v1 term | v2 term |
+|---|---|
+| Market (the question you bet on) | **Event** |
+| Outcome | **Market** |
+| Bet | **Wager** (a position). You open one by placing an order |
+
+See [Events and markets](/concepts/events-and-markets) and [Wagers](/concepts/wagers).
+
+## Step 3: map your endpoints
+
+Paths are relative to the base URL of each version.
+
+| What you do | v1 | v2 |
+|---|---|---|
+| List events | `GET markets/` | [`GET events/`](/api-reference/events/list) |
+| Read one event | `GET markets/{id}/` | [`GET events/{id}/`](/api-reference/events/retrieve) |
+| List related events | `GET markets/{id}/related_markets/` | [`GET events/{id}/related_events/`](/api-reference/events/related-events) |
+| Read an order book | `GET markets/{event_id}/order_book/?outcome={market_id}` | [`GET markets/{market_id}/book/`](/api-reference/markets/order-book) |
+| List your positions | `GET bets/` | [`GET wagers/`](/api-reference/wagers/list) |
+| Read one position | `GET bets/{id}/` | [`GET wagers/{id}/`](/api-reference/wagers/retrieve) |
+| Buy | `POST bets/` | [`POST orders/`](/api-reference/orders/create) with `side: "bid"` |
+| Sell | `PATCH bets/{id}/` | [`POST orders/`](/api-reference/orders/create) with `side: "ask"` |
+| Place a limit order | `POST orders/` | [`POST orders/`](/api-reference/orders/create) |
+| List your orders | `GET orders/` | [`GET orders/`](/api-reference/orders/list) |
+| Cancel an order | `PATCH orders/{id}/cancel/` | [`PATCH orders/{id}/cancel/`](/api-reference/orders/cancel) |
+| Read your account | `GET me/` | [`GET me/`](/api-reference/me/information) |
+| Read your balances | `GET me/balances/` | [`GET me/balances/`](/api-reference/me/balances) |
+| Register your Safe | `POST me/safe/` | [`POST me/safe/`](/api-reference/me/safe) |
+| List categories | `GET categories/`, `categories/{id}/`, `categories/root/`, `categories/root_and_main_children/` | The same paths under `/v2.0/`. See [List categories](/api-reference/categories/list) |
+
+### Endpoints with no v2 equivalent
+
+| v1 endpoint | What to do in v2 |
+|---|---|
+| `GET bets/simulate_purchase/` | Read the [order book](/api-reference/markets/order-book). Each level has `total_amount`, `cumulative_amount`, and `total_fees` for the current fee rate |
+| `GET bets/{id}/get_partial_amount_on_sell/` | Read the same book on the bid side, or place an `ioc` ask at the lowest price you accept |
+| `GET bets/rates/` | None in the public API |
+| `GET orders/market/` (estimate a market purchase) | Read the order book |
+| `POST markets/suggest_market/` | None in the public API |
+| `follow`, `unfollow`, and `post_comment` on `markets` | None in the public API |
+
+### New in v2
+
+v2 adds endpoints that v1 did not offer: [event chart](/api-reference/events/chart), [price history](/api-reference/events/price-history), [event actions](/api-reference/events/actions), [order fills](/api-reference/orders/fills), [batch create](/api-reference/orders/batch-create), [batch update](/api-reference/orders/batch-update), [batch cancel](/api-reference/orders/batch-cancel), [cancel all](/api-reference/orders/cancel-all), the [portfolio](/api-reference/portfolio/list), and [rebates](/api-reference/wagers/rebates). The [WebSocket gateway](/api-reference/websocket/overview) replaces Pusher for realtime data.
+
+## Step 4: rename parameters and fields
+
+### Request parameters
+
+| Where | v1 | v2 |
+|---|---|---|
+| `POST orders/` body | `outcome` | `market` |
+| `GET orders/` filter | `question`, `outcome` | `event`, `market` |
+| `GET bets/` and `GET wagers/` filter | `question` | `event` |
+| Order book | `outcome` query parameter, with the event ID in the path | The market ID in the path. No `outcome` parameter |
+| `GET events/` filter `tag` | One tag | A comma-separated list of up to 10 slugs or names |
+
+The other event filters keep their names: `categories`, `category_slug`, `search`, `currency_mode`, `resolved_only`, `live`, `pending_resolution`, `hide_my_bets`, and `only_markets_i_follow`. The `ordering` values are `relevance`, `created_on`, `bet_end_date`, `wagers_count`, `volume`, `open_date`, and `resolve_date`, each with an optional `-` prefix. v2 adds the date filters `bet_end_date_after` and `bet_end_date_before`.
+
+### Response fields
+
+**Event** (v1 `market`):
+
+| v1 | v2 |
+|---|---|
+| `outcomes` | `markets` |
+| `wagers_count` | `wagers_count_play_money` |
+| `wagers_count_canonical` | `wagers_count_real_money` |
+| `status_display` | Removed. Read `status` |
+| `is_binary`, `outcomes_type` | Removed. Read `resolution_mode` and `markets_correlation` |
+| `last_wager_real_money`, `last_wager_play_money` | Removed |
+| Hidden in the public v1 payload | `is_wagerable` and `available_currencies` are returned. Read `is_wagerable` before you place an order |
+
+**Market** (v1 `outcome`): v1 returned four fields, `id`, `title`, `disabled`, and `price`. v2 returns the full market object, including `title_verbose`, `status`, volume, and liquidity. See [List events](/api-reference/events/list#event-object).
+
+**Wager, order, and wager action:**
+
+| v1 | v2 |
+|---|---|
+| `question` | `event` |
+| `outcome` | `market` |
+
+**Related events:** `highest_oucome` is now `highest_market`, and `highest_oucome_real_money` is now `highest_market_real_money`.
+
+Statuses are full words in v2, for example `open`, `purchased`, `won`, and `filled`. Match on the values that the v2 pages list. Do not use the one-letter codes that the v1 reference text listed.
+
+## Step 5: change how you buy and sell
+
+This is the change that needs new code.
+
+### Place orders instead of bets
+
+In v1, `POST bets/` took an `outcome`, an `amount` to spend, and a `currency`. You called `GET bets/simulate_purchase/` first to price it. In v2, you place an order on the order book with a size in shares and a price. The example buys 20 shares at up to `0.60`, about the 12 that the v1 call spent before fees. The best crossing price fills first.
+
+```json v1 POST bets/
+{ "outcome": 3801, "amount": "12", "currency": "USDC" }
+```
+
+```json v2 POST orders/
+{
+  "market": "3801",
+  "side": "bid",
+  "position": "long",
+  "shares": "20",
+  "price": "0.60",
+  "currency": "USDC",
+  "time_in_force": "ioc"
+}
+```
+
+- Size an order with `shares`. `amount` is an optional cross-check and does not size the order.
+- `price` is the most you pay for a bid and the least you accept for an ask. For an immediate fill, send `time_in_force: "ioc"`. A `gtc` order, the default, rests on the book.
+- A priceless market order exists in real money only. In play money, use an `ioc` order with a price.
+
+See [Orders](/concepts/orders) and [Placing a bet](/guides/placing-a-bet).
+
+### Sell with an ask
+
+v1 sold with `PATCH bets/{id}/`, in full or with a `shares` value. In v2, sell by placing an `ask` order for the shares you hold. See [Selling a position](/guides/selling-a-position).
+
+### Sign play money orders
+
+A play money (`OOM`) order needs a wallet signature next to the HMAC headers. Ask for a signing context, sign the EIP-712 `LimitOrderIntent` with the wallet that owns your Safe, and send the signature with the order. Real money (`USDC`) orders need no signature today. See [Place an on-chain order](/guides/on-chain-first-order) and [On-chain trading](/concepts/on-chain-trading).
+
+### Drop the duplicate window, add an idempotency key
+
+The v1 reference said a repeated POST within one second was refused with `wager_action_duplicated`. `POST /orders/` has no such window. Send an `Idempotency-Key` header on every order and read [Retries after a timeout or a 5xx](/api-conventions#retries-after-a-timeout-or-a-5xx).
+
+### Expect a fee on the taker
+
+Only the taker pays a fee, and a resting bid earns a rebate. Read the rate that applied from `fee_rate` on each fill instead of hard-coding it. See [Fees and maker rebates](/concepts/fees).
+
+## Step 6: update the rest
+
+| Area | What changes |
+|---|---|
+| Error codes | The v1 reference text lists names such as `QuestionClosed`. v2 returns `MarketClosed`. Match on the codes in [Errors](/errors), and expect `detail` text that says "event" and "market" |
+| Realtime | v1 clients used Pusher. Move to the [WebSocket gateway](/api-reference/websocket/overview), at `wss://realtime.futuur.com/v1`. That `v1` is the gateway protocol, not the REST API. Pusher delivery ends on 2027-03-18 |
+| Rate limits | Creating orders has a per-minute limit of its own, lower than the account-wide one. See [Rate limits](/rate-limits) |
+| Order status | An order can read `processing` while a match settles. Read [Order lifecycle](/concepts/orders#order-lifecycle) |
+| Balances | `OOM` is read from your Safe on chain. See [Fund your account and withdraw](/guides/funding) |
+
+## Migration checklist
+
+<Steps>
+  <Step title="Change the base URL">
+    Point every client at `https://api.futuur.com/v2.0` and keep the trailing slash.
+  </Step>
+  <Step title="Rename events and markets">
+    Replace `markets` with `events` and `outcome` with `market` in paths, parameters, and response parsing.
+  </Step>
+  <Step title="Rebuild buying and selling">
+    Replace `bets` calls with `POST /orders/`. Size by shares and price, sell with an ask, and send an `Idempotency-Key`.
+  </Step>
+  <Step title="Add signing for play money">
+    Get a signing context, sign `LimitOrderIntent`, and set up your Safe once on the website.
+  </Step>
+  <Step title="Move realtime to the gateway">
+    Replace Pusher with the WebSocket gateway before 2027-03-18.
+  </Step>
+  <Step title="Test in play money">
+    Run the full order lifecycle with `currency_mode=play_money` before you switch real money traffic.
+  </Step>
+</Steps>
+
+## Related
+
+- [Quickstart](/quickstart): sign a request and place a first order
+- [Authentication](/authentication): HMAC signing
+- [Events and markets](/concepts/events-and-markets): the v2 resource model
+- [Glossary](/glossary): the renamed terms
+- [Errors](/errors): every code and what to do

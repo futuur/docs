@@ -30,7 +30,14 @@ Use `GET /v2.0/events/` to browse available prediction markets. You can search b
 
 <CodeGroup>
 
-```python python
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/events/" \
+  --data-urlencode "search=US election" \
+  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "limit=5"
+```
+
+```python Python
 import requests
 
 response = requests.get(
@@ -40,6 +47,7 @@ response = requests.get(
         "currency_mode": "play_money",
         "limit": 5,
     },
+    timeout=30,
 )
 
 events = response.json()["results"]
@@ -47,11 +55,18 @@ for event in events:
     print(event["id"], event["title"])
 ```
 
-```bash curl
-curl -G "https://api.futuur.com/v2.0/events/" \
-  --data-urlencode "search=US election" \
-  --data-urlencode "currency_mode=play_money" \
-  --data-urlencode "limit=5"
+```javascript JavaScript
+const params = new URLSearchParams({
+  search: "US election",
+  currency_mode: "play_money",
+  limit: "5",
+});
+
+const response = await fetch(`https://api.futuur.com/v2.0/events/?${params}`);
+const { results } = await response.json();
+for (const event of results) {
+  console.log(event.id, event.title);
+}
 ```
 
 </CodeGroup>
@@ -70,8 +85,12 @@ Each event has one or more markets, each representing a possible result. Retriev
 
 <CodeGroup>
 
-```python python
-response = requests.get("https://api.futuur.com/v2.0/events/12345/")
+```bash cURL
+curl "https://api.futuur.com/v2.0/events/12345/"
+```
+
+```python Python
+response = requests.get("https://api.futuur.com/v2.0/events/12345/", timeout=30)
 
 event = response.json()
 print(f"Event: {event['title']}")
@@ -79,13 +98,18 @@ for market in event["markets"]:
     print(f"  Market {market['id']}: {market['title']} @ {market['price']}")
 ```
 
-```bash curl
-curl "https://api.futuur.com/v2.0/events/12345/"
+```javascript JavaScript
+const response = await fetch("https://api.futuur.com/v2.0/events/12345/");
+const event = await response.json();
+console.log(`Event: ${event.title}`);
+for (const market of event.markets) {
+  console.log(`  Market ${market.id}: ${market.title} @ ${JSON.stringify(market.price)}`);
+}
 ```
 
 </CodeGroup>
 
-Note the `id` of the market you want to bet on and its current `price` (implied probability between 0 and 1).
+Note the `id` of the market you want to bet on and its current `price`. `price` is an object with one value per currency, for example `{"OOM": 0.47, "USDC": 0.47}`. Each value is between 0 and 1 and reads as an implied probability.
 
 </Step>
 
@@ -174,7 +198,33 @@ To buy shares right away, send `time_in_force: "ioc"` with the highest `price` y
 
 `OOM` has no market order (`price: null`), because the signature contains a price.
 
-```python python
+<CodeGroup>
+
+```bash cURL
+# The create request that place_order() sends in the Python tab. Get the last five values
+# from POST /v2.0/orders/signing-context/ and your wallet signature.
+curl -X POST "https://api.futuur.com/v2.0/orders/" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1796980000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "market": "67890",
+    "side": "bid",
+    "position": "long",
+    "shares": "100",
+    "currency": "OOM",
+    "price": "0.47",
+    "time_in_force": "ioc",
+    "chain_id": "8453",
+    "order_intent_signature": "0xYOUR_SIGNATURE",
+    "order_intent_expiry": "1799539200",
+    "order_intent_nonce": "17",
+    "max_usdc_raw": "47000000"
+  }'
+```
+
+```python Python
 order = place_order({
     "market": "67890",
     "side": "bid",
@@ -188,6 +238,67 @@ order = place_order({
 print(order["id"], order["status"])
 ```
 
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+// The create request that place_order() sends in the Python tab. Get the last five values
+// from POST /v2.0/orders/signing-context/ and your wallet signature.
+const body = {
+  market: "67890",
+  side: "bid",
+  position: "long",
+  shares: "100",
+  currency: "OOM",
+  price: "0.47",
+  time_in_force: "ioc",
+  chain_id: "8453",
+  order_intent_signature: "0xYOUR_SIGNATURE",
+  order_intent_expiry: "1799539200",
+  order_intent_nonce: "17",
+  max_usdc_raw: "47000000",
+};
+
+const response = await fetch(`${BASE}/orders/`, {
+  method: "POST",
+  headers: { ...sign(body), "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+console.log(await response.json());
+```
+
+</CodeGroup>
+
 The response can still show `processing` while the fills settle on chain.
 
 </Step>
@@ -198,20 +309,7 @@ To rest on the book at your own price, send a `price` between `0.01` and `0.99` 
 
 <CodeGroup>
 
-```python python
-order = place_order({
-    "market": "67890",
-    "side": "bid",
-    "position": "long",
-    "shares": "100",
-    "currency": "OOM",
-    "price": "0.45",
-})
-
-print(order["id"], order["status"])
-```
-
-```bash curl
+```bash cURL
 # The create request that place_order() sends. Get the last five values
 # from POST /v2.0/orders/signing-context/ and your wallet signature.
 curl -X POST "https://api.futuur.com/v2.0/orders/" \
@@ -230,8 +328,79 @@ curl -X POST "https://api.futuur.com/v2.0/orders/" \
     "order_intent_signature": "0xYOUR_SIGNATURE",
     "order_intent_expiry": "1799539200",
     "order_intent_nonce": "17",
-    "max_usdc_raw": "46237500"
+    "max_usdc_raw": "45000000"
   }'
+```
+
+```python Python
+order = place_order({
+    "market": "67890",
+    "side": "bid",
+    "position": "long",
+    "shares": "100",
+    "currency": "OOM",
+    "price": "0.45",
+})
+
+print(order["id"], order["status"])
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+// The create request that place_order() sends in the Python tab. Get the last five values
+// from POST /v2.0/orders/signing-context/ and your wallet signature.
+const body = {
+  market: "67890",
+  side: "bid",
+  position: "long",
+  shares: "100",
+  currency: "OOM",
+  price: "0.45",
+  chain_id: "8453",
+  order_intent_signature: "0xYOUR_SIGNATURE",
+  order_intent_expiry: "1799539200",
+  order_intent_nonce: "17",
+  max_usdc_raw: "45000000",
+};
+
+const response = await fetch(`${BASE}/orders/`, {
+  method: "POST",
+  headers: { ...sign(body), "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+console.log(await response.json());
 ```
 
 </CodeGroup>
@@ -277,11 +446,64 @@ The full list is in [Create order](/api-reference/orders/create#error-codes).
 
 List each fill of an order with [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
 
-```python python
-fills = requests.get(f"{BASE}/orders/{order['id']}/fills/", headers=sign({})).json()
+<CodeGroup>
+
+```bash cURL
+curl "https://api.futuur.com/v2.0/orders/99999/fills/" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1796980000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
+fills = requests.get(f"{BASE}/orders/{order['id']}/fills/", headers=sign({}), timeout=30).json()
 for fill in fills["results"]:
     print(fill["shares"], "@", fill["price"], fill["liquidity_role"], "fee", fill["fee"])
 ```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const orderId = "99999"; // the id from the create response
+const response = await fetch(`${BASE}/orders/${orderId}/fills/`, { headers: sign() });
+const fills = await response.json();
+for (const fill of fills.results) {
+  console.log(fill.shares, "@", fill.price, fill.liquidity_role, "fee", fill.fee);
+}
+```
+
+</CodeGroup>
 
 </Step>
 

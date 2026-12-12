@@ -1,15 +1,10 @@
 ---
 title: "Related events"
+api: 'GET /events/{id}/related_events/'
 description: "Retrieve a list of events related to a given event by topic, category, and recent activity."
 ---
 
 Fetch events related to a specific event. Use this endpoint to surface similar markets when a user is viewing an event detail page, or to power a recommended feed.
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/events/{id}/related_events/
-```
 
 ## Authentication
 
@@ -90,12 +85,28 @@ Returns an array of related event objects. This is a slim view of an event. For 
 |---|---|---|
 | 404 | `not_found` | No event has this ID, or you cannot see it |
 
-## Example
+<RequestExample>
 
 ```bash cURL
 curl --request GET \
   --url "https://api.futuur.com/v2.0/events/1023/related_events/"
 ```
+
+```python Python
+import requests
+
+response = requests.get("https://api.futuur.com/v2.0/events/1023/related_events/", timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+const res = await fetch("https://api.futuur.com/v2.0/events/1023/related_events/");
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response
 [
@@ -129,3 +140,5 @@ curl --request GET \
   }
 ]
 ```
+
+</ResponseExample>

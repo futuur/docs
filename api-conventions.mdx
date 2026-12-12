@@ -82,7 +82,7 @@ To reach older items, narrow the query with filters (for example a status, a dat
 
 The current version is `v2.0`. Every URL in these docs starts with `https://api.futuur.com/v2.0`.
 
-Older versions are retired. A request whose path starts with `/v1/`, `/v1.1/`, `/v1.2/`, `/v1.3/`, or `/v1.4/` is answered with HTTP `426 Upgrade Required`, whatever the method:
+Older versions are retired. The first public API, under `/api/v1/`, is deprecated: move to v2.0 with [Migrate from API v1 to v2](/guides/migrate-to-v2). A request whose path starts with `/v1/`, `/v1.1/`, `/v1.2/`, `/v1.3/`, or `/v1.4/` is answered with HTTP `426 Upgrade Required`, whatever the method:
 
 ```json 426 Upgrade Required
 {
@@ -128,7 +128,7 @@ curl -X POST https://api.futuur.com/v2.0/orders/ \
   -H "HMAC: $SIGNATURE" \
   -H "Idempotency-Key: 6f0c2c1a-5d7e-4f58-9a1e-3a2b1c9d8e77" \
   -H "Content-Type: application/json" \
-  -d '{"market": 12345, "side": "bid", "position": "l", "price": 0.42, "shares": 10, "currency": "OOM"}'
+  -d '{"market": 12345, "side": "bid", "position": "long", "price": 0.42, "shares": 10, "currency": "OOM"}'
 ```
 
 How the server treats a repeated key:

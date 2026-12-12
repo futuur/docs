@@ -94,7 +94,30 @@ Query parameters are part of the HMAC signature. Sign the exact parameters of ea
 
 This loop reads every row that matches a filter. It advances by the number of rows it received and stops when `next` is `null`.
 
-```python python
+<CodeGroup>
+
+```bash cURL
+# First page of your filled play money orders on one event (signed).
+# Read pagination.next, then repeat with offset advanced by the rows you received.
+curl -G "https://api.futuur.com/v2.0/orders/" \
+  --data-urlencode "status=filled" \
+  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "event=12345" \
+  --data-urlencode "limit=500" \
+  --data-urlencode "offset=0" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1796980000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE"
+
+# First page of resolved events (public data needs no signature)
+curl -G "https://api.futuur.com/v2.0/events/" \
+  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "resolved_only=true" \
+  --data-urlencode "limit=500" \
+  --data-urlencode "offset=0"
+```
+
+```python Python
 import requests
 
 BASE = "https://api.futuur.com/v2.0"
@@ -106,7 +129,7 @@ def list_all(path: str, filters: dict, page_size: int = 500, signed: bool = True
     while True:
         params = {**filters, "limit": str(page_size), "offset": str(offset)}
         headers = sign(params) if signed else {}
-        response = requests.get(f"{BASE}{path}", params=params, headers=headers, timeout=10)
+        response = requests.get(f"{BASE}{path}", params=params, headers=headers, timeout=30)
         response.raise_for_status()
         page = response.json()
 
@@ -126,6 +149,70 @@ for event in list_all("/events/", {"currency_mode": "play_money", "resolved_only
     print(event["id"], event["title"])
 ```
 
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+
+async function* listAll(path, filters, { pageSize = 500, signed = true } = {}) {
+  let offset = 0;
+  while (true) {
+    const params = { ...filters, limit: String(pageSize), offset: String(offset) };
+    const headers = signed ? sign(params) : {};
+    const response = await fetch(`${BASE}${path}?${new URLSearchParams(params)}`, { headers });
+    if (!response.ok) throw new Error(`${response.status} ${await response.text()}`);
+    const page = await response.json();
+
+    yield* page.results;
+
+    if (page.pagination.next === null || page.results.length === 0) break;
+    offset += page.results.length;
+  }
+}
+
+// Your filled play money orders on one event
+for await (const order of listAll("/orders/", { status: "filled", currency_mode: "play_money", event: "12345" })) {
+  console.log(order.id, order.price, order.shares_filled);
+}
+
+// Public data needs no signature
+for await (const event of listAll("/events/", { currency_mode: "play_money", resolved_only: "true" }, { signed: false })) {
+  console.log(event.id, event.title);
+}
+```
+
+</CodeGroup>
+
 <Warning>
   The loop raises on the `400` you get once `offset` passes the limit. Narrow the filters before you reach it.
 </Warning>
@@ -144,7 +231,20 @@ To read more rows than `offset` allows, split the result set with filters and pa
 
 Both event bounds are inclusive, so an event that closes exactly on a boundary appears in two slices. De-duplicate by `id`.
 
-```python python
+<CodeGroup>
+
+```bash cURL
+# First one-week window of resolved events. Repeat with the next window.
+curl -G "https://api.futuur.com/v2.0/events/" \
+  --data-urlencode "currency_mode=play_money" \
+  --data-urlencode "resolved_only=true" \
+  --data-urlencode "bet_end_date_after=2026-01-01T00:00:00Z" \
+  --data-urlencode "bet_end_date_before=2026-01-08T00:00:00Z" \
+  --data-urlencode "limit=500" \
+  --data-urlencode "offset=0"
+```
+
+```python Python
 from datetime import datetime, timedelta, timezone
 
 
@@ -170,6 +270,40 @@ def resolved_events(start: datetime, end: datetime, step: timedelta = timedelta(
 for event in resolved_events(datetime(2026, 1, 1, tzinfo=timezone.utc), datetime(2026, 12, 1, tzinfo=timezone.utc)):
     print(event["id"], event["title"])
 ```
+
+```javascript JavaScript
+// listAll() is the function from the previous example.
+const iso = (date) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
+
+async function* resolvedEvents(start, end, stepMs = 7 * 24 * 60 * 60 * 1000) {
+  const seen = new Set();
+  let cursor = start;
+  while (cursor < end) {
+    const windowEnd = new Date(Math.min(cursor.getTime() + stepMs, end.getTime()));
+    const filters = {
+      currency_mode: "play_money",
+      resolved_only: "true",
+      bet_end_date_after: iso(cursor),
+      bet_end_date_before: iso(windowEnd),
+    };
+    for await (const event of listAll("/events/", filters, { signed: false })) {
+      if (!seen.has(event.id)) {
+        seen.add(event.id);
+        yield event;
+      }
+    }
+    cursor = windowEnd;
+  }
+}
+
+const start = new Date("2026-01-01T00:00:00Z");
+const end = new Date("2026-12-01T00:00:00Z");
+for await (const event of resolvedEvents(start, end)) {
+  console.log(event.id, event.title);
+}
+```
+
+</CodeGroup>
 
 ## Related
 

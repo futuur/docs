@@ -5,6 +5,21 @@ description: "Dated changes to the Futuur API, the realtime WebSocket feed, and 
 
 Entries are labelled **API** for REST changes, **WebSocket** for changes to channels, event names, and payloads, and **Docs** for documentation-only changes. An entry describes the state on its date: a later entry can replace it. Features that are not live yet are listed on [Coming soon](/coming-soon).
 
+<Update label="2026-12-12" description="New reference pages, examples in three languages, API playground" tags={["Docs"]}>
+  ### Added
+
+  - Reference pages for [search](/api-reference/search), [categories](/api-reference/categories/list), [tags](/api-reference/tags/list), the [leaderboard](/api-reference/leaderboard/list), and [trading status](/api-reference/trading-status). These endpoints were already live.
+  - [Maker rebates program](/concepts/maker-rebates-program) and [Where real money trading is available](/concepts/real-money-availability).
+  - [Fund your account and withdraw](/guides/funding), [Migrate from API v1 to v2](/guides/migrate-to-v2), and the [API FAQ](/faq).
+  - Request examples in cURL, Python, and JavaScript on every reference page.
+  - A **Try it** playground on the public read endpoints.
+
+  ### Fixed
+
+  - [List orders](/api-reference/orders/list): a request without the auth headers returns `200` with an empty list, not `401`.
+  - [Errors](/errors): added `RealMoneyForbiddenCountry`.
+</Update>
+
 <Update label="2026-12-12" description="Fees: play money rate corrected to 0%" tags={["Docs"]}>
   [Fees and maker rebates](/concepts/fees) showed a 5% taker fee for play money (`OOM`). The current play money rate is 0%, so play money fills have no fee and no rebate. The real money rate is 5% and the maker reward is 80%, as before. No rate changed: the pages were corrected. The order pages no longer quote a figure for the order creation limit, see [Rate limits](/rate-limits).
 </Update>
