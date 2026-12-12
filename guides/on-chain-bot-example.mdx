@@ -100,7 +100,7 @@ print(created["id"], created["status"], created["settlement_status"])  # follow 
 - **Cancel:** canceling needs HMAC only. See [Cancel order](/api-reference/orders/cancel).
 - **USDC:** set `FUTUUR_CURRENCY=USDC` and turn on **Real money trading** for the API key. The signing context needs your Safe for `USDC` too. Today the API ignores the signature and settles the order on the ledger.
 
-For every field and error, see [Place an on-chain order](/guides/on-chain-first-order).
+For every field and error, see [Place an on-chain order](/guides/on-chain-first-order). For a JavaScript version, an ethers variant, and a hash you can check in any language, see [Move a bot to signed orders](/guides/move-bot-to-signed-orders).
 
 <Warning>
   Never log or commit the owner wallet key or the HMAC private key. Read them from the environment or a secret manager.

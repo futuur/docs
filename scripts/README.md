@@ -140,3 +140,15 @@ Notes:
 ## `inline-api-constants.py`
 
 Replaces `{apiUrl}` style template tags in MDX with the literal values from `snippets/constants.mdx`, so examples are copy-pasteable. Run `python scripts/inline-api-constants.py` from the repo root.
+
+## `signed_orders/`: prove the signing examples
+
+The code blocks of `guides/move-bot-to-signed-orders.mdx` are the files in `scripts/signed_orders/`. `test_signed_orders.py` runs them, unmodified, against a local stand-in for the API that checks each signature with the backend's own `verify_intent_signature` (imported from a `futuur/core` checkout, no database and no settings file). It also checks the hash vector the guide publishes and that the guide's code blocks still equal the tested files. Every key is generated in the test.
+
+```bash
+pip install requests eth-account==0.13.6 web3==7.14.0 django      # the backend's pins
+(mkdir js && cd js && npm init -y && npm install viem ethers)
+python scripts/signed_orders/test_signed_orders.py --core-path ../core --js-dir js
+```
+
+Without `--js-dir` the JavaScript checks are skipped and reported as skipped. The stand-in re-implements the HMAC check, the nonce counter and `maxUsdcRaw`; the module docstring lists what is real and what is not. Run it again after any change to the guide's code or to `finance/settlement/order_auth.py`.

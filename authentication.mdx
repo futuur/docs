@@ -17,7 +17,7 @@ Get a public/private HMAC pair from **Settings** → **API keys**, or derive it 
 Each key is 40 hexadecimal characters. An account has one active key pair. Creating a new pair deactivates the old one, and a request signed with the old key fails right away. Keys have no expiry date, no scopes, and no IP allow-list: whoever holds the private key can do everything your account can do through the API, so keep it on a server you control.
 
 <Note>
-  HMAC authenticates every authenticated request. A play money (`OOM`) order also needs an EIP-712 `LimitOrderIntent` signed with the wallet that owns your Safe. HMAC never replaces that wallet signature. Canceling needs HMAC only. See [Place an on-chain order](/guides/on-chain-first-order).
+  HMAC authenticates every authenticated request. A play money (`OOM`) order also needs an EIP-712 `LimitOrderIntent` signed with the wallet that owns your Safe. HMAC never replaces that wallet signature. Canceling needs HMAC only. See [Place an on-chain order](/guides/on-chain-first-order) and [Move a bot to signed orders](/guides/move-bot-to-signed-orders).
 </Note>
 
 Accounts that signed up with email cannot sign orders from a script yet. They can trade `OOM` on the website, and `USDC` API orders need HMAC only.
