@@ -5,6 +5,15 @@ description: "Dated changes to the Futuur API, the realtime WebSocket feed, and 
 
 Entries are labelled **API** for REST changes, **WebSocket** for changes to channels, event names, and payloads, and **Docs** for documentation-only changes. An entry describes the state on its date: a later entry can replace it. Features that are not live yet are listed on [Coming soon](/coming-soon).
 
+<Update label="2026-12-12" description="New guide: move a bot to signed orders" tags={["Docs", "On-chain"]}>
+  Added [Move a bot to signed orders](/guides/move-bot-to-signed-orders), with complete Python and JavaScript examples and a hash you can check offline. The examples are tested against the code that verifies order signatures.
+
+  - Every play money (`OOM`) create must be signed with an EIP-712 `LimitOrderIntent`. An unsigned `OOM` create returns `400` with `order_intent_signature_required`.
+  - Real money (`USDC`) settles on the Futuur ledger and needs HMAC only today. It moves on chain on a date to be announced, and an unsigned `USDC` create will then be refused the same way.
+  - The API accepts a signed `USDC` order today and ignores the signature, so your bot can move to signed orders now.
+  - Accounts that signed up with email cannot export the owner wallet private key, so they cannot sign from a script yet. See [Place an on-chain order](/guides/on-chain-first-order).
+</Update>
+
 <Update label="2026-12-12" description="New reference pages, examples in three languages, API playground" tags={["Docs"]}>
   ### Added
 

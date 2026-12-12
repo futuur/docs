@@ -1,0 +1,450 @@
+---
+title: "Move a bot to signed orders"
+description: "Add the wallet signature to a bot that trades with HMAC keys: what changes, complete Python and JavaScript examples, and a hash you can check offline."
+---
+
+This guide is for a bot that already places orders with an HMAC public and private key. It shows what to add so the bot sends signed orders, with one complete script in Python and one in JavaScript.
+
+## What changes
+
+| Currency | Today | After real money moves on chain |
+|---|---|---|
+| Play money (`OOM`) | Every create needs a wallet signature. An unsigned create returns `400` with `order_intent_signature_required` | The same |
+| Real money (`USDC`) | HMAC only. A signed order is accepted and the API ignores the signature | Every create needs a wallet signature |
+
+<Note>
+  **Coming soon.** Real money (`USDC`) on chain is not live. The date will be announced. Play money (`OOM`) has settled on chain on Base (chain ID `8453`) since 11 December 2026.
+</Note>
+
+The signature is an EIP-712 `LimitOrderIntent`, signed with the owner wallet private key of your Safe. It does not replace HMAC. Every request keeps its `Key`, `Timestamp`, and `HMAC` headers. Reads, cancels, and the rest of your bot do not change.
+
+Build the signing step once and send it on every order, in both currencies. Then nothing changes for your bot on the day real money moves on chain.
+
+<Warning>
+  A signed `USDC` order does not prove that your signature is right, because the API ignores it today. Test with `OOM`, where the API verifies every signature.
+</Warning>
+
+## What your bot needs
+
+<Steps>
+  <Step title="A Safe, set up once on the website">
+    Log in at [futuur.com](https://futuur.com) with your wallet, confirm your account email, and turn on trading for the currency you trade. See [One-time setup on the website](/guides/on-chain-first-order#one-time-setup-on-the-website).
+  </Step>
+  <Step title="The owner wallet private key">
+    Give the bot the private key of the wallet that owns your Safe, next to the HMAC keys. Read it from the environment or a secret manager. The signing context returns the address of that wallet as `ownerAddress`.
+  </Step>
+  <Step title="Two calls for each order instead of one">
+    Call `POST /v2.0/orders/signing-context/`, sign the `eip712` object it returns, then call `POST /v2.0/orders/` with five more fields.
+  </Step>
+</Steps>
+
+<Warning>
+  Accounts that signed up with email cannot export the owner wallet private key, so they cannot sign orders from a script yet. API trading keys for these accounts are coming soon. They can trade `OOM` on the website, and `USDC` API orders work with HMAC only for now.
+</Warning>
+
+## What changes in the request
+
+Before, one call:
+
+```json POST /v2.0/orders/
+{
+  "market": "3801",
+  "side": "bid",
+  "position": "long",
+  "price": "0.42",
+  "shares": "3",
+  "currency": "OOM"
+}
+```
+
+After, two calls. First send the same six fields to `POST /v2.0/orders/signing-context/`. Then sign and create:
+
+```json POST /v2.0/orders/
+{
+  "market": "3801",
+  "side": "bid",
+  "position": "long",
+  "price": "0.42",
+  "shares": "3",
+  "currency": "OOM",
+  "chain_id": "8453",
+  "order_intent_signature": "0x...",
+  "order_intent_expiry": "1799539200",
+  "order_intent_nonce": "17",
+  "max_usdc_raw": "1260000"
+}
+```
+
+| New field | Where it comes from |
+|---|---|
+| `chain_id` | `chainId` in the signing context |
+| `order_intent_signature` | Your signature of the `eip712` object |
+| `order_intent_expiry` | `expiry` in the signing context |
+| `order_intent_nonce` | `nonce` in the signing context |
+| `max_usdc_raw` | `maxUsdcRaw` in the signing context |
+
+Three rules cover most failures:
+
+- Sign the `eip712` object as returned. Do not rebuild or change its values.
+- Send the create with the same `market`, `side`, `position`, `price`, and `shares` you sent to the signing context.
+- Run signing context, sign, and create one after another for each Safe. To run several orders in parallel, see [Several orders at once](#several-orders-at-once).
+
+Every field and error is in [Place an on-chain order](/guides/on-chain-first-order).
+
+## Python
+
+Uses `requests` and `eth-account`.
+
+```bash
+pip install requests "eth-account>=0.13"
+export FUTUUR_PUBLIC_KEY=YOUR_PUBLIC_KEY
+export FUTUUR_PRIVATE_KEY=YOUR_PRIVATE_KEY
+export FUTUUR_OWNER_KEY=YOUR_OWNER_WALLET_PRIVATE_KEY
+export FUTUUR_MARKET_ID=YOUR_MARKET_ID   # an open market with an order book
+python place_signed_order.py
+```
+
+The script places a bid of 10 shares at `0.05`. To use it in your bot, keep `post`, `sign_intent`, and `place_order`, and call `place_order` where you called `POST /orders/` before.
+
+```python place_signed_order.py
+"""Place one signed limit order on Futuur. Play money (OOM) by default."""
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+from eth_account import Account
+from eth_account.messages import encode_typed_data
+
+BASE = os.environ.get("FUTUUR_API_BASE", "https://api.futuur.com/v2.0")
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]    # HMAC public key
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]  # HMAC private key
+owner = Account.from_key(os.environ["FUTUUR_OWNER_KEY"])  # owner wallet private key
+
+# Codes that mean "fetch a new signing context and sign again".
+RETRYABLE = {"order_intent_nonce_stale", "max_usdc_raw_too_low", "order_intent_expired"}
+
+
+def post(path, body):
+    """HMAC-signed POST. Every value in `body` is a string."""
+    timestamp = str(int(time.time()))
+    params = {**body, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(params.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    headers = {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+    return requests.post(f"{BASE}{path}", json=body, headers=headers, timeout=60)
+
+
+def error_code(response):
+    """The code of an on-chain 400: the entry with attr == "code"."""
+    try:
+        errors = response.json().get("errors", [])
+    except ValueError:
+        return None
+    return next((e["detail"] for e in errors if e.get("attr") == "code"), None)
+
+
+def sign_intent(context):
+    """Sign the LimitOrderIntent of a signing context. Returns a 0x hex signature."""
+    eip712 = context["eip712"]
+    if eip712["domain"]["name"] != "FutuurLimitOrder" or eip712["primaryType"] != "LimitOrderIntent":
+        raise SystemExit("Unexpected data to sign.")
+    if context["ownerAddress"].lower() != owner.address.lower():
+        raise SystemExit("FUTUUR_OWNER_KEY is not the wallet that owns this Safe.")
+    typed_data = {
+        "types": {
+            "EIP712Domain": [
+                {"name": "name", "type": "string"},
+                {"name": "version", "type": "string"},
+                {"name": "chainId", "type": "uint256"},
+                {"name": "verifyingContract", "type": "address"},
+            ],
+            **eip712["types"],
+        },
+        "primaryType": eip712["primaryType"],
+        "domain": eip712["domain"],
+        "message": eip712["message"],
+    }
+    signable = encode_typed_data(full_message=typed_data)
+    signature = "0x" + owner.sign_message(signable).signature.hex().removeprefix("0x")
+    # The API runs this same check: the signature must recover to the owner wallet.
+    if Account.recover_message(signable, signature=signature).lower() != owner.address.lower():
+        raise SystemExit("Signature does not recover to the owner wallet.")
+    return signature
+
+
+def place_order(order, attempts=3):
+    """Signing context, sign, create. One order at a time for each Safe."""
+    for _ in range(attempts):
+        response = post("/orders/signing-context/", order)
+        if not response.ok:
+            raise SystemExit(f"signing-context: {response.status_code} {response.text}")
+        context = response.json()
+        if order["side"] == "bid" and context["needsApproval"]:
+            raise SystemExit(f"Turn on trading for {order['currency']} on futuur.com first.")
+        response = post("/orders/", {
+            **order,
+            "chain_id": str(context["chainId"]),
+            "order_intent_signature": sign_intent(context),
+            "order_intent_expiry": str(context["expiry"]),
+            "order_intent_nonce": str(context["nonce"]),
+            "max_usdc_raw": str(context["maxUsdcRaw"]),
+        })
+        if response.ok:
+            return response.json()
+        if error_code(response) not in RETRYABLE:
+            raise SystemExit(f"orders: {response.status_code} {response.text}")
+    raise SystemExit("The order was refused after several signing contexts.")
+
+
+if __name__ == "__main__":
+    created = place_order({
+        "market": os.environ["FUTUUR_MARKET_ID"],
+        "side": "bid",
+        "position": "long",
+        "price": "0.05",
+        "shares": "10",
+        "currency": os.environ.get("FUTUUR_CURRENCY", "OOM"),
+    })
+    print(created["id"], created["status"], created["settlement_status"])
+```
+
+## JavaScript
+
+Uses Node 18 or later and [viem](https://viem.sh). Set the same environment variables as for Python. `FUTUUR_OWNER_KEY` must start with `0x`.
+
+```bash
+npm install viem
+node place_signed_order.mjs
+```
+
+```javascript place_signed_order.mjs
+// Place one signed limit order on Futuur. Play money (OOM) by default.
+// Node 18 or later. Run: npm install viem && node place_signed_order.mjs
+import { createHmac } from "node:crypto";
+import { recoverTypedDataAddress } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+
+const BASE = process.env.FUTUUR_API_BASE ?? "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY; // HMAC public key
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY; // HMAC private key
+const owner = privateKeyToAccount(process.env.FUTUUR_OWNER_KEY); // owner wallet private key, 0x-prefixed
+
+// Codes that mean "fetch a new signing context and sign again".
+const RETRYABLE = new Set(["order_intent_nonce_stale", "max_usdc_raw_too_low", "order_intent_expired"]);
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// HMAC-signed POST. Every value in `body` is a string.
+async function post(path, body) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const params = { ...body, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(params)
+    .sort() // code-unit order. Never localeCompare.
+    .map((name) => `${quotePlus(name)}=${quotePlus(params[name])}`)
+    .join("&");
+  const digest = createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  const response = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const text = await response.text();
+  let data = null;
+  try {
+    data = JSON.parse(text);
+  } catch {}
+  return { ok: response.ok, status: response.status, text, data };
+}
+
+// The code of an on-chain 400: the entry with attr === "code".
+function errorCode(response) {
+  const entry = (response.data?.errors ?? []).find((e) => e.attr === "code");
+  return entry ? entry.detail : null;
+}
+
+// Sign the LimitOrderIntent of a signing context. Returns a 0x hex signature.
+async function signIntent(context) {
+  const { domain, types, primaryType, message } = context.eip712;
+  if (domain.name !== "FutuurLimitOrder" || primaryType !== "LimitOrderIntent") {
+    throw new Error("Unexpected data to sign.");
+  }
+  if (context.ownerAddress.toLowerCase() !== owner.address.toLowerCase()) {
+    throw new Error("FUTUUR_OWNER_KEY is not the wallet that owns this Safe.");
+  }
+  const typedData = { domain, types, primaryType, message };
+  const signature = await owner.signTypedData(typedData);
+  // The API runs this same check: the signature must recover to the owner wallet.
+  const recovered = await recoverTypedDataAddress({ ...typedData, signature });
+  if (recovered.toLowerCase() !== owner.address.toLowerCase()) {
+    throw new Error("Signature does not recover to the owner wallet.");
+  }
+  return signature;
+}
+
+// Signing context, sign, create. One order at a time for each Safe.
+async function placeOrder(order, attempts = 3) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    const contextResponse = await post("/orders/signing-context/", order);
+    if (!contextResponse.ok) {
+      throw new Error(`signing-context: ${contextResponse.status} ${contextResponse.text}`);
+    }
+    const context = contextResponse.data;
+    if (order.side === "bid" && context.needsApproval) {
+      throw new Error(`Turn on trading for ${order.currency} on futuur.com first.`);
+    }
+    const created = await post("/orders/", {
+      ...order,
+      chain_id: String(context.chainId),
+      order_intent_signature: await signIntent(context),
+      order_intent_expiry: String(context.expiry),
+      order_intent_nonce: String(context.nonce),
+      max_usdc_raw: String(context.maxUsdcRaw),
+    });
+    if (created.ok) return created.data;
+    if (!RETRYABLE.has(errorCode(created))) {
+      throw new Error(`orders: ${created.status} ${created.text}`);
+    }
+  }
+  throw new Error("The order was refused after several signing contexts.");
+}
+
+const created = await placeOrder({
+  market: process.env.FUTUUR_MARKET_ID,
+  side: "bid",
+  position: "long",
+  price: "0.05",
+  shares: "10",
+  currency: process.env.FUTUUR_CURRENCY ?? "OOM",
+});
+console.log(created.id, created.status, created.settlement_status);
+```
+
+### With ethers
+
+If your bot uses ethers v6, replace `signIntent` with this. Pass the `types` as returned: ethers refuses an `EIP712Domain` entry.
+
+```javascript
+import { Wallet, verifyTypedData } from "ethers";
+
+const owner = new Wallet(process.env.FUTUUR_OWNER_KEY);
+
+async function signIntent(context) {
+  const { domain, types, message } = context.eip712;
+  // ethers takes the types without EIP712Domain, which is how the API returns them.
+  const signature = await owner.signTypedData(domain, types, message);
+  if (verifyTypedData(domain, types, message, signature) !== owner.address) {
+    throw new Error("Signature does not recover to the owner wallet.");
+  }
+  return signature;
+}
+```
+
+## Other languages
+
+Any EIP-712 library works. The API does not need a Futuur SDK, and Futuur does not publish one.
+
+| Item | Value |
+|---|---|
+| Domain | `name` `FutuurLimitOrder`, `version` `1`, `chainId` from the signing context, `verifyingContract` the zero address |
+| Domain type | `EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)` |
+| Primary type | `LimitOrderIntent(uint256 orderId,uint256 chainId,address safeAddress,uint256 marketId,string side,string position,uint256 priceRaw,uint256 sharesRaw,uint256 maxUsdcRaw,uint256 nonce,uint256 expiry)` |
+| Signature | 65 bytes as `0x` hex: `r`, `s`, then the recovery byte. `27` or `28` is the usual recovery byte. `0` or `1` is accepted too |
+| Signer | The owner wallet. Recover the signer from your signature and compare it with `ownerAddress` before you send the order |
+
+`side` and `position` are EIP-712 `string` fields, so they are hashed, not padded. The numbers in `message` arrive as JSON integers. `maxUsdcRaw` at the top level of the signing context is a string with the same value.
+
+### Check your hash
+
+Before you sign anything, hash this fixed message with your library and compare. It needs no key and no network.
+
+```json
+{
+  "domain": {
+    "name": "FutuurLimitOrder",
+    "version": "1",
+    "chainId": 8453,
+    "verifyingContract": "0x0000000000000000000000000000000000000000"
+  },
+  "primaryType": "LimitOrderIntent",
+  "message": {
+    "orderId": 0,
+    "chainId": 8453,
+    "safeAddress": "0x000000000000000000000000000000000000dEaD",
+    "marketId": 3801,
+    "side": "bid",
+    "position": "long",
+    "priceRaw": 42,
+    "sharesRaw": 300,
+    "maxUsdcRaw": 1296540,
+    "nonce": 17,
+    "expiry": 1799539200
+  }
+}
+```
+
+| Hash | Expected value |
+|---|---|
+| Domain separator | `0xce08b0779e3c3af81dbd88d2fb016c2f1cfb14e5fb6f82bab0d8d07257f6bece` |
+| Struct hash of the message | `0xce2123fc593ed9ae22c02824af52264d14e32566dcee6e24b1bc40b5752200cd` |
+| Digest to sign: `keccak256(0x1901 ‖ domain separator ‖ struct hash)` | `0xe3eedade7b73e23482d647ee9419bd59fade7db99a1d974877ec33ef42a0aa5a` |
+
+If your digest matches, your library encodes the order the way the API does. The remaining risk is the key: the signature must recover to `ownerAddress`.
+
+## Several orders at once
+
+By default the signing context returns the Safe's current nonce, and the first accepted create takes it. A bot that sends orders in parallel gets `order_intent_nonce_stale` on the others.
+
+Send `"reserve_nonce": "true"` to the signing context to get a nonce of your own. When the response has `nonceReserved: true`, you can fetch, sign, and create several orders in parallel and in any order. When it has `nonceReserved: false`, go back to one order at a time. See [Nonces](/guides/on-chain-first-order#nonces).
+
+The example scripts fetch a new signing context and sign again when a create returns `order_intent_nonce_stale`, `max_usdc_raw_too_low`, or `order_intent_expired`. Send an `Idempotency-Key` header if you also retry after a timeout. See [Retries after a timeout or a 5xx](/api-conventions#retries-after-a-timeout-or-a-5xx).
+
+## What else changes for an on-chain order
+
+- **Market orders:** an order without a price is refused. Send `time_in_force: "ioc"` with the worst price you accept.
+- **Selling:** sell with a signed `ask` order and an exact share count. `PATCH /wagers/{id}/` does not sell an on-chain position.
+- **Canceling:** needs HMAC only, as before.
+- **Settlement:** fills settle on chain after the create returns. Follow `settlement_status` with [`GET /orders/`](/api-reference/orders/list).
+- **Rate limits:** the signing context is one more request for each order. See [Rate limits](/rate-limits).
+
+## Checklist
+
+<Steps>
+  <Step title="Check your hash">
+    Hash the fixed message above and compare the digest.
+  </Step>
+  <Step title="Place one play money order">
+    Run the example with `OOM`. A `201` means the API verified your signature.
+  </Step>
+  <Step title="Sign every order">
+    Route every create in your bot through the signing step, in both currencies.
+  </Step>
+  <Step title="Watch for refusals">
+    Alert on `order_intent_signature_required` and on `Intent signature does not recover to the Safe owner address.`
+  </Step>
+</Steps>
+
+## Common problems
+
+| Symptom | Cause |
+|---|---|
+| `order_intent_signature_required` | The create has no `order_intent_signature` |
+| `Intent signature does not recover to the Safe owner address.` | The key is not the owner wallet, or the create differs from what you signed. Compare your address with `ownerAddress`, and send back `nonce`, `expiry`, and `maxUsdcRaw` unchanged |
+| `order_intent_nonce_stale` | Another order used the nonce first. Fetch a new signing context and sign again |
+| `max_usdc_raw_too_low` | The order book moved after you signed. Fetch a new signing context and sign again |
+| `Safe is not deployed on-chain yet.` or `No Safe registered for this chain.` | Finish the one-time setup on the website |
+| `needsApproval` is `true` for a bid | Turn on trading for that currency on the website |
+| `401 authentication_failed` | The HMAC string. Send every body value as a string, as the examples do. See [Authentication](/authentication) |
+
+The full list is in [Errors](/errors#on-chain-order-errors).
+
+<Warning>
+  Never log or commit the owner wallet private key or the HMAC private key.
+</Warning>

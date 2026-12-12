@@ -69,6 +69,7 @@
               "concepts/session-keys",
               "guides/on-chain-first-order",
               "guides/on-chain-bot-example",
+              "guides/move-bot-to-signed-orders",
               "guides/session-keys"
             ]
           },
