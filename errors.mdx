@@ -77,18 +77,18 @@ def onchain_code(response_json):
 
 | Status | Code | Cause | What to do |
 |---|---|---|---|
-| 401 | `authentication_failed` | Any HMAC failure: unknown key, wrong signature, bad or stale `Timestamp`. The check runs only when the request carries the `HMAC` header, so a bad `Key` on its own is treated as no credentials | Check the [signing rules](/authentication). Sync your clock |
+| 401 | `authentication_failed` | Any HMAC failure: unknown key, a key whose account is not active, wrong signature, bad or stale `Timestamp`. The `detail` is `Incorrect authentication credentials.` for all of these except a bad `Timestamp`. The check runs only when the request carries the `HMAC` header, so a bad `Key` on its own is treated as no credentials | Check the [signing rules](/authentication). Sync your clock. If the account was deactivated, its keys do not come back when it is reactivated: create a new pair. See [Keys of an account that is not active](/authentication#keys-of-an-account-that-is-not-active) |
 | 401 | `not_authenticated` | No credentials, or the `HMAC` / `Key` header is missing | Send all three headers |
 | 403 | `permission_denied` | The action is closed to API keys (`POST /me/safe/`), or the account may not do it | Do it signed in with your wallet in the web app |
 | 403 | `UserUnconfirmedEmail` | The account email is not confirmed. `POST /orders/` and the single-order update and cancel also return this, instead of `401`, when you send no auth headers at all | Confirm the email, then retry. Check that all three headers are sent |
-| 404 | `not_found` | The object does not exist, is not yours, or is not in a state the endpoint acts on | See the endpoint page |
+| 404 | `not_found` | The object does not exist, is not yours, or is not in a state the endpoint acts on. A path the API does not serve gives the same JSON `404`, with `detail` `Not found.` | See the endpoint page. For an unknown path, check the URL and the version prefix |
 | 409 | `idempotency_key_in_progress` | The same `Idempotency-Key` request is still running | Wait, then send the same request again. See [Idempotency keys](/api-conventions#idempotency-keys) |
 | 426 | `deprecated_api_version` | The path starts with a retired version: `/v1/`, or `/v1.1/` to `/v1.4/`. The body also has `requested_version`, `current_version`, `documentation_url`, `swagger_ui_url`, `schema_url`, and `api_base_url`, and the response has a `Link` header to the documentation | Use `https://api.futuur.com/v2.0`. See [Versioning](/api-conventions#versioning) |
 | 429 | `throttled` | A [rate limit](/rate-limits) was exceeded. The `detail` also names the wait | Wait `Retry-After` seconds. The request was not processed |
 | 403 | `WithdrawalPromoCodeLocked` | `POST /withdrawals/request/` asks for promo code credit that is still locked. The `detail` reads `<amount> of your balance is promo code credit. You need <n> more resolved bets before you can withdraw it.` | Withdraw only the unlocked part of the balance, or wait until you have placed the bets the message asks for |
 | 503 | `trading_halted` | Trading is paused for everyone, or for your account. Nothing was created | Poll `GET /trading-status/` and retry when `trading_halted` is `false`. Cancels still work |
 | 503 | `site_maintenance` | Futuur is in maintenance and the whole API is paused. A few routes stay up, for example `GET /trading-status/`. The response has a `Retry-After: 30` header and `attr: null`. The `detail` is the maintenance message, or `Futuur is down for maintenance.` | Wait the number of seconds in `Retry-After`, then retry. Do not retry in a tight loop |
-| 403 | `RealMoneyForbiddenCountry` | A real money buy came from a country where real money trading is not available, or from a country the event restricts. `detail`: `Cannot perform action, due to accessing from a forbidden country.` A sell is not refused | Do not retry. Trade play money, or sell a position you hold. See [Where real money trading is available](/concepts/real-money-availability) |
+| 403 | `RealMoneyForbiddenCountry` | A real money buy came from a country where real money trading is not available, or from a country the event restricts. `detail`: `Cannot perform action, due to accessing from a forbidden country.` A sell is not refused. By default Futuur does not refuse a request signed with an API key on this basis, and can change that | Do not retry. Trade play money, or sell a position you hold. See [Where real money trading is available](/concepts/real-money-availability) |
 | 503 | `RealMoneyGeoUnavailable` | A real-money action that checks your country, such as a deposit or a real-money bet, could not be checked because Futuur cannot determine your country right now. `detail`: `We could not verify your location right now. Please try again in a minute.` Play money is not affected | Retry in a minute |
 | 503 | `database_conflict` | The request lost a race with another request in the database. `Retry-After: 2`. Part of it may already be saved, and the `detail` says so | For an order, list your orders first. Then retry after the wait |
 
@@ -186,6 +186,7 @@ Returned by `POST /orders/` for play money (`OOM`) orders, in the [two-entry for
 | Code | Cause | What to do |
 |---|---|---|
 | `order_intent_signature_required` | An `OOM` order, bid or ask, has no `order_intent_signature` | [Sign a `LimitOrderIntent`](/guides/on-chain-first-order) |
+| `order_intent_signature_malformed` | `order_intent_signature` cannot be read as a signature: it is not hex, is not 65 bytes, or its `r`, `s`, or recovery byte is out of range. `detail`: `order_intent_signature is malformed: send the 65-byte signature (r, s, v) as a 0x-prefixed hex string.` | Send the 65-byte signature as a `0x`-prefixed hex string. Do not retry the same value |
 | `price_required` | A signed market order (`price: null`). An intent signs a price | Send a price with `time_in_force: "ioc"` |
 | `order_intent_expired` | `order_intent_expiry` is in the past | Fetch a new signing context and sign again |
 | `order_intent_nonce_stale` | The signed nonce was already used by another order on this Safe | Fetch a new signing context and sign again. If you are resending after a timeout, list your orders first |
@@ -323,7 +324,7 @@ A `5xx` with `type: "server_error"` means the request did not complete. For an o
 
 | Status | Code | Meaning | What to do |
 |---|---|---|---|
-| 500 | any | An unexpected failure. The `code` can be an internal name. Do not match on it | List your orders before you retry an order. Retry reads after a pause |
+| 500 | any | An unexpected failure. The `code` can be an internal name, or `error` with `detail` `A server error occurred.` when the failure happened outside a view. Do not match on it | List your orders before you retry an order. Retry reads after a pause |
 | 502, 504 | none | The network edge did not get an answer in time. The body is not the JSON format above | Treat it as a timeout. See [Retries after a timeout or a 5xx](/api-conventions#retries-after-a-timeout-or-a-5xx) |
 | 503 | `trading_halted`, `site_maintenance`, `database_conflict`, `IOCUnavailable`, `paymaster_busy`, `RealMoneyGeoUnavailable` | See the tables above | Follow the table for each code |
 | 503 | `OrderOutcomeUnknown`, `submission_unknown` | The outcome is not known. `submission_unknown` is a `503` on `POST /me/safe/pimlico-rpc/`, and on `submit-user-operation` when Futuur could not work out the operation hash. Otherwise `submit-user-operation` answers `202` | **Do not resend.** Look the order or operation up first |

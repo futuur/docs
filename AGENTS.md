@@ -23,7 +23,7 @@
 
 ## Live and coming soon (on-chain)
 
-- Live from 14 Dec 2026 (the date moved from 11 Dec): play money (`OOM`) orders are signed by the wallet and settle on-chain on Base (chain ID 8453). Do not mark these pages "Coming soon".
+- Live since the 14 Dec 2026 cutover (trading reopened 15 Dec 2026): play money (`OOM`) orders are signed by the wallet and settle on-chain on Base (chain ID 8453). Do not mark these pages "Coming soon".
 - Not live: real money (`USDC`) on-chain, conditional tokens (split, merge, redeem), the Rust matching engine, session keys and API trading keys, inventory merge
 - Pages about a feature that is not live open with a **Coming soon** `<Note>` and use frontmatter `tag: "Coming soon"`
 - Do **not** add `api-reference/` pages for endpoints missing from production OpenAPI (`https://api.futuur.com/docs/schema/`)

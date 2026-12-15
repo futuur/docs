@@ -126,6 +126,7 @@
             "pages": [
               "api-reference/search",
               "api-reference/categories/list",
+              "api-reference/categories/retrieve",
               "api-reference/tags/list",
               "api-reference/leaderboard/list"
             ]
@@ -140,6 +141,7 @@
             "group": "Orders",
             "pages": [
               "api-reference/orders/list",
+              "api-reference/orders/retrieve",
               "api-reference/orders/fills",
               "api-reference/orders/create",
               "api-reference/orders/batch-create",

@@ -1,5 +1,39 @@
 # Changelog
 
+## 2026-12-15 — Weekly audit: play money on chain is live, new reference pages
+
+Checked against `futuur/core` `production` (changes of 7 to 14 December) and the public OpenAPI schema. Coverage drift is back to zero.
+
+### Added
+
+- `api-reference/categories/retrieve.mdx` for `GET /categories/{id}/`.
+- `api-reference/orders/retrieve.mdx` for `GET /orders/{id}/`, tagged Coming soon: the route is in the schema but answers `404` until Futuur enables it.
+- `coming-soon.mdx`: sections for reading one order by ID and for the `X-RateLimit-*` response headers.
+- `api-reference/events/list.mdx` and `concepts/crypto-up-down.mdx`: the `upcoming=true` filter, empty until Futuur enables upcoming windows.
+- `api-reference/portfolio/list.mdx`: `past_bets` and the 15 response fields the page did not list.
+- `authentication.mdx`: the keys of a deactivated account stop working and do not come back. This left `coming-soon.mdx` because it is live.
+- `errors.mdx` and the signed-order pages: `order_intent_signature_malformed` (400).
+- `concepts/real-money-availability.mdx`: which requests the country check covers.
+
+### Fixed
+
+- Play money (`OOM`) on chain is described in the present tense: live since the 14 December 2026 cutover, trading reopened 15 December. Fixed in `concepts/on-chain-trading.mdx`, `environment.mdx`, `coming-soon.mdx`, `guides/mcp.mdx`, `guides/move-bot-to-signed-orders.mdx` and `AGENTS.md`.
+- `api-reference/events/list.mdx`: a `categories` filter that matches no category returns an empty list.
+- `api-reference/leaderboard/list.mdx`: an unknown `category` or `tag` returns `404`; an invalid `time_frame` or `currency_mode` returns an empty list, not `400`.
+- `api-reference/portfolio/maker.mdx`, `pnl.mdx`, `fills.mdx`: the `400` rows showed a body the API does not send.
+- `api-reference/orders/fills.mdx`: a malformed order ID returns `404`.
+- `authentication.mdx`: `Timestamp` is integer Unix seconds; the 300-second window applies when Futuur checks the timestamp.
+- `api-conventions.mdx`: the list of response headers a browser script can read.
+
+### Changed
+
+- `scripts/docs_coverage_ignore.json`: removed nine page entries for routes the schema now lists, and the "not yet listed in the OpenAPI schema" notes on those pages. `api-reference/search.mdx` keeps its entry and note.
+- `api-reference/categories/list.mdx`: the "Retrieve a category" section moved to its own page.
+
+### Not confirmed this run
+
+- The live fee values and the state of the new switches were asked for and not answered in time. Fee figures are unchanged from the values confirmed on 12 December.
+
 ## 2026-12-12 — Play money on-chain date corrected to 14 December
 
 Play money (`OOM`) moves on chain on Monday 14 December 2026. The docs said 11 December.

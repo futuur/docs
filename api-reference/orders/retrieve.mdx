@@ -1,0 +1,254 @@
+---
+title: 'Retrieve order'
+description: 'Read one of your own limit orders by ID, in any status.'
+tag: "Coming soon"
+---
+
+<Note>
+  **Coming soon.** This endpoint is in the OpenAPI schema, but Futuur has not enabled it on `https://api.futuur.com` yet. Until Futuur enables it, it answers `404` with code `not_found` for every ID, as for an order that does not exist. To read one order today, filter [List orders](/api-reference/orders/list) by `market` and `status`, and find the order by `id`.
+</Note>
+
+Return one of your own limit orders by its ID. It works for an order in any status: `open`, `processing`, `filled`, `partial_filled`, `canceled`, or `expired`. The body is the same as the order's row in [List orders](/api-reference/orders/list). For each fill of the order, use [Order fills](/api-reference/orders/fills).
+
+The endpoint only reads. The same URL accepts no write method: `PUT`, `PATCH`, and `DELETE` return `405`.
+
+## Endpoint
+
+```
+GET https://api.futuur.com/v2.0/orders/{id}/
+```
+
+## Authentication
+
+<Note>
+  This endpoint requires HMAC authentication. Include the `Key`, `Timestamp`, and `HMAC` headers on every request. See the [authentication guide](/authentication) for signing instructions.
+</Note>
+
+## Request
+
+<ParamField path="id" type="integer" required>
+  The ID of your limit order.
+</ParamField>
+
+This endpoint takes no query parameters and no body. The filters of [List orders](/api-reference/orders/list), such as `status`, `limit`, and `offset`, do not apply, so an order is found whatever its status. Because the request has no `event` parameter, `event` and `market` in the response are nested objects.
+
+## Response
+
+Returns `200` with one limit order object. The fields are the same as in [List orders](/api-reference/orders/list#response).
+
+<ResponseField name="id" type="integer" required>
+  Unique order ID.
+</ResponseField>
+
+<ResponseField name="event" type="object" required>
+  The event as a nested object: `id`, `title`, `slug`, `status`, `is_wagerable`, and more.
+</ResponseField>
+
+<ResponseField name="market" type="object" required>
+  The market as a nested object: `id`, `title`, `price`, `long_label`, `short_label`, and more.
+</ResponseField>
+
+<ResponseField name="side" type="string" required>
+  Order side: `bid` (buy) or `ask` (sell).
+</ResponseField>
+
+<ResponseField name="position" type="string" required>
+  Position direction: `long` or `short`.
+</ResponseField>
+
+<ResponseField name="currency" type="string" required>
+  Currency used for the order: `USDC`, `USDT`, `USD`, or `OOM`.
+</ResponseField>
+
+<ResponseField name="price" type="number">
+  Limit price as a probability, from `0.01` to `0.99`.
+</ResponseField>
+
+<ResponseField name="shares" type="number" required>
+  Shares still open. On a finished order, read `shares_filled` and `shares_cancelled`.
+</ResponseField>
+
+<ResponseField name="shares_requested" type="number" required>
+  Shares the order was created with.
+</ResponseField>
+
+<ResponseField name="shares_filled" type="number" required>
+  Shares filled so far.
+</ResponseField>
+
+<ResponseField name="shares_cancelled" type="number" required>
+  The unfilled shares of an order that ended without filling fully. `0` while the order can still change.
+</ResponseField>
+
+<ResponseField name="average_price" type="number">
+  Average fill price. `null` before any fill.
+</ResponseField>
+
+<ResponseField name="proceeds" type="number">
+  Net cash of the fills where this order was the taker, after the fee. `null` if it has no taker fill.
+</ResponseField>
+
+<ResponseField name="time_in_force" type="string" required>
+  `gtc` or `ioc`.
+</ResponseField>
+
+<ResponseField name="post_only" type="boolean" required>
+  `true` if the order may only rest on the book.
+</ResponseField>
+
+<ResponseField name="status" type="string" required>
+  Current order status, as [List orders](/api-reference/orders/list) shows it for the same order: `open`, `processing`, `filled`, `partial_filled`, `partial_filled_cancelled`, `canceled`, or `expired`. An expired order reads `expired`.
+</ResponseField>
+
+<ResponseField name="expired_at" type="string">
+  ISO 8601 datetime at which the order expires. `null` if no expiration is set.
+</ResponseField>
+
+<ResponseField name="created" type="string" required>
+  ISO 8601 datetime when the order was created.
+</ResponseField>
+
+<ResponseField name="settlement_mode" type="string" required>
+  `onchain`, `ledger`, or empty.
+</ResponseField>
+
+<ResponseField name="settlement_status" type="string" required>
+  On-chain state: `ready`, `approval_pending`, `settling`, `settled`, `failed`, `none`, or empty. See [Settlement](/concepts/orders#settlement).
+</ResponseField>
+
+<ResponseField name="chain_id" type="integer">
+  Chain of an on-chain order, or `null`.
+</ResponseField>
+
+## Errors
+
+| Status | Code | Description |
+| --- | --- | --- |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. See [Errors](/errors). |
+| 404 | `not_found` | The order does not exist, is not yours, or is a market order. The same code covers an `id` that is not a number or is too large to be an order ID. Until Futuur enables this endpoint, every ID returns it. |
+| 405 | `method_not_allowed` | The request used `PUT`, `PATCH`, or `DELETE`. To cancel an order, use [Cancel order](/api-reference/orders/cancel). |
+
+This endpoint counts toward the general [rate limits](/rate-limits) only. It has no limit of its own.
+
+## Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/orders/10482/" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1796980000" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+response = requests.get(f"{BASE}/orders/10482/", headers=sign({}), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import { createHmac } from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const res = await fetch(`${BASE}/orders/10482/`, { headers: { ...sign() } });
+console.log(await res.json());
+```
+
+</CodeGroup>
+
+```json Sample response (200 OK), nested objects trimmed
+{
+  "id": 10482,
+  "event": {
+    "id": 873,
+    "title": "Will it rain in Lisbon on Friday?",
+    "slug": "will-it-rain-in-lisbon-on-friday",
+    "status": "open",
+    "is_wagerable": true,
+    "order_book_enabled": true
+  },
+  "market": {
+    "id": 3801,
+    "title": "Yes",
+    "long_label": "Yes",
+    "short_label": "No"
+  },
+  "price": 0.65,
+  "shares": 60.0,
+  "shares_requested": 100.0,
+  "shares_filled": 40.0,
+  "shares_cancelled": 0.0,
+  "currency": "OOM",
+  "side": "bid",
+  "position": "long",
+  "expired_at": "2027-01-10T00:00:00Z",
+  "status": "open",
+  "created": "2026-12-11T08:22:10Z",
+  "time_in_force": "gtc",
+  "post_only": false,
+  "average_price": 0.65,
+  "proceeds": null,
+  "settlement_mode": "onchain",
+  "settlement_status": "settled",
+  "chain_id": 8453
+}
+```
+
+## Related
+
+- [List orders](/api-reference/orders/list): read many orders, with filters
+- [Order fills](/api-reference/orders/fills): every fill of one order
+- [Cancel order](/api-reference/orders/cancel): cancel an open order

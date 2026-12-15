@@ -48,7 +48,7 @@ Notes:
 - The event does not exist before it appears, and a window can be skipped if its event could not be opened in time. Do not assume an event for every window. Look for the event with `bet_end_date` still in the future.
 - The window start is in the past when the event appears. `bet_start_date` reports the window start, not the moment trading opened.
 - A bot should treat an event as tradable only while `is_wagerable` is `true`.
-- Futuur is adding events that are created before their window starts. See [Coming soon](/coming-soon).
+- Futuur is adding events that are created before their window starts. See [List upcoming windows](#list-upcoming-windows).
 
 ## Identify an event
 
@@ -102,6 +102,29 @@ if current:
 ```
 
 The events list needs no authentication. Place orders as usual: see [Placing a bet](/guides/placing-a-bet) and [Orders](/concepts/orders).
+
+## List upcoming windows
+
+Futuur can create the next windows of a series before they start. `GET /events/?upcoming=true` lists them, and nothing else lists them: the default list holds only events whose `bet_start_date` has passed.
+
+```bash
+# The upcoming hourly Bitcoin windows
+GET https://api.futuur.com/v2.0/events/?upcoming=true&category_slug=bitcoin-hourly
+```
+
+An upcoming window is an event with these traits:
+
+- Its `status` is `paused` and its `bet_start_date` is in the future.
+- `is_wagerable` is `false`, so it takes no orders.
+- `event_extra_data.price_pending` is `true`, because the price to beat is set when the window starts.
+
+The list is sorted by `bet_start_date`, soonest first, and `ordering` is ignored. The other filters, such as `category_slug` and `currency_mode`, still apply. See the [`upcoming` parameter](/api-reference/events/list#filters).
+
+<Note>
+  The list is empty until Futuur enables upcoming windows, and today it is empty. Do not build a bot that needs it. Keep finding the open event as in [Find the open event](#find-the-open-event).
+</Note>
+
+When a window starts, its event gets the price to beat and opens. A window that never gets its price is cancelled.
 
 ## Resolution
 

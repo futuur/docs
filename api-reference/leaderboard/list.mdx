@@ -6,10 +6,6 @@ description: "Rank traders by play money net earnings over a day, week, month, a
 
 Retrieve the public leaderboard: traders ranked by net earnings on play money, best first. Filter it by time frame, by category, by tag, or by calendar month. Results are paginated.
 
-<Note>
-  This endpoint is live. It is not yet listed in the OpenAPI schema.
-</Note>
-
 ## Authentication
 
 <Note>
@@ -30,19 +26,19 @@ Retrieve the public leaderboard: traders ranked by net earnings on play money, b
   | `lm` | The previous calendar month, in UTC. Add `year` and `month` to pick another month |
   | `sp` | A fixed-period competition. Needs `category` or `tag` of a competition, see [Find a board](#find-a-board). Without a matching competition the list is empty |
 
-  Rolling windows (`d`, `w`, `m`) are computed from the last 24 hours, 7 days, and 30 days, not from calendar days, weeks, or months. Any other value returns `400` with code `invalid_choice`.
+  Rolling windows (`d`, `w`, `m`) are computed from the last 24 hours, 7 days, and 30 days, not from calendar days, weeks, or months. A value that is not in this table does not return an error: the list is empty.
 </ParamField>
 
 <ParamField query="currency_mode" type="string" default="play_money">
-  `play_money` or `real_money`. The API accepts both, but the leaderboard ranks play money only today. `real_money` returns the same ranking as `play_money`. Any other value returns `400` with code `invalid_choice`.
+  `play_money` or `real_money`. The leaderboard ranks play money only, so the parameter changes nothing: `real_money` returns the same ranking as `play_money`. Any other value does not return an error: the list is empty.
 </ParamField>
 
 <ParamField query="category" type="integer">
-  ID of a category that has its own board. The board covers the category and its descendants. Use a category that has `in_leaderboard` set to `true` in [`GET /categories/`](/api-reference/categories/list). A category without a board returns an empty list. Do not send it together with `tag`: `category` wins.
+  ID of a category that has its own board. The board covers the category and its descendants. Use a category that has `in_leaderboard` set to `true` in [`GET /categories/`](/api-reference/categories/list). A category without a board returns an empty list. An ID that matches no category returns `404` with code `not_found`, unless `time_frame` is `sp`, which returns an empty list. Do not send it together with `tag`: `category` wins.
 </ParamField>
 
 <ParamField query="tag" type="integer">
-  ID of a tag that has its own board. Tag boards are usually competitions, so combine it with `time_frame=sp`. A tag without a board returns an empty list.
+  ID of a tag that has its own board. Tag boards are usually competitions, so combine it with `time_frame=sp`. A tag without a board returns an empty list. An ID that matches no tag returns `404` with code `not_found`, unless `time_frame` is `sp`, which returns an empty list.
 </ParamField>
 
 <ParamField query="year" type="integer">
@@ -164,8 +160,10 @@ The response uses the standard [pagination envelope](/api-conventions#pagination
 
 | Status | Code | Cause |
 |---|---|---|
-| 400 | `invalid_choice` | `time_frame` or `currency_mode` is not an allowed value. The `attr` names the parameter |
+| 404 | `not_found` | `category` or `tag` is an ID that matches no category or tag, and `time_frame` is not `sp`. The body has the standard error shape, with `attr` set to `null` |
 | 503 | `site_maintenance` | Futuur is in maintenance. See [Errors](/errors) and [`GET /trading-status/`](/api-reference/trading-status) |
+
+This endpoint does not return `400` for a bad parameter. When a parameter value is not valid, for example an unknown `time_frame` or a `year` that is not a number, the list is empty.
 
 <RequestExample>
 

@@ -12,7 +12,7 @@ Each section below says what the feature will let an API user do and what to pre
 
 ## Real money on chain
 
-Real money (`USDC`) orders will settle on chain on Base, like play money (`OOM`) does from 14 December 2026. You will fund and withdraw `USDC` through your Safe, and your wallet will sign `USDC` orders. Play money goes first, so `OOM` is on chain while `USDC`, `USDT`, and `USD` still settle on the Futuur ledger. A signed `USDC` order is already accepted today and the API ignores the signature, so build one signing flow for both currencies. [Move a bot to signed orders](/guides/move-bot-to-signed-orders) has complete examples. See [On-chain trading](/concepts/on-chain-trading) and [Currencies](/concepts/currencies).
+Real money (`USDC`) orders will settle on chain on Base, like play money (`OOM`) has done since the 14 December 2026 cutover. You will fund and withdraw `USDC` through your Safe, and your wallet will sign `USDC` orders. Play money goes first, so `OOM` is on chain while `USDC`, `USDT`, and `USD` still settle on the Futuur ledger. A signed `USDC` order is already accepted today and the API ignores the signature, so build one signing flow for both currencies. [Move a bot to signed orders](/guides/move-bot-to-signed-orders) has complete examples. See [On-chain trading](/concepts/on-chain-trading) and [Currencies](/concepts/currencies).
 
 ## Conditional tokens: split, merge, and redeem
 
@@ -46,9 +46,21 @@ For some events, a result will be proposed and held for a challenge window befor
 
 Today an order past its `expired_at` stops matching, but it can keep reading `open` until you cancel it, and it then reads `expired`. Futuur will end such an order as `expired` at `expired_at`. The `expired` status and the `status=expired` filter already exist. Prepare by treating `expired` as a final status and by not relying on an order that is past its expiry. See [Orders](/concepts/orders#expiration).
 
-## API keys of a deactivated account
+## Read one order by ID
 
-When an account is deactivated, its HMAC API keys will stop working and its sign-in tokens will be deleted. Reactivating the account will not bring them back. The owner will have to sign in and create a new key. Prepare by alerting on `401` responses in your bot and by keeping the key rotation steps in [Get your API keys](/guides/get-api-keys) at hand.
+`GET /orders/{id}/` will return one of your own orders in any status, with the same body as its row in the list. It is in the OpenAPI schema, but it is not enabled yet: it answers `404` for every ID. Until then, find the order with [List orders](/api-reference/orders/list). See [Retrieve order](/api-reference/orders/retrieve).
+
+## Rate-limit headers
+
+Futuur will send `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` on the responses to your HMAC-signed requests. They are not sent yet.
+
+- **Which requests.** A request signed with HMAC that the account-wide [rate limits](/rate-limits) count. They appear on the responses to those requests, including the `200` and the `429`. A request that is not signed with HMAC carries none of them.
+- **Which limit.** A request can count against both the per-minute and the per-day account-wide limit. The three headers describe the one of the two with the fewest requests left. On a tie, the per-minute limit.
+- `X-RateLimit-Limit` is the number of requests the window allows.
+- `X-RateLimit-Remaining` is the number of requests left in the window. It never goes below `0`.
+- `X-RateLimit-Reset` is the end of the window as Unix time in whole seconds, UTC.
+
+`Retry-After` on a `429` does not change. A browser script will be able to read the three headers, which it cannot do for `Retry-After`. Prepare by reading the headers when they are present and by keeping your own back-off when they are not. See [Rate limits](/rate-limits).
 
 ## Play money only for some imported events
 

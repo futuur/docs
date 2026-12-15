@@ -5,7 +5,7 @@ description: 'Retrieve a paginated list of your limit orders, with optional filt
 
 Retrieve a list of limit orders associated with your account. By default, only `open` orders are returned. Use the query parameters to filter by market, event, currency mode, status, or order side.
 
-This is also how you read one order: there is no `GET /orders/{id}/` endpoint. Filter by `market` and `status`, find the order by `id`, and read `shares_filled`, `average_price`, and `proceeds`. For each fill of an order, use [Order fills](/api-reference/orders/fills).
+This is also how you read one order today: [Retrieve order](/api-reference/orders/retrieve) (`GET /orders/{id}/`) is not enabled yet. Filter by `market` and `status`, find the order by `id`, and read `shares_filled`, `average_price`, and `proceeds`. For each fill of an order, use [Order fills](/api-reference/orders/fills).
 
 ## Endpoint
 

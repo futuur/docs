@@ -5,6 +5,27 @@ description: "Dated changes to the Futuur API, the realtime WebSocket feed, and 
 
 Entries are labelled **API** for REST changes, **WebSocket** for changes to channels, event names, and payloads, and **Docs** for documentation-only changes. An entry describes the state on its date: a later entry can replace it. Features that are not live yet are listed on [Coming soon](/coming-soon).
 
+<Update label="2026-12-15" description="Play money is on chain; weekly check against the backend" tags={["API", "Docs", "On-chain"]}>
+  Play money (`OOM`) has settled on chain on Base (chain ID `8453`) since the 14 December 2026 cutover. Trading reopened on 15 December at about 02:28 UTC. The pages that spoke of 14 December as a future date now describe the present.
+
+  - Every `OOM` create needs a wallet signature. An unsigned `OOM` create returns `400` with `order_intent_signature_required`. A signature that cannot be read returns `400` with `order_intent_signature_malformed`.
+  - Real money (`USDC`) is unchanged. Its date will be announced.
+
+  API changes from the last week:
+
+  - New page: [Retrieve category](/api-reference/categories/retrieve) for `GET /categories/{id}/`.
+  - `GET /events/`: a `categories` filter whose IDs match no category now returns an empty list. It used to return the whole list. The new `upcoming=true` filter is accepted and returns an empty list until Futuur enables upcoming crypto Up/Down windows.
+  - `GET /leaderboard/`: an unknown `category` or `tag` ID returns `404`. An unknown `time_frame` returns an empty list, not `400`.
+  - `GET /orders/{id}/fills/`: an ID that is not a whole number returns `404`.
+  - The HMAC keys of a deactivated account stop working at once and do not come back when the account is reactivated. See [Authentication](/authentication#keys-of-an-account-that-is-not-active).
+  - `next` and `previous` pagination links always use `https`.
+  - Send the HMAC `Timestamp` as integer Unix seconds.
+
+  Not live yet, see [Coming soon](/coming-soon): [Retrieve order](/api-reference/orders/retrieve) (`GET /orders/{id}/`) and the `X-RateLimit-*` response headers.
+
+  Docs corrections: the portfolio pages list every response field and show the real shape of a `400`, and the reference pages for categories, tags, leaderboard, portfolio, and trading status no longer say that the OpenAPI schema does not list them.
+</Update>
+
 <Update label="2026-12-12" description="Play money on chain starts on 14 December" tags={["Docs", "On-chain"]}>
   Corrected the date in these docs. Play money (`OOM`) moves on chain on Monday 14 December 2026. Earlier pages and entries said 11 December.
 

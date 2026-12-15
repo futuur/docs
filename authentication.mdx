@@ -29,7 +29,7 @@ Every authenticated request must include these three headers. Reads of public da
 | Header | Value |
 |--------|-------|
 | `Key` | Your public key |
-| `Timestamp` | Current Unix timestamp in seconds (UTC epoch, for example `int(time.time())`) |
+| `Timestamp` | Current Unix time as an integer number of seconds (UTC epoch, for example `str(int(time.time()))`) |
 | `HMAC` | SHA-512 hexdigest of the signed parameter string |
 
 ## Signing process
@@ -80,7 +80,9 @@ Form-encoded bodies and query strings are always strings and are signed exactly 
 
 ### Timestamp window
 
-`Timestamp` must be an integer Unix time in seconds, within **300 seconds** of the server clock in either direction. Keep your clock synchronized (NTP) and sign every request fresh.
+Send `Timestamp` as an integer Unix time in seconds, for example `1712500000`. Do not send a float such as `1712500000.5`, a millisecond value, or an ISO 8601 string.
+
+When Futuur checks the timestamp, a value that is not an integer, or that is more than **300 seconds** from the server clock in either direction, is refused with `401`. The check is not on in every environment yet, so a clock that is off can work today and fail later. Keep your clock synchronized (NTP) and sign every request fresh.
 
 ## Code examples
 
@@ -213,15 +215,21 @@ Every HMAC failure returns the same status and code. The API does not tell you w
 
 | Cause | What to check |
 |-------|---------------|
-| Unknown or deactivated public key | The `Key` header. Creating a new pair in **Settings** deactivates the old one. |
+| Unknown or deactivated public key, or a key whose account is not active | The `Key` header. Creating a new pair in **Settings** deactivates the old one. See [Keys of an account that is not active](#keys-of-an-account-that-is-not-active) |
 | Signature mismatch | Sort order, `+` for spaces, `True` / `False` / `None`, a number the server parsed differently from your literal, a parameter you sent but did not sign, or the wrong private key. |
-| `Timestamp` missing or not an integer | Send Unix seconds as digits. `detail` reads `Invalid or missing request timestamp.` |
-| `Timestamp` more than 300 seconds off | Synchronize your clock. `detail` reads `Request timestamp is outside the allowed window.` |
+| `Timestamp` missing or not an integer, when the timestamp check is on | Send Unix seconds as digits, not a float. `detail` reads `Invalid or missing request timestamp.` |
+| `Timestamp` more than 300 seconds off, when the timestamp check is on | Synchronize your clock. `detail` reads `Request timestamp is outside the allowed window.` |
 
 Two cases look different:
 
 - If the `HMAC` or `Key` header is missing, the request is treated as unauthenticated. Protected endpoints answer `401` with code `not_authenticated`.
 - After 300 failed HMAC attempts within a minute from one IP address, further attempts get `429` with code `throttled` and `Retry-After: 60`. See [Rate limits](/rate-limits).
+
+### Keys of an account that is not active
+
+When an account is deactivated, its HMAC keys stop working at once. A request signed with one of them gets the same `401` with code `authentication_failed` as any other HMAC failure. Its sign-in tokens are deleted too.
+
+Reactivating the account does not bring the keys back. The owner has to sign in and create a new key pair in **Settings** → **API keys**. See [Get your API keys](/guides/get-api-keys).
 
 See [Errors](/errors) for the response format and the full list of codes.
 

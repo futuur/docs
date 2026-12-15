@@ -6,10 +6,6 @@ description: "List the tags that are on open events, ranked by recent trading vo
 
 List the tags that are attached to open events. Tags are free-form labels such as `bitcoin` or `us-election`. An event can have several tags. Use a tag slug with [`GET /events/`](/api-reference/events/list) to list the events that carry it. By default the most traded tags come first.
 
-<Note>
-  This endpoint is live. It is not yet listed in the OpenAPI schema.
-</Note>
-
 ## Authentication
 
 <Note>
@@ -27,7 +23,7 @@ List the tags that are attached to open events. Tags are free-form labels such a
 </ParamField>
 
 <ParamField query="ordering" type="string">
-  Sort field: `name`, `-name`, `created_on`, or `-created_on`. Prefix a field with `-` for descending order. Without `ordering`, tags are sorted by `volume_7d`, highest first. A value that is not in the list is ignored and the default order applies.
+  Comma-separated sort fields: `name` or `created_on`. Prefix a field with `-` for descending order, for example `-created_on`. Without `ordering`, tags are sorted by `volume_7d`, highest first. A field that is not in the list is ignored. If none is valid, the default order applies.
 </ParamField>
 
 <ParamField query="limit" type="integer">

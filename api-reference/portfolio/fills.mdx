@@ -47,7 +47,7 @@ GET https://api.futuur.com/v2.0/portfolio/fills/
 
 | Status | Code | When |
 | --- | --- | --- |
-| 400 | `invalid`, `invalid_choice` | `currency`, `side`, or `role` is unknown, or `offset` is above 10000. The body names the field, for example `{"currency": "Unknown currency."}`. |
+| 400 | `invalid` | `currency`, `side`, or `role` is unknown, or `offset` is above 10000. `attr` names the field and `detail` says why, for example `Unknown currency.` for `currency`. |
 | 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
 | 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
 

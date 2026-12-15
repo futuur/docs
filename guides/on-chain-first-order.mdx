@@ -298,6 +298,7 @@ Canceling needs HMAC only, with no wallet signature. This applies to [single can
 | Symptom | Cause |
 |---|---|
 | `order_intent_signature_required` | An `OOM` create without a signature. Message: `order_intent_signature is required for on-chain limit orders.` |
+| `order_intent_signature_malformed` | The signature cannot be read as a 65-byte hex signature (`r`, `s`, `v`). Message: `order_intent_signature is malformed: send the 65-byte signature (r, s, v) as a 0x-prefixed hex string.` |
 | `price_required` | A market order. Send a price with `time_in_force: "ioc"` |
 | `order_intent_nonce_stale` | Another order used that nonce first. Fetch a new signing context and sign again |
 | `order_intent_nonce_not_issued` | You sent a nonce above the Safe's next nonce. The message names the next nonce |

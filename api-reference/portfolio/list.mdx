@@ -11,7 +11,7 @@ Return your own positions (wagers) with filters. Each item has the fields of a [
 GET https://api.futuur.com/v2.0/portfolio/
 ```
 
-Use `GET https://api.futuur.com/v2.0/portfolio/{id}/` to read one of your positions.
+To read one position by its ID, use [Retrieve wager](/api-reference/wagers/retrieve).
 
 ## Authentication
 
@@ -22,7 +22,7 @@ Use `GET https://api.futuur.com/v2.0/portfolio/{id}/` to read one of your positi
 ## Parameters
 
 <ParamField query="currency_mode" type="string">
-  `play_money` or `real_money`.
+  `play_money` or `real_money`. Without it, the list holds both.
 </ParamField>
 
 <ParamField query="currencies" type="string">
@@ -31,6 +31,14 @@ Use `GET https://api.futuur.com/v2.0/portfolio/{id}/` to read one of your positi
 
 <ParamField query="event" type="integer">
   Positions of one event.
+</ParamField>
+
+<ParamField query="active" type="boolean">
+  Deprecated. Use `status`. When `true`, keeps positions with status `purchased`.
+</ParamField>
+
+<ParamField query="past_bets" type="boolean">
+  Deprecated. Use `status`. When `true`, keeps positions with status `won`, `lost`, `sold`, or `disabled`.
 </ParamField>
 
 <ParamField query="status_group" type="string">
@@ -46,15 +54,15 @@ Use `GET https://api.futuur.com/v2.0/portfolio/{id}/` to read one of your positi
 </ParamField>
 
 <ParamField query="search" type="string">
-  Matches event and market titles. Maximum 100 characters.
+  Matches event and market titles, in your language. Maximum 100 characters.
 </ParamField>
 
 <ParamField query="live" type="boolean">
-  When `true`, positions on open events that are live or start within 24 hours.
+  When `true`, keeps positions on open events that start within 24 hours or have started, and have not ended.
 </ParamField>
 
 <ParamField query="ordering" type="string">
-  `created_on`, `last_purchase`, `recently_bet`, `last_update`, `bet_end_date`, `question` (event title), `profit`, `shares`, `amount_on_win`, `active_purchases_amount`, or `last_sell_amount`. `recently_bet` is the same as `last_purchase`. `profit` sorts by `shares_in_canonical`, the size of the position, not by profit made. Prefix with `-` for descending order. Newest purchase comes first by default.
+  Allowed keys: `created_on`, `last_purchase`, `recently_bet`, `last_update`, `bet_end_date`, `question` (event title), `profit`, `shares`, `amount_on_win`, `active_purchases_amount`, or `last_sell_amount`. `recently_bet` is the same as `last_purchase`. `profit` sorts by `shares_in_canonical`, the size of the position, not by profit made. Send several keys separated by commas. Prefix a key with `-` for descending order. A key that is not in this list is ignored. Newest purchase comes first by default.
 </ParamField>
 
 <ParamField query="limit" type="integer" default="20">
@@ -67,14 +75,112 @@ Use `GET https://api.futuur.com/v2.0/portfolio/{id}/` to read one of your positi
 
 ## Response
 
-Returns `pagination` and `results`. In addition to the [wager fields](/api-reference/wagers/list), each result has:
+Returns `pagination` and `results`. Each result is one of your positions: the same object as in [List wagers](/api-reference/wagers/list), plus `sellable_shares` and `category`.
 
-<ResponseField name="sellable_shares" type="number" required>
-  Shares you can sell now. It is the shares you hold, minus shares in your open or processing asks, minus sold shares whose match has not settled yet. `shares` only drops when a sale settles, a few seconds after the fill.
+<ResponseField name="pagination" type="object" required>
+  Page details: `total`, `next`, `previous`, `page_size`, and `offset`. `next` and `previous` are URLs or `null`. Page until `next` is `null`.
 </ResponseField>
 
-<ResponseField name="category" type="object" required>
-  Category of the event: `id`, `title`, and `slug`.
+<ResponseField name="results" type="array" required>
+  Array of position objects.
+  <Expandable title="Position object properties">
+    <ResponseField name="id" type="integer" required>
+      Unique position ID.
+    </ResponseField>
+    <ResponseField name="status" type="string" required>
+      Position status: `purchased`, `sold`, `won`, `lost`, `cancelled`, `disabled`, or `converted`.
+    </ResponseField>
+    <ResponseField name="status_display" type="string" required>
+      Human-readable status label.
+    </ResponseField>
+    <ResponseField name="user" type="object" required>
+      Your own account: `id`, `username`, `picture`, and `has_custom_picture`.
+    </ResponseField>
+    <ResponseField name="event" type="object" required>
+      The event: `id`, `title`, `slug`, `status`, `is_wagerable`, `resolve_date`, `bet_end_date`, and more.
+    </ResponseField>
+    <ResponseField name="market" type="object" required>
+      The market: `id`, `title`, `price`, `status`, and more.
+    </ResponseField>
+    <ResponseField name="position" type="string" required>
+      Position direction: `long` (in favor of the market) or `short` (against).
+    </ResponseField>
+    <ResponseField name="position_display" type="string" required>
+      Human-readable position label.
+    </ResponseField>
+    <ResponseField name="currency" type="string">
+      Currency code of the position, for example `OOM` or `USDC`.
+    </ResponseField>
+    <ResponseField name="shares" type="number" required>
+      Consolidated shares held in this position.
+    </ResponseField>
+    <ResponseField name="shares_in_canonical" type="number" required>
+      Consolidated shares expressed in the event's canonical currency.
+    </ResponseField>
+    <ResponseField name="sellable_shares" type="number" required>
+      Shares you can sell now. It is the shares you hold, minus shares in your open or processing asks, minus sold shares whose match has not settled yet. `shares` only drops when a sale settles, a few seconds after the fill.
+    </ResponseField>
+    <ResponseField name="total_amount" type="number" required>
+      Net amount paid for the position: purchases minus what sales returned. Negative if you have taken out more than you paid.
+    </ResponseField>
+    <ResponseField name="roi" type="number | null" required>
+      Return on investment: what you got from sales plus what the position would earn, minus what you paid, divided by what you paid. `null` on order book events.
+    </ResponseField>
+    <ResponseField name="earnings" type="number | null" required>
+      Amount earned or lost on the position. For a position you still hold, it is what you would gain or lose by selling. `null` on order book events.
+    </ResponseField>
+    <ResponseField name="current_profit" type="number" required>
+      `amount_on_sell` minus `total_amount`. `0` when there is nothing to sell.
+    </ResponseField>
+    <ResponseField name="last_profit" type="number | null">
+      Profit of the last sale or of the resolution. `null` if neither happened.
+    </ResponseField>
+    <ResponseField name="last_sell_amount" type="number | null">
+      Amount of the last sale. Always positive when set.
+    </ResponseField>
+    <ResponseField name="last_purchase" type="string" required>
+      ISO 8601 datetime of the most recent purchase.
+    </ResponseField>
+    <ResponseField name="last_update" type="string" required>
+      ISO 8601 datetime of the most recent change to the position.
+    </ResponseField>
+    <ResponseField name="last_action" type="object">
+      The most recent action on the position: `action`, `shares`, `price`, `amount`, `currency`, and `created`.
+    </ResponseField>
+    <ResponseField name="actions_count" type="integer | null">
+      Number of actions you triggered on this position (purchases and sales).
+    </ResponseField>
+    <ResponseField name="active_purchases" type="array">
+      The purchases that make up the open position, oldest first. Each entry has `action`, `shares`, `price`, `amount`, `currency`, and `created`.
+    </ResponseField>
+    <ResponseField name="active_purchases_amount" type="number" required>
+      Amount from the active purchases of this position.
+    </ResponseField>
+    <ResponseField name="purchases_amount" type="number | null">
+      Cost basis of the open position, based on purchases and adjusted by partial sales.
+    </ResponseField>
+    <ResponseField name="amount_on_sell" type="number" required>
+      Estimated amount if you sell the position now.
+    </ResponseField>
+    <ResponseField name="amount_on_win" type="number" required>
+      Payout if the position wins.
+    </ResponseField>
+    <ResponseField name="claim_status" type="string | null" required>
+      Only for your `won` or `cancelled` positions on events that settle with conditional tokens, which are Coming soon: `claimable`, `claiming`, or `claimed`. `null` otherwise, so `null` today. See [Conditional tokens](/concepts/conditional-tokens).
+    </ResponseField>
+    <ResponseField name="payout_status" type="string | null" required>
+      For your `won` or `cancelled` positions that are paid from the Pool to your Safe: `pending` (owed, not sent yet: the payout waits for the Pool and is sent automatically), `sending` (sent, waiting for the chain), or `paid`. `null` when the position has no Pool payout.
+    </ResponseField>
+    <ResponseField name="payout_tx_hash" type="string | null" required>
+      Transaction of the Pool payout to your Safe, once `payout_status` is `sending` or `paid`. `null` otherwise.
+    </ResponseField>
+    <ResponseField name="payout_amount" type="number | null" required>
+      Amount the Pool owes or paid to your Safe for this position. `null` without a Pool payout.
+    </ResponseField>
+    <ResponseField name="category" type="object" required>
+      Category of the event: `id`, `title`, and `slug`.
+    </ResponseField>
+  </Expandable>
 </ResponseField>
 
 ## Errors
