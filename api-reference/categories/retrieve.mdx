@@ -1,0 +1,224 @@
+---
+title: "Retrieve category"
+api: 'GET /categories/{id}/'
+description: "Get one category by ID with its parent, its child categories, and the metadata the website uses for its page."
+---
+
+Retrieve one category by its numeric ID. The response has every field of a [category in the list](/api-reference/categories/list), plus the parent category, the child categories, and the SEO metadata. Use a category ID with [`GET /events/`](/api-reference/events/list) to list the events in it.
+
+Unlike the list, this endpoint also returns an active category that has no open events.
+
+## Authentication
+
+<Note>
+  This endpoint does not require authentication. Do not send HMAC headers.
+</Note>
+
+## Parameters
+
+<ParamField path="id" type="integer" required>
+  The category ID. Slugs are not accepted. An unknown ID, or the ID of a category that is not active, returns `404` with code `not_found`.
+</ParamField>
+
+<ParamField query="currency_mode" type="string">
+  `play_money` or `real_money`. With either value, `open_events_count` is the number of events [`GET /events/`](/api-reference/events/list) would show for that mode, and it is cached for up to 60 seconds. With `real_money`, the count leaves out events that are closed to the country of your request. Futuur reads the country from your IP address.
+
+  Without it, `open_events_count` is the stored play money count. The same parameter filters `children` to the child categories that have open events in that mode. A value that is not one of the two is ignored.
+</ParamField>
+
+## Response
+
+<ResponseField name="id" type="integer" required>
+  Unique category identifier. Pass it in the `categories` filter of `GET /events/`.
+</ResponseField>
+
+<ResponseField name="title" type="string" required>
+  Display name of the category.
+</ResponseField>
+
+<ResponseField name="slug" type="string" required>
+  URL-safe name. Pass it in the `category_slug` filter of `GET /events/`.
+</ResponseField>
+
+<ResponseField name="parent" type="object | null" required>
+  The parent category, or `null` for a root category. In the list this field is only the parent ID.
+  <Expandable title="Parent properties">
+    <ResponseField name="id" type="integer" required>
+      Parent category ID.
+    </ResponseField>
+    <ResponseField name="title" type="string" required>
+      Display name of the parent.
+    </ResponseField>
+    <ResponseField name="slug" type="string" required>
+      URL-safe name of the parent.
+    </ResponseField>
+    <ResponseField name="parent" type="integer | null" required>
+      ID of the grandparent, or `null` when the parent is a root category.
+    </ResponseField>
+    <ResponseField name="in_leaderboard" type="boolean" required>
+      `true` when the parent has its own [leaderboard](/api-reference/leaderboard/list).
+    </ResponseField>
+    <ResponseField name="icon" type="string | null" required>
+      Absolute URL of the parent icon, or `null` when it has none.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="in_leaderboard" type="boolean" required>
+  `true` when the category has its own [leaderboard](/api-reference/leaderboard/list). Use its `id` as `category` there.
+</ResponseField>
+
+<ResponseField name="icon" type="string | null" required>
+  Absolute URL of the category icon, or `null` when it has none.
+</ResponseField>
+
+<ResponseField name="tree" type="array" required>
+  The path from the root category down to this category, including the category itself. Each item has `id`, `title`, `slug`, `parent`, `in_leaderboard`, and `icon`. The last item is the category itself.
+</ResponseField>
+
+<ResponseField name="volume_play_money" type="number" required>
+  Total play money volume traded on the events of this category. `0` when there is none. It counts the category's own events, so a parent category can show `0` while its children show volume.
+</ResponseField>
+
+<ResponseField name="volume_real_money" type="number" required>
+  Total real money volume traded on the events of this category. `0` when there is none. The same rule as `volume_play_money` applies.
+</ResponseField>
+
+<ResponseField name="open_events_count" type="integer" required>
+  Number of open events in the category, for the `currency_mode` you sent. See the `currency_mode` parameter for how it is counted.
+</ResponseField>
+
+<ResponseField name="children" type="array" required>
+  The direct child categories that have open events in the `currency_mode` you sent, or in either mode when you send none. Each item has `id`, `title`, `slug`, `parent`, `in_leaderboard`, and `icon`. Empty for a category without such children.
+</ResponseField>
+
+<ResponseField name="has_children" type="boolean" required>
+  `true` when the category has any child category in the tree, even if none has an open event. Then `children` can still be empty.
+</ResponseField>
+
+<ResponseField name="seo" type="object" required>
+  Metadata the website uses for the category page.
+  <Expandable title="SEO properties">
+    <ResponseField name="seo_title_en" type="string" required>
+      Page title in English. It always holds text: a default built from the category title when none is set.
+    </ResponseField>
+    <ResponseField name="seo_title_pt_br" type="string" required>
+      Page title in Brazilian Portuguese. A default when none is set.
+    </ResponseField>
+    <ResponseField name="seo_description_en" type="string" required>
+      Page description in English. A default when none is set.
+    </ResponseField>
+    <ResponseField name="seo_description_pt_br" type="string" required>
+      Page description in Brazilian Portuguese. A default when none is set.
+    </ResponseField>
+    <ResponseField name="seo_image" type="string | null" required>
+      Absolute URL of the page image. When the category has none, it is the image of the closest ancestor that has one, or `null`.
+    </ResponseField>
+    <ResponseField name="seo_image_alt_en" type="string | null" required>
+      Alternative text of `seo_image` in English, or `null`.
+    </ResponseField>
+    <ResponseField name="seo_image_alt_pt_br" type="string | null" required>
+      Alternative text of `seo_image` in Brazilian Portuguese, or `null`.
+    </ResponseField>
+    <ResponseField name="share_thumbnail" type="string | null" required>
+      Absolute URL of the share image of the category (photo, title, and description), for `og:image`. `null` when none is set up.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 404 | `not_found` | No active category has this ID, or the ID is not a number. |
+| 503 | `site_maintenance` | Futuur is in maintenance. See [Errors](/errors) and [`GET /trading-status/`](/api-reference/trading-status). |
+
+<RequestExample>
+
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/categories/99/" \
+  --data-urlencode "currency_mode=real_money"
+```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/categories/99/",
+    params={"currency_mode": "real_money"},
+    timeout=30,
+)
+response.raise_for_status()
+category = response.json()
+
+path = " > ".join(item["title"] for item in category["tree"])
+print(path, category["open_events_count"])
+for child in category["children"]:
+    print(child["id"], child["title"])
+```
+
+```javascript JavaScript
+const params = new URLSearchParams({ currency_mode: "real_money" });
+
+const res = await fetch(`https://api.futuur.com/v2.0/categories/99/?${params}`);
+if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+const category = await res.json();
+const path = category.tree.map((item) => item.title).join(" > ");
+console.log(path, category.open_events_count);
+for (const child of category.children) {
+  console.log(child.id, child.title);
+}
+```
+
+</RequestExample>
+
+<ResponseExample>
+
+```json Sample response (trimmed)
+{
+  "id": 99,
+  "title": "USA",
+  "slug": "usa",
+  "parent": {
+    "id": 98,
+    "title": "Politics",
+    "slug": "politics",
+    "parent": null,
+    "in_leaderboard": true,
+    "icon": null
+  },
+  "in_leaderboard": false,
+  "icon": null,
+  "tree": [
+    {"id": 98, "title": "Politics", "slug": "politics", "parent": null, "in_leaderboard": true, "icon": null},
+    {"id": 99, "title": "USA", "slug": "usa", "parent": 98, "in_leaderboard": false, "icon": null}
+  ],
+  "volume_play_money": 0,
+  "volume_real_money": 0,
+  "open_events_count": 54,
+  "children": [
+    {"id": 3611, "title": "2028 Elections", "slug": "2028-elections", "parent": 99, "in_leaderboard": false, "icon": null},
+    {"id": 114, "title": "Congress", "slug": "congress", "parent": 99, "in_leaderboard": false, "icon": null}
+  ],
+  "seo": {
+    "seo_title_en": "USA Forecasts and Predictions | Futuur",
+    "seo_title_pt_br": "Previsões para EUA | Futuur",
+    "seo_description_en": "Find the most accurate and up-to-date forecasts on Futuur. Better predictions, driven by the wisdom of the crowd.",
+    "seo_description_pt_br": "Encontre as previsões mais precisas e atualizadas no Futuur. As melhores previsões, impulsionadas pela inteligência coletiva.",
+    "seo_image": null,
+    "seo_image_alt_en": null,
+    "seo_image_alt_pt_br": null,
+    "share_thumbnail": "https://futuur-media-production.s3.amazonaws.com/category_screenshots/99.jpg"
+  },
+  "has_children": true
+}
+```
+
+</ResponseExample>
+
+## Related
+
+- [List categories](/api-reference/categories/list): the flat list of categories that have open events
+- [List events](/api-reference/events/list): filter events with `categories` or `category_slug`
+- [Leaderboard](/api-reference/leaderboard/list): rank traders inside a category that has `in_leaderboard` set

@@ -3,14 +3,14 @@ title: "Batch create orders"
 description: "Submit between 1 and 20 limit orders in a single request."
 ---
 
-Create multiple limit orders in a single API call. Each item in the `orders` array is validated and matched independently — partial failures do not block successful orders in the same batch.
+Create multiple limit orders in a single API call. Each item in the `orders` array is validated and matched independently. A failure on one item does not block the other orders in the same batch.
 
 <Warning>
-  **On-chain currencies (`OOM`, `USDC`) on the phase-one preview host.** An on-chain order is only accepted with its own signed `LimitOrderIntent`, and the per-Safe nonce allows one order per signature. An item without a valid intent fails. Hosts that do not read the intent fields on batch items reject every on-chain item. The supported way to quote is a loop over [`POST /orders/`](/api-reference/orders/create): signing context → sign → create, one order at a time. See [Quote with a per-order loop](#quote-with-a-per-order-loop).
+  **Play money (`OOM`) items need a signature.** Each `OOM` item carries its own signed `LimitOrderIntent` fields. An `OOM` item without a valid signature fails. The nonce is one counter per Safe, so we recommend a loop over [`POST /orders/`](/api-reference/orders/create) instead: signing context → sign → create, one order at a time. See [Quote with a per-order loop](#quote-with-a-per-order-loop). `USDC`, `USDT`, and `USD` items need HMAC only.
 </Warning>
 
 <Warning>
-  **This endpoint replaces your quotes.** Before the first item on a market is created, **every open order you have on that event, market, and currency is canceled**, whatever the value of `cancel_conflicting_orders`. Their IDs come back in `cancelled_existing_order_ids`. If that item then fails, its cancellations are rolled back. Later items on the same market in the same batch do not cancel again.
+  **This endpoint replaces your quotes.** Before the first item on a market is created, **every `open` order you have on that market and currency is canceled**, whatever the value of `cancel_conflicting_orders`. Their IDs come back in `cancelled_existing_order_ids`. If that item then fails, its cancellations are rolled back. Later items on the same market in the same batch do not cancel again.
 </Warning>
 
 ## Endpoint
@@ -28,31 +28,34 @@ POST https://api.futuur.com/v2.0/orders/batch/
 ## Headers
 
 <ParamField header="Idempotency-Key" type="string">
-  Optional. A unique value chosen by the client for a logical operation. Replaying the same `POST` with the same key and the same JSON body returns the stored response without creating duplicate orders. A different body produces a new fingerprint, so requoting is not blocked.
+  Optional. A unique value chosen by the client for a logical operation. Replaying the same `POST` with the same key and the same JSON body within 24 hours returns the stored response without creating duplicate orders. A replay while the first request is running returns `409` `idempotency_key_in_progress`. Only `2xx` responses are stored, so after an error you can send the same key again. A different body produces a new fingerprint, so requoting is not blocked. See [Create order](/api-reference/orders/create#headers) for the full rules.
 </ParamField>
 
 ## Request
 
 <ParamField body="orders" type="object[]" required>
-  An array of 1 to 20 order objects. Each entry follows the same shape as [Create order](/api-reference/orders/create).
+  An array of 1 to 20 order objects. An empty array or more than 20 entries returns `400` for the whole request. Each entry follows the same shape and the same limits as [Create order](/api-reference/orders/create#limits-and-validation).
   <Expandable title="order properties">
     <ResponseField name="market" type="integer" required>
-      Market (outcome) ID for this order.
+      Market ID for this order.
     </ResponseField>
     <ResponseField name="event" type="integer">
-      Optional event ID. When set, the API verifies the market belongs to this event.
+      Optional event ID. When set, the API verifies the market belongs to this event. A mismatch fails the item with `Event does not match the selected market.`
     </ResponseField>
     <ResponseField name="side" type="string" required>
       Order side: `bid` (buy) or `ask` (sell).
     </ResponseField>
     <ResponseField name="position" type="string" required>
-      Position direction: `long` (in favor of the outcome) or `short` (against).
+      Position direction: `long` (in favor of the market) or `short` (against).
     </ResponseField>
     <ResponseField name="price" type="number">
-      Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order, which is rejected for `OOM` and `USDC` on the preview host.
+      Limit price from `0.01` to `0.99`, with at most two decimals. `null` makes a market order, which is rejected in `OOM`.
     </ResponseField>
     <ResponseField name="shares" type="number" required>
-      Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares (optionally capped by `max_shares`).
+      Number of shares to buy or sell, greater than `0.02`. Submitted as a decimal string. On an ask, `"max"` sells your sellable shares (optionally capped by `max_shares`). `"max"` needs a `price`, and `max_shares` is only valid together with `"max"`.
+    </ResponseField>
+    <ResponseField name="max_shares" type="number">
+      Optional cap on the shares sold when `shares` is `"max"`. Must be greater than `0.02`.
     </ResponseField>
     <ResponseField name="amount" type="number">
       Optional total cost for validation against `shares` and `price`.
@@ -61,13 +64,19 @@ POST https://api.futuur.com/v2.0/orders/batch/
       Currency for the order: `USDC`, `USDT`, `USD`, or `OOM`.
     </ResponseField>
     <ResponseField name="time_in_force" type="string" default="gtc">
-      `gtc` or `ioc`. `ioc` requires a price.
+      `gtc` or `ioc`, not case sensitive. `ioc` requires a price and skips your own resting orders.
     </ResponseField>
     <ResponseField name="expired_at" type="string">
       ISO 8601 datetime after which the order no longer matches. `null` for no expiration.
     </ResponseField>
+    <ResponseField name="post_only" type="boolean" default="false">
+      When `true`, the order may only rest on the book. See [Post-only orders](/concepts/orders#post-only-orders).
+    </ResponseField>
     <ResponseField name="cancel_conflicting_orders" type="boolean" default="false">
-      When `true`, your open asks that reserve the shares an ask needs are canceled before it is placed. This is separate from the replace behaviour above, which always applies.
+      When `true`, your open orders that conflict with this one (asks reserving the shares an ask needs, or real money bids your balance cannot cover) are canceled before it is placed. This is separate from the replace behaviour above, which always applies.
+    </ResponseField>
+    <ResponseField name="order_intent_signature, order_intent_expiry, order_intent_nonce, max_usdc_raw, chain_id" type="mixed">
+      The [signed intent fields](/api-reference/orders/create#signed-intent-fields). Required for `OOM` items.
     </ResponseField>
   </Expandable>
 </ParamField>
@@ -91,6 +100,9 @@ Returns `200 OK` with one result per submitted order, plus the IDs of your exist
     <ResponseField name="errors" type="any">
       The reason this order failed. Present when `success` is `false`. It is a message string, or an object keyed by field name. A failed signed-intent check is an object with `detail` and, when there is one, `code`.
     </ResponseField>
+    <ResponseField name="code" type="string">
+      Sometimes present next to `errors` on a failed item: the error code, when the failure has exactly one.
+    </ResponseField>
   </Expandable>
 </ResponseField>
 
@@ -98,7 +110,24 @@ Returns `200 OK` with one result per submitted order, plus the IDs of your exist
   IDs of your existing open orders on the touched markets that were canceled and replaced by this batch.
 </ResponseField>
 
+## Errors
+
+A failed item is reported inside `results` with status `200`. The request as a whole fails with:
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `required`, `not_a_list`, `min_length`, `max_length` | `orders` is missing, empty, or has more than 20 entries. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 403 | `UserUnconfirmedEmail` | The account email is not confirmed. |
+| 409 | `idempotency_key_in_progress` | An earlier request with the same `Idempotency-Key` is still running. |
+| 429 | `throttled` | The create limit was reached. A batch counts as one request. |
+| 503 | `trading_halted` | Trading is halted. Cancels still work. |
+
+For a failed item, `errors` and `code` carry the same errors as [Create order](/api-reference/orders/create#error-codes): for example `InvalidShares`, `MarketClosed`, `UserNotEnoughBalance`, `MakerOnlyOrder`, and `order_currency_closed` (under `currency`).
+
 ## Example
+
+Two play money bids. The first carries its signature. The second does not, so it fails.
 
 <CodeGroup>
 
@@ -106,7 +135,7 @@ Returns `200 OK` with one result per submitted order, plus the IDs of your exist
 curl --request POST \
   --url "https://api.futuur.com/v2.0/orders/batch/" \
   --header "Key: YOUR_PUBLIC_KEY" \
-  --header "Timestamp: 1712500000" \
+  --header "Timestamp: 1796980000" \
   --header "HMAC: YOUR_HMAC_SIGNATURE" \
   --header "Idempotency-Key: 5b1f0c0a-0b9f-4d3a-9f8c-1d2b3a4e5f60" \
   --header "Content-Type: application/json" \
@@ -119,12 +148,17 @@ curl --request POST \
         "currency": "OOM",
         "position": "long",
         "side": "bid",
-        "price": "0.43"
+        "price": "0.43",
+        "chain_id": "8453",
+        "order_intent_signature": "0xYOUR_SIGNATURE",
+        "order_intent_expiry": "1799539200",
+        "order_intent_nonce": "17",
+        "max_usdc_raw": "5749315"
       },
       {
         "event": 873,
         "market": 2231,
-        "shares": "0.04",
+        "shares": "13",
         "currency": "OOM",
         "position": "short",
         "side": "bid",
@@ -134,7 +168,153 @@ curl --request POST \
   }'
 ```
 
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+body = {
+    "orders": [
+        {
+            "event": 873,
+            "market": 2231,
+            "shares": "13",
+            "currency": "OOM",
+            "position": "long",
+            "side": "bid",
+            "price": "0.43",
+            "chain_id": "8453",
+            "order_intent_signature": "0xYOUR_SIGNATURE",
+            "order_intent_expiry": "1799539200",
+            "order_intent_nonce": "17",
+            "max_usdc_raw": "5749315",
+        },
+        {
+            "event": 873,
+            "market": 2231,
+            "shares": "13",
+            "currency": "OOM",
+            "position": "short",
+            "side": "bid",
+            "price": "0.44",
+        },
+    ],
+}
+response = requests.post(
+    f"{BASE}/orders/batch/",
+    json=body,
+    headers={**sign(body), "Idempotency-Key": "5b1f0c0a-0b9f-4d3a-9f8c-1d2b3a4e5f60"},
+    timeout=30,
+)
+print(response.json())
+```
+
+```javascript JavaScript
+import { createHmac } from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  if (typeof value === "object") return pyRepr(value);
+  throw new Error("Send decimals as strings");
+}
+
+// Python repr of a list or object. Handles the plain strings, integers and
+// booleans used here: no quotes or backslashes inside a string.
+function pyRepr(value) {
+  if (typeof value === "string") return `'${value}'`;
+  if (Array.isArray(value)) return `[${value.map(pyRepr).join(", ")}]`;
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.entries(value).map(([k, v]) => `${pyRepr(k)}: ${pyRepr(v)}`).join(", ")}}`;
+  }
+  return pyStr(value);
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const body = {
+  orders: [
+    {
+      event: 873,
+      market: 2231,
+      shares: "13",
+      currency: "OOM",
+      position: "long",
+      side: "bid",
+      price: "0.43",
+      chain_id: "8453",
+      order_intent_signature: "0xYOUR_SIGNATURE",
+      order_intent_expiry: "1799539200",
+      order_intent_nonce: "17",
+      max_usdc_raw: "5749315",
+    },
+    {
+      event: 873,
+      market: 2231,
+      shares: "13",
+      currency: "OOM",
+      position: "short",
+      side: "bid",
+      price: "0.44",
+    },
+  ],
+};
+const res = await fetch(`${BASE}/orders/batch/`, {
+  method: "POST",
+  headers: {
+    ...sign(body),
+    "Idempotency-Key": "5b1f0c0a-0b9f-4d3a-9f8c-1d2b3a4e5f60",
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify(body),
+});
+console.log(await res.json());
+```
+
 </CodeGroup>
+
+The `order_intent_*`, `chain_id`, and `max_usdc_raw` values are placeholders. To produce real ones, follow [Place an on-chain order](/guides/on-chain-first-order).
 
 ```json Sample response (200 OK), nested objects trimmed
 {
@@ -154,22 +334,24 @@ curl --request POST \
         "currency": "OOM",
         "side": "bid",
         "position": "long",
-        "expired_at": null,
+        "expired_at": "2027-01-10T00:00:00Z",
         "status": "processing",
-        "created": "2026-04-07T12:00:00Z",
+        "created": "2026-12-11T09:00:00Z",
         "time_in_force": "gtc",
+        "post_only": false,
         "average_price": null,
         "proceeds": null,
         "settlement_mode": "onchain",
         "settlement_status": "ready",
-        "chain_id": 84532
+        "chain_id": 8453
       }
     },
     {
       "index": 1,
       "success": false,
       "errors": {
-        "shares": ["shares must be greater than 0.02."]
+        "detail": "order_intent_signature is required for on-chain limit orders.",
+        "code": "order_intent_signature_required"
       }
     }
   ],
@@ -179,28 +361,22 @@ curl --request POST \
 
 ## Quote with a per-order loop
 
-For `OOM` and `USDC` on the preview host, place each quote with its own signed create. The nonce is sequential per Safe, so do not run these in parallel for one Safe.
+Place each `OOM` quote with its own signed create. The nonce is sequential per Safe, so do not run these in parallel for one Safe.
 
 ```python python
-# sign(), signing_context(), and sign_intent() are defined in the end-to-end example.
+# place_order() gets the signing context, signs it, and creates the order.
+# It is defined in the "Placing a bet" guide.
 quotes = [
     {"market": "2231", "side": "bid", "position": "long", "price": "0.43", "shares": "13"},
     {"market": "2231", "side": "bid", "position": "short", "price": "0.44", "shares": "13"},
 ]
 
 for quote in quotes:
-    order = {**quote, "currency": "OOM"}
-    context = signing_context(order)              # POST /orders/signing-context/
-    body = {
-        **order,
-        "chain_id": str(context["chainId"]),
-        "order_intent_signature": sign_intent(context["eip712"]),
-        "order_intent_expiry": str(context["expiry"]),
-        "order_intent_nonce": str(context["nonce"]),
-        "max_usdc_raw": context["maxUsdcRaw"],
-    }
-    response = requests.post(f"{BASE}/orders/", json=body, headers=sign(body))
-    response.raise_for_status()                   # on an error, fetch a new context and sign again
+    place_order({**quote, "currency": "OOM"})   # one at a time, never in parallel
 ```
 
-Create requests are limited to 30 per minute per account. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).
+See [Placing a bet](/guides/placing-a-bet) for `place_order()`.
+
+Unlike this endpoint, the loop does not cancel your existing orders. Cancel the quotes you replace with [Batch cancel](/api-reference/orders/batch-cancel).
+
+Create, batch create, and batch update share one per-minute limit per account. A batch counts as one request. Futuur sets the limit and can change it, so do not hard-code a figure. See [Rate limits](/rate-limits) and the [end-to-end example](/guides/on-chain-bot-example).

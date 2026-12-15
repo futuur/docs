@@ -1,6 +1,6 @@
 ---
 title: "Futuur API Documentation"
-description: "Build prediction market applications with the Futuur API — browse events, place orders, and manage wagers."
+description: "Build prediction market applications with the Futuur API: browse events, place orders, and manage wagers."
 ---
 
 Welcome to the Futuur API. Use this API to integrate prediction markets into your applications: browse live events, place limit orders on market outcomes, track wagers, and retrieve price history.
@@ -19,11 +19,14 @@ Welcome to the Futuur API. Use this API to integrate prediction markets into you
   <Card title="Authentication" icon="lock" href="/authentication">
     Learn how to generate HMAC signatures and authenticate requests.
   </Card>
+  <Card title="API conventions" icon="list-checks" href="/api-conventions">
+    Pagination, idempotency keys, retries, versioning, and CORS.
+  </Card>
   <Card title="Core Concepts" icon="book" href="/concepts/events-and-markets">
     Understand events, markets, orders, and wagers.
   </Card>
   <Card title="On-chain trading" icon="blocks" href="/concepts/on-chain-trading">
-    CLOB matching with on-chain settlement. Phase one runs on the preview host.
+    Play money orders are signed and settle on chain on Base.
   </Card>
   <Card title="API Reference" icon="code" href="/api-reference/events/list">
     Explore every endpoint with request and response details.
@@ -43,7 +46,7 @@ Welcome to the Futuur API. Use this API to integrate prediction markets into you
     Call `GET /events/` to list available prediction markets. Filter by category, tag, currency mode, or search term.
   </Step>
   <Step title="Place an order">
-    Call `POST /orders/` to place a limit order (`gtc` or `ioc`) on any open event outcome. Choose a side (bid/ask) and position (long/short).
+    Call `POST /orders/` to place a limit order (`gtc` or `ioc`) on any open event outcome. Choose a side (bid/ask) and position (long/short). A play money order also needs a [wallet signature](/guides/on-chain-first-order).
   </Step>
 </Steps>
 
@@ -52,5 +55,5 @@ Welcome to the Futuur API. Use this API to integrate prediction markets into you
 </Note>
 
 <Note>
-  Phase one of on-chain trading runs on a preview host on Base Sepolia, where every `OOM` and `USDC` order needs a wallet-signed intent. Production (`https://api.futuur.com`) still uses HMAC-only ledger settlement. See [Environment](/environment).
+  Play money (`OOM`) trades on chain on Base. Every `OOM` order needs a wallet-signed intent. Real money orders use HMAC only and settle on the Futuur ledger. `USDC` on chain is coming soon. See [On-chain trading](/concepts/on-chain-trading).
 </Note>

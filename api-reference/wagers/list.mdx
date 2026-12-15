@@ -3,7 +3,7 @@ title: 'List wagers'
 description: 'Retrieve a paginated list of wagers, with optional filters by user, event, activity status, and currency mode.'
 ---
 
-Retrieve a list of wagers. You can filter by active status, event, currency mode, or by bets placed by users you follow. Authenticated requests return your own wagers by default. Public wagers can also be accessed without authentication.
+Retrieve a list of wagers. A wager is your position on one market in one currency. With HMAC authentication and no `user` parameter, the list holds your own wagers.
 
 ## Endpoint
 
@@ -14,17 +14,17 @@ GET https://api.futuur.com/v2.0/wagers/
 ## Authentication
 
 <Note>
-  Authentication is optional for this endpoint. Unauthenticated requests can access public wager data. To access your own private wagers or filter by followed users, include the `Key`, `Timestamp`, and `HMAC` headers.
+  Authentication is optional for this endpoint. Without authentication, pass `user` to read that user's play money wagers. To read your own wagers, include the `Key`, `Timestamp`, and `HMAC` headers.
 </Note>
 
 ## Request
 
 <ParamField query="active" type="boolean">
-  When `true`, returns only active wagers with a status of `purchased`.
+  When `true`, returns only wagers with a status of `purchased`. Without `active` and `past_bets`, the list holds wagers of every status, including `cancelled` and `converted`.
 </ParamField>
 
 <ParamField query="past_bets" type="boolean">
-  When `true`, returns only inactive wagers — those that are sold, won, lost, cancelled, or disabled.
+  When `true`, returns only wagers that are `sold`, `won`, `lost`, or `disabled`. Ignored when `active` is `true`.
 </ParamField>
 
 <ParamField query="event" type="integer">
@@ -32,39 +32,31 @@ GET https://api.futuur.com/v2.0/wagers/
 </ParamField>
 
 <ParamField query="user" type="integer">
-  Filter wagers by user ID.
+  Filter wagers by user ID. Real money wagers are private: for another user, the list holds play money wagers only.
 </ParamField>
 
 <ParamField query="following" type="boolean">
-  When `true`, returns only wagers placed by users you follow.
+  Applies only with `event`. When `true`, keeps a wager only if its owner is a user you follow. Without `user`, the list holds your own wagers, so use [event wagers](/api-reference/events/wagers) to see what the users you follow hold.
 </ParamField>
 
 <ParamField query="currency_mode" type="string">
-  Filter by currency mode: `play_money`, `real_money`, or an empty string to return all.
+  Filter by currency mode: `play_money` or `real_money`. Omit it to get both on your own wagers.
 </ParamField>
 
-<ParamField query="limit" type="integer">
-  Number of results to return per page.
+<ParamField query="limit" type="integer" default="20">
+  Number of results to return per page. The maximum is 500. A larger value is lowered to 500, and `pagination.page_size` shows the size that was used.
 </ParamField>
 
-<ParamField query="offset" type="integer">
-  Pagination offset. Number of results to skip before returning results.
+<ParamField query="offset" type="integer" default="0">
+  Number of results to skip. The maximum is 10000. A larger value returns `400` with a message that names `offset`. Narrow the query with `event`, `active`, or `past_bets` instead of paging deeper.
 </ParamField>
 
 ## Response
 
 Returns a paginated list of wager objects.
 
-<ResponseField name="count" type="integer" required>
-  Total number of wagers matching the query.
-</ResponseField>
-
-<ResponseField name="next" type="string">
-  URL to the next page of results, or `null` if there are no more pages.
-</ResponseField>
-
-<ResponseField name="previous" type="string">
-  URL to the previous page of results, or `null` if on the first page.
+<ResponseField name="pagination" type="object" required>
+  Page details: `total`, `next`, `previous`, `page_size`, and `offset`. `next` and `previous` are URLs or `null`. Page until `next` is `null`.
 </ResponseField>
 
 <ResponseField name="results" type="array" required>
@@ -74,22 +66,22 @@ Returns a paginated list of wager objects.
       Unique wager ID.
     </ResponseField>
     <ResponseField name="status" type="string" required>
-      Wager status: `purchased`, `sold`, `won`, `lost`, `cancelled`, or `disabled`.
+      Wager status: `purchased`, `sold`, `won`, `lost`, `cancelled`, `disabled`, or `converted`.
     </ResponseField>
     <ResponseField name="status_display" type="string" required>
       Human-readable status label.
     </ResponseField>
-    <ResponseField name="user" type="string" required>
-      User resource reference (read-only).
+    <ResponseField name="user" type="object" required>
+      `id`, `username`, `picture`, and `has_custom_picture`. Other users are anonymized on real money wagers.
     </ResponseField>
-    <ResponseField name="event" type="string" required>
-      Event resource reference (read-only).
+    <ResponseField name="event" type="object" required>
+      The event: `id`, `title`, `slug`, `status`, `is_wagerable`, `resolve_date`, `bet_end_date`, and more.
     </ResponseField>
-    <ResponseField name="market" type="string" required>
-      Market resource reference (read-only).
+    <ResponseField name="market" type="object" required>
+      The market: `id`, `title`, `price`, `status`, and more.
     </ResponseField>
     <ResponseField name="position" type="string" required>
-      Position direction: `long` (in favor of the outcome) or `short` (against).
+      Position direction: `long` (in favor of the market) or `short` (against).
     </ResponseField>
     <ResponseField name="position_display" type="string" required>
       Human-readable position label.
@@ -100,10 +92,95 @@ Returns a paginated list of wager objects.
     <ResponseField name="shares" type="number" required>
       Consolidated shares held in this wager.
     </ResponseField>
+    <ResponseField name="shares_in_canonical" type="number">
+      Consolidated shares expressed in the event's canonical currency.
+    </ResponseField>
+    <ResponseField name="total_amount" type="number">
+      Net amount paid for the wager: purchases minus what sales returned. Negative if you have taken out more than you paid.
+    </ResponseField>
+    <ResponseField name="roi" type="number | null">
+      Return on investment, as a percentage. `null` on order book events.
+    </ResponseField>
+    <ResponseField name="earnings" type="number | null">
+      Earnings of the wager once it is settled. `null` on order book events.
+    </ResponseField>
+    <ResponseField name="current_profit" type="number">
+      `amount_on_sell` minus `total_amount`. `0` when there is nothing to sell.
+    </ResponseField>
+    <ResponseField name="last_profit" type="number | null">
+      Profit of the last sale or of the resolution. `null` if neither happened.
+    </ResponseField>
+    <ResponseField name="last_sell_amount" type="number | null">
+      Amount of the last sale. Always positive when set.
+    </ResponseField>
+    <ResponseField name="last_purchase" type="string">
+      ISO 8601 datetime of the most recent purchase.
+    </ResponseField>
+    <ResponseField name="last_update" type="string">
+      ISO 8601 datetime of the most recent change to the wager.
+    </ResponseField>
+    <ResponseField name="last_action" type="object">
+      The most recent action on the wager: `action`, `shares`, `price`, `amount`, `currency`, and `created`.
+    </ResponseField>
+    <ResponseField name="actions_count" type="integer | null">
+      Number of actions you triggered on this wager (purchases and sales).
+    </ResponseField>
+    <ResponseField name="claim_status" type="string | null">
+      Reserved for token-based settlement, which is not live. `null` today.
+    </ResponseField>
+    <ResponseField name="active_purchases" type="array">
+      The purchases that make up the open position, oldest first. Each entry has `action`, `shares`, `price`, `amount`, `currency`, and `created`. This list is capped. See [Active purchases are capped](#active-purchases-are-capped).
+    </ResponseField>
+    <ResponseField name="active_purchases_amount" type="number">
+      Amount from all active purchases on this wager, not only the ones listed in `active_purchases`.
+    </ResponseField>
+    <ResponseField name="purchases_amount" type="number">
+      Cost basis of the open position. It covers every purchase, not only the ones listed in `active_purchases`.
+    </ResponseField>
+    <ResponseField name="amount_on_sell" type="number">
+      Estimated amount if you sell the position now.
+    </ResponseField>
+    <ResponseField name="amount_on_win" type="number">
+      Payout if the position wins.
+    </ResponseField>
+    <ResponseField name="payout_status" type="string | null">
+      Your own `won` or `cancelled` positions that are paid from the Pool to your Safe: `pending`, `sending`, or `paid`. `null` otherwise. See [Resolution payouts](#resolution-payouts).
+    </ResponseField>
+    <ResponseField name="payout_tx_hash" type="string | null">
+      Transaction of the payout, when `payout_status` is `sending` or `paid`.
+    </ResponseField>
+    <ResponseField name="payout_amount" type="number | null">
+      Amount the Pool owes or paid for this position. `null` when there is no Pool payout.
+    </ResponseField>
   </Expandable>
 </ResponseField>
 
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `invalid`, `invalid_choice` | A parameter is malformed, or `offset` is above 10000. |
+| 401 | `authentication_failed` | The `Key`, `Timestamp`, or `HMAC` header is present but wrong. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
+
+A request without authentication and without `user` returns an empty list, not an error. `currency_mode=real_money` with another user's `user` ID also returns an empty list.
+
+## Active purchases are capped
+
+In this list, `active_purchases` holds a limited number of entries per wager, 20 today (a platform setting that can change): the newest purchases, still oldest first. A position built from many small purchases can have more than that, and the rest are left out of the list response.
+
+- The cap applies to each wager in `results`, on every request to this endpoint, whatever filters you send.
+- It applies to the `active_purchases` array only. Wagers themselves are not capped, and `limit` and `offset` page through wagers, not through purchases. Paging does not return the older purchases.
+- `shares`, `active_purchases_amount`, and `purchases_amount` still cover every purchase.
+- To read all active purchases of one wager, call [`GET /wagers/{id}/`](/api-reference/wagers/retrieve). It returns the full list.
+
+## Resolution payouts
+
+When an event resolves, on-chain `OOM` positions are paid automatically from the Pool to your Safe. You do not call a claim endpoint. A `pending` payout is sent automatically.
+
 ## Example
+
+<CodeGroup>
 
 ```bash cURL
 curl --request GET \
@@ -113,36 +190,102 @@ curl --request GET \
   --header "HMAC: YOUR_HMAC_SIGNATURE"
 ```
 
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+query = {"active": "true", "currency_mode": "play_money"}
+response = requests.get(f"{BASE}/wagers/", params=query, headers=sign(query), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import { createHmac } from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const query = { active: "true", currency_mode: "play_money" };
+const res = await fetch(`${BASE}/wagers/?${new URLSearchParams(query)}`, { headers: { ...sign(query) } });
+console.log(await res.json());
+```
+
+</CodeGroup>
+
 ```json Sample response
 {
-  "count": 2,
-  "next": null,
-  "previous": null,
+  "pagination": {
+    "total": 1,
+    "next": null,
+    "previous": null,
+    "page_size": 20,
+    "offset": 0
+  },
   "results": [
     {
       "id": 12345,
       "status": "purchased",
-      "status_display": "Active",
-      "user": "/v2.0/users/1001/",
-      "event": "/v2.0/events/5678/",
-      "market": "/v2.0/markets/9012/",
+      "status_display": "purchased",
+      "user": { "id": 1001, "username": "trader1", "picture": null, "has_custom_picture": false },
+      "event": { "id": 5678, "title": "Will it rain tomorrow?", "slug": "will-it-rain-tomorrow", "status": "open" },
+      "market": { "id": 9012, "title": "Yes", "status": "open" },
       "position": "long",
-      "position_display": "Yes",
+      "position_display": "long",
       "currency": "OOM",
-      "shares": 100.0
-    },
-    {
-      "id": 12346,
-      "status": "purchased",
-      "status_display": "Active",
-      "user": "/v2.0/users/1001/",
-      "event": "/v2.0/events/5679/",
-      "market": "/v2.0/markets/9013/",
-      "position": "short",
-      "position_display": "No",
-      "currency": "OOM",
-      "shares": 50.0
+      "shares": 100.0,
+      "payout_status": null,
+      "payout_tx_hash": null,
+      "payout_amount": null
     }
   ]
 }
 ```
+
+The sample is shortened. Each object has more fields.

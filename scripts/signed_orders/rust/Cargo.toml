@@ -1,0 +1,10 @@
+[package]
+name = "futuur_intent"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+alloy-primitives = "1"
+alloy-sol-types = "1"
+alloy-signer = "1"
+alloy-signer-local = "1"

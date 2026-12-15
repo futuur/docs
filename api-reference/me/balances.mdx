@@ -1,9 +1,22 @@
 ---
 title: "My balances"
-description: "Retrieve ledger account balances for the authenticated user, one row per currency."
+description: "Retrieve your balances, one row per currency."
 ---
 
-Return ledger account balances for your authenticated account. Each object in the response represents one currency row with its current balance amount.
+Return the balances of your authenticated account. Each object in the response represents one currency with its current balance.
+
+## Where each balance comes from
+
+| Currency | Source |
+|---|---|
+| `OOM` | The `OOM` token balance of your Safe on chain. The API reads it again on each request. If the read fails, you get the last value it read. |
+| `USDC`, `USDT`, `USD` | The Futuur ledger |
+
+The response has one row per currency account that your user holds, sorted by currency code. Besides the currencies above, a row for an older currency can appear while your account still holds a balance in it. Do not assume a fixed list of currencies. For a balance in a specific currency, use the `currency` filter.
+
+`OOM` is `0` when you have no Safe yet or no `OOM` was minted to it. Log in on the website once to register and deploy your Safe.
+
+The `OOM` amount is the whole Safe balance. Open orders are not subtracted. To see what your open buy orders reserve on each market, use `onchain_allocation` on [`GET /me/`](/api-reference/me/information).
 
 ## Endpoint
 
@@ -32,11 +45,11 @@ This endpoint requires HMAC-SHA512 authentication. Include the following headers
 Returns an array of balance objects.
 
 <ResponseField name="currency" type="string" required>
-  Currency code for this balance row (for example, `OOM`, `USDC`, `USDT`, `USD`).
+  Currency code for this balance row (for example, `OOM` or `USDC`).
 </ResponseField>
 
-<ResponseField name="amount" type="string" required>
-  Current balance amount in this currency. Returned as a decimal string.
+<ResponseField name="amount" type="number" required>
+  Current balance amount in this currency. A JSON number.
 </ResponseField>
 
 <Tip>
@@ -44,6 +57,8 @@ Returns an array of balance objects.
 </Tip>
 
 ## Example
+
+<CodeGroup>
 
 ```bash cURL
 curl --request GET \
@@ -53,16 +68,87 @@ curl --request GET \
   --header "HMAC: YOUR_HMAC_SIGNATURE"
 ```
 
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+response = requests.get(f"{BASE}/me/balances/", headers=sign({}), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const response = await fetch(`${BASE}/me/balances/`, { headers: sign() });
+console.log(await response.json());
+```
+
+</CodeGroup>
+
 ```json Sample response
 [
-  { "currency": "OOM", "amount": "5000.00" },
-  { "currency": "USDC", "amount": "100.00" },
-  { "currency": "USDT", "amount": "0.00" },
-  { "currency": "USD", "amount": "0.00" }
+  { "currency": "OOM", "amount": 10000.0 },
+  { "currency": "USD", "amount": 0.0 },
+  { "currency": "USDC", "amount": 100.0 },
+  { "currency": "USDT", "amount": 0.0 }
 ]
 ```
 
-```bash Filter by currency
+To filter by currency, add the `currency` parameter:
+
+<CodeGroup>
+
+```bash cURL
 curl --request GET \
   --url "https://api.futuur.com/v2.0/me/balances/?currency=USDC" \
   --header "Key: YOUR_PUBLIC_KEY" \
@@ -70,8 +156,77 @@ curl --request GET \
   --header "HMAC: YOUR_HMAC_SIGNATURE"
 ```
 
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+query = {"currency": "USDC"}
+response = requests.get(f"{BASE}/me/balances/", params=query, headers=sign(query), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const query = { currency: "USDC" };
+const response = await fetch(`${BASE}/me/balances/?${new URLSearchParams(query)}`, { headers: sign(query) });
+console.log(await response.json());
+```
+
+</CodeGroup>
+
 ```json Filtered response
 [
-  { "currency": "USDC", "amount": "100.00" }
+  { "currency": "USDC", "amount": 100.0 }
 ]
 ```

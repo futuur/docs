@@ -1,19 +1,14 @@
 ---
 title: "Order book"
+api: 'GET /markets/{id}/book/'
 description: "Retrieve aggregated order book data for a market, including bids and asks at each price level."
 ---
 
-Get the aggregated order book for a market. The response contains `bid` and `ask` arrays with cumulative depth data at each price level, allowing you to assess market liquidity and your position within it.
-
-## Endpoint
-
-```
-GET https://api.futuur.com/v2.0/markets/{id}/book/
-```
+Get the aggregated order book for a market. The response contains `bid` and `ask` arrays with cumulative depth data at each price level, plus the last trade and the 24-hour activity. Use it to assess liquidity, to price an order, and to see your own resting size. Read [Reading the order book](/guides/reading-the-order-book) for a walkthrough.
 
 ## Authentication
 
-No authentication is required for this endpoint.
+No authentication is required for this endpoint. With HMAC headers, you get the same public book unless you send `include_mine=1`, which adds your own size at each level. The public book is cached for up to 50 seconds and refreshed when the book changes.
 
 ## Parameters
 
@@ -26,7 +21,11 @@ No authentication is required for this endpoint.
 </ParamField>
 
 <ParamField query="position" type="string" default="long">
-  The position side to query. Accepted values: `long`, `short`.
+  The position side to query. Accepted values: `long`, `short`. The short book is the mirror of the long book. A resting order on the other position shows at price `1 - p` on the opposite side, so a long bid at 0.62 is a short ask at 0.38.
+</ParamField>
+
+<ParamField query="include_mine" type="boolean" default="false">
+  HMAC requests only. Set to `1` to add `total_user_shares` and `total_user_shares_requested` to every level. Without it, those two fields are not in the response, even when the request is signed. Leave it off when you only read the book, so you are served from the cache.
 </ParamField>
 
 ## Response
@@ -35,31 +34,31 @@ No authentication is required for this endpoint.
   Aggregated bid levels, sorted from highest to lowest price.
   <Expandable title="properties">
     <ResponseField name="price" type="number">
-      Price per share at this level (0–1).
+      Price per share at this level, from 0 to 1, with 2 decimals.
     </ResponseField>
     <ResponseField name="total_shares" type="number">
-      Total number of shares available at this price level.
+      Shares resting at this price. This is the size of the level.
     </ResponseField>
     <ResponseField name="total_amount" type="number">
-      Total currency amount represented at this price level.
+      What a taker receives for selling `total_shares` into this level: `total_shares * price - total_fees`.
     </ResponseField>
     <ResponseField name="total_fees" type="number">
-      Total fees attributable to the shares offered at this price level.
+      Taker fee to take this level: `total_shares * fee rate * price * (1 - price)`. See [Fees](#fees).
     </ResponseField>
     <ResponseField name="cumulative_shares" type="number">
-      Cumulative shares from the best bid down to and including this level.
+      Shares from the best bid down to and including this level.
     </ResponseField>
     <ResponseField name="cumulative_amount" type="number">
-      Cumulative currency amount from the best bid down to and including this level.
+      Sum of `total_amount` from the best bid down to and including this level.
     </ResponseField>
     <ResponseField name="cumulative_fees" type="number">
-      Cumulative fees from the best bid down to and including this level.
+      Sum of `total_fees` from the best bid down to and including this level.
     </ResponseField>
     <ResponseField name="total_user_shares" type="number">
-      Number of shares at this level belonging to you. Present when authenticated.
+      Shares at this level that are your own resting orders. Only with `include_mine=1` on an HMAC request, or on a signed-in website session.
     </ResponseField>
     <ResponseField name="total_user_shares_requested" type="number">
-      Number of shares at this level you have requested but that have not yet been filled. Present when authenticated.
+      Shares you originally requested in your resting orders at this level, before partial fills. Only with `include_mine=1`, as above.
     </ResponseField>
   </Expandable>
 </ResponseField>
@@ -68,41 +67,107 @@ No authentication is required for this endpoint.
   Aggregated ask levels, sorted from lowest to highest price.
   <Expandable title="properties">
     <ResponseField name="price" type="number">
-      Price per share at this level (0–1).
+      Price per share at this level, from 0 to 1, with 2 decimals.
     </ResponseField>
     <ResponseField name="total_shares" type="number">
-      Total number of shares offered at this price level.
+      Shares resting at this price. This is the size of the level.
     </ResponseField>
     <ResponseField name="total_amount" type="number">
-      Total currency amount represented at this price level.
+      What a taker pays to buy `total_shares` from this level: `total_shares * price + total_fees`.
     </ResponseField>
     <ResponseField name="total_fees" type="number">
-      Total fees attributable to the shares offered at this price level.
+      Taker fee to take this level: `total_shares * fee rate * price * (1 - price)`. See [Fees](#fees).
     </ResponseField>
     <ResponseField name="cumulative_shares" type="number">
-      Cumulative shares from the best ask up to and including this level.
+      Shares from the best ask up to and including this level.
     </ResponseField>
     <ResponseField name="cumulative_amount" type="number">
-      Cumulative currency amount from the best ask up to and including this level.
+      Sum of `total_amount` from the best ask up to and including this level.
     </ResponseField>
     <ResponseField name="cumulative_fees" type="number">
-      Cumulative fees from the best ask up to and including this level.
+      Sum of `total_fees` from the best ask up to and including this level.
     </ResponseField>
     <ResponseField name="total_user_shares" type="number">
-      Number of shares at this level belonging to you. Present when authenticated.
+      Shares at this level that are your own resting orders. Only with `include_mine=1` on an HMAC request, or on a signed-in website session.
     </ResponseField>
     <ResponseField name="total_user_shares_requested" type="number">
-      Number of shares at this level you have requested but that have not yet been filled. Present when authenticated.
+      Shares you originally requested in your resting orders at this level, before partial fills. Only with `include_mine=1`, as above.
     </ResponseField>
   </Expandable>
 </ResponseField>
 
-## Example
+<ResponseField name="last_price" type="number | null">
+  Price of the latest settled trade in this view. A trade on the other position is shown as `1 - price`, so the short book mirrors the long book. `null` when the market has no settled trade in this currency mode.
+</ResponseField>
+
+<ResponseField name="last_trade_at" type="string | null">
+  UTC time of that trade. Still present when the trade is older than 24 hours. `null` when `last_price` is `null`.
+</ResponseField>
+
+<ResponseField name="last_trade_taker_side" type="string | null">
+  Side that crossed the spread on that trade, as seen in this view: `bid` or `ask`. Mirrored together with the price. `null` when `last_price` is `null`.
+</ResponseField>
+
+<ResponseField name="volume_24h" type="number" required>
+  Trading volume over the rolling last 24 hours, in the requested currency mode. Play money is in `OOM`. Real money is on a USD basis. `0` when nothing traded.
+</ResponseField>
+
+<ResponseField name="trades_24h" type="integer" required>
+  Number of settled trades over the last 24 hours in the requested currency mode. A match counts once. `0` when nothing traded.
+</ResponseField>
+
+An empty side is an empty array. A market with no resting orders returns `"bid": []` and `"ask": []`.
+
+## Fees
+
+`total_fees` and the amounts are computed at the current taker fee rate. The fee is highest at a price of 0.50 and shrinks toward 0 and 1:
+
+```
+fee = shares * fee rate * price * (1 - price)
+ask total_amount = shares * price + fee      (cost to buy the level)
+bid total_amount = shares * price - fee      (proceeds from selling into the level)
+```
+
+The fee rate is currently 5% for real money and 0% for play money, so a play money book shows `0.00` fees today. It is a platform setting that can change. The rate of an executed trade is reported as `fee_rate` on its fill, see [Order fills](/api-reference/orders/fills). For the full fee and rebate rules, see [On-chain trading](/concepts/on-chain-trading#fees). The book rounds every figure to 2 decimals, so a very small level can show `0.00` fees.
+
+## Errors
+
+| Status | Code | Cause |
+|---|---|---|
+| 400 | `required` | `currency_mode` is missing |
+| 400 | `invalid_choice` | `currency_mode` or `position` has an unknown value |
+| 404 | `not_found` | No market has this ID, or you cannot see it |
+| 429 | `throttled` | A [rate limit](/rate-limits) was exceeded on a signed request |
+
+There is no endpoint to list markets. Read market IDs from an event, in `markets[].id` of [List events](/api-reference/events/list) or [Retrieve event](/api-reference/events/retrieve).
+
+<RequestExample>
 
 ```bash cURL
 curl --request GET \
-  --url "https://api.futuur.com/v2.0/markets/501/book/?currency_mode=play_money&position=long"
+  --url "https://api.futuur.com/v2.0/markets/501/book/?currency_mode=real_money&position=long"
 ```
+
+```python Python
+import requests
+
+response = requests.get(
+    "https://api.futuur.com/v2.0/markets/501/book/",
+    params={"currency_mode": "real_money", "position": "long"},
+    timeout=30,
+)
+print(response.json())
+```
+
+```javascript JavaScript
+const params = new URLSearchParams({ currency_mode: "real_money", position: "long" });
+const res = await fetch(`https://api.futuur.com/v2.0/markets/501/book/?${params}`);
+console.log(await res.json());
+```
+
+</RequestExample>
+
+<ResponseExample>
 
 ```json Sample response
 {
@@ -110,49 +175,148 @@ curl --request GET \
     {
       "price": 0.62,
       "total_shares": 120.0,
-      "total_amount": 74.4,
-      "total_fees": 0.12,
+      "total_amount": 72.99,
+      "total_fees": 1.41,
       "cumulative_shares": 120.0,
-      "cumulative_amount": 74.4,
-      "cumulative_fees": 0.12,
-      "total_user_shares": 50.0,
-      "total_user_shares_requested": 0.0
+      "cumulative_amount": 72.99,
+      "cumulative_fees": 1.41
     },
     {
       "price": 0.60,
       "total_shares": 80.0,
-      "total_amount": 48.0,
-      "total_fees": 0.08,
+      "total_amount": 47.04,
+      "total_fees": 0.96,
       "cumulative_shares": 200.0,
-      "cumulative_amount": 122.4,
-      "cumulative_fees": 0.20,
-      "total_user_shares": 0.0,
-      "total_user_shares_requested": 0.0
+      "cumulative_amount": 120.03,
+      "cumulative_fees": 2.37
     }
   ],
   "ask": [
     {
       "price": 0.64,
       "total_shares": 95.0,
-      "total_amount": 60.8,
-      "total_fees": 0.10,
+      "total_amount": 61.89,
+      "total_fees": 1.09,
       "cumulative_shares": 95.0,
-      "cumulative_amount": 60.8,
-      "cumulative_fees": 0.10,
-      "total_user_shares": 0.0,
-      "total_user_shares_requested": 10.0
+      "cumulative_amount": 61.89,
+      "cumulative_fees": 1.09
     },
     {
       "price": 0.66,
       "total_shares": 60.0,
-      "total_amount": 39.6,
-      "total_fees": 0.06,
+      "total_amount": 40.27,
+      "total_fees": 0.67,
       "cumulative_shares": 155.0,
-      "cumulative_amount": 100.4,
-      "cumulative_fees": 0.16,
-      "total_user_shares": 0.0,
-      "total_user_shares_requested": 0.0
+      "cumulative_amount": 102.17,
+      "cumulative_fees": 1.77
     }
-  ]
+  ],
+  "last_price": 0.63,
+  "last_trade_at": "2026-12-11T10:30:00Z",
+  "last_trade_taker_side": "bid",
+  "volume_24h": 1500.0,
+  "trades_24h": 42
+}
+```
+
+</ResponseExample>
+
+The sample is a real money book, so the fees use the 5% rate. The `total_user_*` fields are absent because the request has no `include_mine`.
+
+## With your own orders
+
+With HMAC and your own size at each level:
+
+<CodeGroup>
+
+```bash cURL
+curl -G "https://api.futuur.com/v2.0/markets/501/book/" \
+  --data-urlencode "currency_mode=real_money" \
+  --data-urlencode "include_mine=1" \
+  -H "Key: YOUR_PUBLIC_KEY" \
+  -H "Timestamp: 1712500000" \
+  -H "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+params = {"currency_mode": "real_money", "include_mine": "1"}
+response = requests.get("https://api.futuur.com/v2.0/markets/501/book/", params=params, headers=sign(params), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import crypto from "node:crypto";
+
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = crypto.createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const params = { currency_mode: "real_money", include_mine: "1" };
+const res = await fetch(`https://api.futuur.com/v2.0/markets/501/book/?${new URLSearchParams(params)}`, { headers: sign(params) });
+console.log(await res.json());
+```
+
+</CodeGroup>
+
+With `include_mine=1`, every level also carries your size. A level that holds your orders looks like this:
+
+```json Level with your size
+{
+  "price": 0.62,
+  "total_shares": 120.0,
+  "total_amount": 72.99,
+  "total_fees": 1.41,
+  "cumulative_shares": 120.0,
+  "cumulative_amount": 72.99,
+  "cumulative_fees": 1.41,
+  "total_user_shares": 50.0,
+  "total_user_shares_requested": 80.0
 }
 ```

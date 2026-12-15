@@ -39,10 +39,12 @@
                 "group": "Get Started",
                 "pages": [
                   "introduction",
+                  "quickstart",
                   "environment",
                   "guides/get-api-keys",
                   "authentication",
                   "rate-limits",
+                  "api-conventions",
                   "errors",
                   "guides/mcp"
                 ]
@@ -50,10 +52,16 @@
               {
                 "group": "Core Concepts",
                 "pages": [
+                  "concepts/prediction-markets-101",
                   "concepts/events-and-markets",
                   "concepts/orders",
                   "concepts/wagers",
-                  "concepts/currencies"
+                  "concepts/currencies",
+                  "concepts/real-money-availability",
+                  "concepts/fees",
+                  "concepts/maker-rebates-program",
+                  "concepts/resolution-and-settlement",
+                  "concepts/crypto-up-down"
                 ]
               },
               {
@@ -64,19 +72,31 @@
                   "concepts/session-keys",
                   "guides/on-chain-first-order",
                   "guides/on-chain-bot-example",
+                  "guides/move-bot-to-signed-orders",
                   "guides/session-keys"
                 ]
               },
               {
                 "group": "Guides",
                 "pages": [
-                  "guides/mcp",
-                  "guides/get-api-keys",
                   "guides/placing-a-bet",
                   "guides/selling-a-position",
                   "guides/merge-complete-set",
                   "guides/split-before-quoting",
-                  "guides/reading-the-order-book"
+                  "guides/reading-the-order-book",
+                  "guides/market-making",
+                  "guides/pagination-and-filtering",
+                  "guides/funding",
+                  "guides/migrate-to-v2"
+                ]
+              },
+              {
+                "group": "Resources",
+                "pages": [
+                  "glossary",
+                  "faq",
+                  "coming-soon",
+                  "changelog"
                 ]
               }
             ]
@@ -92,6 +112,8 @@
                   "api-reference/events/actions",
                   "api-reference/events/get-tax",
                   "api-reference/events/price-history",
+                  "api-reference/events/chart",
+                  "api-reference/events/news-events",
                   "api-reference/events/related-events",
                   "api-reference/events/wagers"
                 ]
@@ -103,15 +125,43 @@
                 ]
               },
               {
+                "group": "Discovery",
+                "pages": [
+                  "api-reference/search",
+                  "api-reference/categories/list",
+                  "api-reference/categories/retrieve",
+                  "api-reference/tags/list",
+                  "api-reference/leaderboard/list"
+                ]
+              },
+              {
+                "group": "Platform status",
+                "pages": [
+                  "api-reference/trading-status"
+                ]
+              },
+              {
                 "group": "Orders",
                 "pages": [
                   "api-reference/orders/list",
+                  "api-reference/orders/retrieve",
+                  "api-reference/orders/fills",
                   "api-reference/orders/create",
                   "api-reference/orders/batch-create",
                   "api-reference/orders/batch-update",
                   "api-reference/orders/cancel",
                   "api-reference/orders/batch-cancel",
                   "api-reference/orders/cancel-all"
+                ]
+              },
+              {
+                "group": "Portfolio",
+                "pages": [
+                  "api-reference/portfolio/list",
+                  "api-reference/portfolio/summary",
+                  "api-reference/portfolio/fills",
+                  "api-reference/portfolio/maker",
+                  "api-reference/portfolio/pnl"
                 ]
               },
               {
@@ -127,8 +177,10 @@
                 "pages": [
                   "api-reference/me/information",
                   "api-reference/me/balances",
+                  "api-reference/me/balance",
                   "api-reference/me/ranking",
-                  "api-reference/me/safe"
+                  "api-reference/me/safe",
+                  "api-reference/me/avatar"
                 ]
               },
               {
@@ -260,6 +312,22 @@
   "logo": {
     "light": "/images/light-M.svg",
     "dark": "/images/dark-M.svg"
+  },
+  "api": {
+    "mdx": {
+      "server": "https://api.futuur.com/v2.0"
+    },
+    "playground": {
+      "display": "interactive",
+      "proxy": true
+    },
+    "examples": {
+      "languages": [
+        "curl",
+        "python",
+        "javascript"
+      ]
+    }
   },
   "redirects": [
     {

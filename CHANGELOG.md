@@ -1,5 +1,138 @@
 # Changelog
 
+## 2026-12-15 — Weekly audit: play money on chain is live, new reference pages
+
+Checked against `futuur/core` `production` (changes of 7 to 14 December) and the public OpenAPI schema. Coverage drift is back to zero.
+
+### Added
+
+- `api-reference/categories/retrieve.mdx` for `GET /categories/{id}/`.
+- `api-reference/orders/retrieve.mdx` for `GET /orders/{id}/`, tagged Coming soon: the route is in the schema but answers `404` until Futuur enables it.
+- `coming-soon.mdx`: sections for reading one order by ID and for the `X-RateLimit-*` response headers.
+- `api-reference/events/list.mdx` and `concepts/crypto-up-down.mdx`: the `upcoming=true` filter, empty until Futuur enables upcoming windows.
+- `api-reference/portfolio/list.mdx`: `past_bets` and the 15 response fields the page did not list.
+- `authentication.mdx`: the keys of a deactivated account stop working and do not come back. This left `coming-soon.mdx` because it is live.
+- `errors.mdx` and the signed-order pages: `order_intent_signature_malformed` (400).
+- `concepts/real-money-availability.mdx`: which requests the country check covers.
+
+### Fixed
+
+- Play money (`OOM`) on chain is described in the present tense: live since the 14 December 2026 cutover, trading reopened 15 December. Fixed in `concepts/on-chain-trading.mdx`, `environment.mdx`, `coming-soon.mdx`, `guides/mcp.mdx`, `guides/move-bot-to-signed-orders.mdx` and `AGENTS.md`.
+- `api-reference/events/list.mdx`: a `categories` filter that matches no category returns an empty list.
+- `api-reference/leaderboard/list.mdx`: an unknown `category` or `tag` returns `404`; an invalid `time_frame` or `currency_mode` returns an empty list, not `400`.
+- `api-reference/portfolio/maker.mdx`, `pnl.mdx`, `fills.mdx`: the `400` rows showed a body the API does not send.
+- `api-reference/orders/fills.mdx`: a malformed order ID returns `404`.
+- `authentication.mdx`: `Timestamp` is integer Unix seconds; the 300-second window applies when Futuur checks the timestamp.
+- `api-conventions.mdx`: the list of response headers a browser script can read.
+
+### Changed
+
+- `scripts/docs_coverage_ignore.json`: removed nine page entries for routes the schema now lists, and the "not yet listed in the OpenAPI schema" notes on those pages. `api-reference/search.mdx` keeps its entry and note.
+- `api-reference/categories/list.mdx`: the "Retrieve a category" section moved to its own page.
+
+### Not confirmed this run
+
+- The live fee values and the state of the new switches were asked for and not answered in time. Fee figures are unchanged from the values confirmed on 12 December.
+
+## 2026-12-12 — Play money on-chain date corrected to 14 December
+
+Play money (`OOM`) moves on chain on Monday 14 December 2026. The docs said 11 December.
+
+### Changed
+
+- The date on `guides/move-bot-to-signed-orders.mdx`, `concepts/on-chain-trading.mdx`, `environment.mdx`, `coming-soon.mdx`, `guides/mcp.mdx`, the 2026-12-11 entries of `changelog.mdx`, `WS-CHANGELOG.md`, and the on-chain line in `AGENTS.md`.
+- The signed-orders guide and the changelog say that the API still accepts an unsigned `OOM` order until 14 December.
+- Pages that describe the signed `OOM` flow without a date are unchanged. They link to `concepts/on-chain-trading.mdx`, which carries the date.
+
+## 2026-12-12 — Docs round 2: new reference pages, examples in three languages, playground
+
+### Added
+
+- Reference pages for live public endpoints that the schema does not list yet: search, categories, tags, leaderboard, and trading status.
+- `concepts/maker-rebates-program.mdx` and `concepts/real-money-availability.mdx`.
+- `guides/funding.mdx`, `guides/migrate-to-v2.mdx`, and `faq.mdx`.
+- cURL, Python, and JavaScript request examples on every reference page and on four guides.
+- The interactive API playground on public GET reference pages.
+
+### Fixed
+
+- `errors.mdx`: added `RealMoneyForbiddenCountry` (403).
+- `api-reference/orders/list.mdx`: a request without auth headers returns `200` with an empty list, not `401`.
+- `api-conventions.mdx`: the idempotency example used `"position": "l"`. The API accepts `long` and `short`.
+- `guides/placing-a-bet.mdx`: `price` on a market is an object keyed by currency.
+
+### Changed
+
+- `AGENTS.md`: live public endpoints may be documented before the schema lists them, with a note and an allow-list entry. New rules for the playground and examples.
+- `.github/workflows/docs-coverage.yml`: the check runs on every pull request, so it can be a required check.
+
+## 2026-12-12 — Live fee rates confirmed
+
+### Fixed
+
+- The play money (`OOM`) taker fee rate was shown as 5%. The live production value is 0%, so play money fills have no fee and no rebate today. The real money rate (5%) and the maker reward (80%) were confirmed against production and did not change. Fixed in `concepts/fees.mdx`, `concepts/orders.mdx`, `concepts/on-chain-trading.mdx`, the order book pages and the market making guide. Samples that show a fee are now real money samples.
+- The order pages still quoted 30 order creation requests per minute. They now state no figure, like `rate-limits.mdx`.
+
+## 2026-12-11 — Rate limit figure removed
+
+### Fixed
+
+- `rate-limits.mdx` — the page quoted 30 order creation requests per minute. That is the default in the backend code, not the live value: Futuur changes this limit from the admin. The page no longer states a number.
+
+### Changed
+
+- `AGENTS.md` and the `sync-futuur-api-docs` skill — a new rule for values the admin can change: read the live value before you quote it, and state no number when you cannot.
+
+## 2026-12-11 — Docs coverage audit
+
+Every page was checked against the production backend and the public OpenAPI schema. No API behavior changed.
+
+### Added
+
+- Quickstart, API conventions, fees and rebates, resolution and settlement, crypto Up/Down, a prediction markets primer, glossary, Coming soon, and a published changelog page.
+- Guides for market making and for pagination and filtering.
+- Reference pages for news events, `GET /me/balance/` and the avatar endpoint.
+- `scripts/docs_coverage.py` and a GitHub workflow that compare the docs with the public schema on every pull request and weekly.
+
+### Changed
+
+- Corrections across the events, markets, orders, wagers, account, websocket, errors, rate limits and on-chain pages.
+- Removed the duplicate `api-reference/events/tax.mdx`.
+
+## 2026-12-11 — Play money trades on-chain
+
+From 14 December 2026, play money (`OOM`) orders are signed by your wallet and settle on-chain on Base (chain ID 8453). This entry first said 11 December. Real money (`USDC`) works as before.
+
+### Changed
+
+- Every `OOM` limit order needs an EIP-712 order intent: call `POST /orders/signing-context/`, sign, then create the order. An unsigned order returns `400` with `order_intent_signature_required`.
+- Selling `OOM` is a signed sell order.
+- Before your first order, log in on the website once to get your Safe and turn on trading.
+- `GET /wagers/rebates/` returns `rebates_earned` and `taker_fees_paid` for `OOM` and `USDC`.
+- On-chain trading pages are no longer marked Coming soon.
+
+### Added
+
+- A signed order example in Python.
+- Order fills: `GET /orders/{id}/fills/`.
+- Portfolio endpoints and the event chart endpoint.
+- Post-only orders and the `expired` order status.
+
+### Still coming soon
+
+- Real money on-chain, conditional tokens (split, merge, redeem), the Rust matching engine, and session keys, including API trading keys.
+
+## 2026-11-19 — API trading keys (coming soon)
+
+Documented API trading keys: a session key made for a bot. Users who cannot export their wallet key (email or Magic login), or who do not want the owner key on a server, sign one delegation and run a bot with the trading key. They are coming soon and are not on `https://api.futuur.com`, so they are documented in the existing session key pages and not in API Reference.
+
+### Added
+
+- `concepts/session-keys.mdx` — API trading keys section: `purpose: "api"`, who holds the key, 180-day default lifetime, up to 5 live keys per Safe counted apart from browser sessions, and never evicted by browser sessions.
+- `guides/session-keys.mdx` — `purpose` and `label` on prepare and create, `GET /me/session-delegations/` to list live keys, revoking an API trading key, and the new `purpose`, `label`, and `created_at` response fields.
+- `guides/get-api-keys.mdx`, `concepts/on-chain-trading.mdx` — "Trade from a bot without your wallet key" path.
+- `errors.mdx` — `api_trading_key_limit`, `session_purpose_invalid`, and `session_label_invalid`.
+
 ## 2026-11-18 — WebSocket gateway, Pusher deprecated
 
 The realtime docs now lead with Futuur's WebSocket gateway at `wss://realtime.futuur.com/v1`. Pusher is deprecated and keeps working until 2027-03-18, after which only the gateway delivers realtime data to API users.

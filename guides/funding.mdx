@@ -1,0 +1,151 @@
+---
+title: "Fund your account and withdraw"
+description: "How play money and real money get into and out of your account, how to read your balances through the API, what your Safe is for, and what happens to your funds when an event resolves."
+---
+
+This guide is for API traders. It tells you where each kind of balance lives, how it gets funded, how you read it, and where it goes when an event ends.
+
+<Note>
+  **Deposits and withdrawals happen on the Futuur website, not through the public API.** The public API has no endpoint to deposit or withdraw. Sign in on [futuur.com](https://futuur.com) to move real money in or out. Your bot reads the result with `GET /me/balances/`.
+</Note>
+
+## Two currency modes
+
+| | Play money | Real money |
+|---|---|---|
+| Currency | `OOM` | `USDC` is the main currency. `USDT` and `USD` can still appear on older accounts |
+| `currency_mode` | `play_money` | `real_money` |
+| Where the balance lives | The `OOM` token in your Safe on Base | The Futuur ledger |
+| Orders | Signed with your wallet and settled on chain | Authenticated with HMAC only and settled on the Futuur ledger |
+| Can you withdraw it? | No. It has no value | Yes, on the website |
+| Available | Everywhere | Not in every country. See [Real money availability](/concepts/real-money-availability) |
+
+Use play money to test your whole integration before you fund a real money balance. See [Currencies](/concepts/currencies) for the `currency_mode` parameter and the order fields of each currency.
+
+## Play money (OOM)
+
+### Where play money comes from
+
+A new account gets 10,000 `OOM`, minted to its Safe. If you already had an `OOM` balance before play money moved on chain, Futuur minted that balance to your Safe once. Play money does not come from a deposit, and you do not request it through the API. After the first grant, your trades move the balance: fills, sales, and wins.
+
+`OOM` cannot be withdrawn. A withdrawal request in `OOM` is refused with `403`.
+
+### What the Safe is for
+
+Your [Safe](https://safe.global) is a smart wallet that your own wallet owns. It holds your `OOM` on Base mainnet (chain ID `8453`). When an `OOM` order matches, the collateral moves between Safes through the pool, and the pool pays your Safe when you win. Share balances stay in the Futuur database.
+
+Set up the Safe once, on the website:
+
+<Steps>
+  <Step title="Sign in with your wallet">
+    Sign in at [futuur.com](https://futuur.com). This registers and deploys your Safe. An API key cannot do this: `POST /me/safe/` refuses HMAC requests.
+  </Step>
+  <Step title="Turn on trading for OOM">
+    This is a standing approval of the `OOM` token to the pool. Bids need it. Asks do not. You can also do it through the API with a signed UserOperation. See [Enable trading](/api-reference/me/safe#enable-trading).
+  </Step>
+  <Step title="Check the setup">
+    Call the three requests in the table below before your first order.
+  </Step>
+</Steps>
+
+| Request | What you expect |
+|---|---|
+| [`GET /me/safe-wallet/`](/api-reference/me/safe#read-your-safe) | `deploy_status` is `deployed` |
+| [`GET /me/safe/trading-status/?currency=OOM`](/api-reference/me/safe#trading-status) | `enabled` is `true`. Always pass `currency=OOM`: the default is `USDC` |
+| [`GET /me/balances/?currency=OOM`](/api-reference/me/balances) | Your `OOM` balance |
+
+Accounts that signed up with email cannot sign orders from a script yet. They can still hold and trade `OOM` on the website. See [On-chain trading](/concepts/on-chain-trading) for the signing flow.
+
+<Note>
+  **Coming soon.** Real money (`USDC`) in your Safe is not available yet: you cannot deposit `USDC` to the Safe, withdraw it from there, or move your real money balance to it. Real money stays on the Futuur ledger until Futuur announces a date. See [Environment](/environment#coming-soon).
+</Note>
+
+## Real money
+
+### Fund a real money balance
+
+Deposit on the website. Futuur credits the balance on the ledger, and your bot sees it in `GET /me/balances/`. To follow a deposit without polling, subscribe to `deposit-success` and `balance-change` on your private channel. `balance-change` carries no amount: re-read your balances when it arrives. See [Channels and events](/api-reference/websocket/channels-and-events#balance-change).
+
+Deposit methods, fees, minimums, networks, processing times, and identity checks are operational values that change. This guide does not list them. Read the [Futuur help center](https://help.futuur.com) for the current figures.
+
+### Withdraw real money
+
+Withdraw on the website. Two rules matter to a bot:
+
+- A withdrawal request takes its amount out of your trading balance right away. If the request is cancelled or refused, the amount returns to your balance. Size your quotes with that in mind.
+- A country restriction stops new real money orders. It does not stop you from withdrawing funds that are already in your account.
+
+### Promo credit
+
+Credit from a promo code sits in your balance, but you cannot withdraw it until enough of your bets have resolved. The number is set by the campaign, not by the API. Each event counts once, however many positions you hold on it. Only `won` or `lost` positions in the currency of the credit count, and only positions you first bought after you redeemed the code.
+
+If you ask to withdraw locked credit, the request fails with `403` and the code `WithdrawalPromoCodeLocked`. The `detail` names the locked amount and the bets still missing. Withdraw the rest of your balance, or keep trading until the rule is met. See [Errors](/errors#authentication-and-limits).
+
+## Read your balances through the API
+
+[`GET /me/balances/`](/api-reference/me/balances) returns one row per currency, sorted by currency code. It is the call to use. Add `currency=OOM` or `currency=USDC` to get one row.
+
+```bash cURL
+curl --request GET \
+  --url "https://api.futuur.com/v2.0/me/balances/" \
+  --header "Key: YOUR_PUBLIC_KEY" \
+  --header "Timestamp: 1712345678" \
+  --header "HMAC: YOUR_HMAC_SIGNATURE"
+```
+
+```json Sample response
+[
+  { "currency": "OOM", "amount": 10000.0 },
+  { "currency": "USD", "amount": 0.0 },
+  { "currency": "USDC", "amount": 100.0 },
+  { "currency": "USDT", "amount": 0.0 }
+]
+```
+
+| Call | What it returns |
+|---|---|
+| [`GET /me/balances/`](/api-reference/me/balances) | Every currency. `OOM` is read from your Safe on chain. If that read fails, you get the last value the API read. The other currencies come from the Futuur ledger |
+| [`GET /me/balance/`](/api-reference/me/balance) | One ledger account, `OOM`. It can differ from your Safe, so do not use it to size `OOM` orders |
+| [`GET /me/`](/api-reference/me/information) | Your profile with a `wallet` object of balances and `onchain_allocation`, which shows what your open `OOM` bids reserve on each market |
+
+The `OOM` amount in `GET /me/balances/` is the whole Safe balance. It does not subtract open orders. To see what you can still bid on a market, read `available` in `onchain_allocation`.
+
+Do not assume a fixed list of currencies. A row for an older currency stays in the response while your account holds a balance in it.
+
+### What can go wrong
+
+| Error | Cause | What to do |
+|---|---|---|
+| `403` `UserNotEnoughBalance` | A real money bid is larger than your balance, or for `OOM` the Safe is not deployed or holds no `OOM` | Fund the account, or reduce the size. For `OOM`, check `GET /me/balances/?currency=OOM` |
+| `403` `OrderBookConflictingOrders` | Your open bids already need the balance | Cancel them, or send `cancel_conflicting_orders: true` |
+| `400` `insufficient_onchain_available` | The Safe balance, minus what your other bids on this market reserve, does not cover this `OOM` bid | Fund the Safe, cancel bids, or reduce the size |
+
+See [Errors](/errors) for the full list and what to do for each.
+
+## What happens to your funds at resolution
+
+You never call a claim endpoint. When an event ends, Futuur cancels your resting orders on it, which releases what they reserved, and then settles each position.
+
+| Outcome | `OOM` | Real money |
+|---|---|---|
+| Your market wins | The pool pays 1 `OOM` per share to your Safe | Futuur credits 1 per share to your balance |
+| Your market loses | Nothing | Nothing |
+| The event is cancelled | You get back what you paid, including taker fees | You get back what you paid, including taker fees |
+| You sold before the end | The sale stands. The result does not change it | The sale stands. The result does not change it |
+
+Settlement is asynchronous. The event reads `resolved` first, and the job that settles positions starts shortly after. An event with many positions takes longer. For `OOM`, follow `payout_status` on the position: `pending`, then `sending`, then `paid`. For real money, listen for `balance-change` and read `GET /me/balances/`.
+
+<Warning>
+  Futuur can reverse a resolved event. Winnings are then taken back, and the debit goes through even if you already spent or withdrew them, so a real money balance can go below zero. A play money market whose winners were already paid from the pool on chain keeps its result. See [Reversal](/concepts/resolution-and-settlement#reversal).
+</Warning>
+
+For statuses, the worked example, and the cancellation rules, read [Resolution and settlement](/concepts/resolution-and-settlement).
+
+## Next steps
+
+- [Currencies](/concepts/currencies): currency modes and order fields
+- [On-chain trading](/concepts/on-chain-trading): how `OOM` orders settle
+- [Safe wallet](/api-reference/me/safe): register, read, and relay
+- [Fees and maker rebates](/concepts/fees): what a fill costs
+- [Resolution and settlement](/concepts/resolution-and-settlement): how funds move when an event ends
+- [Futuur help center](https://help.futuur.com): deposit and withdrawal details

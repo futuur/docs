@@ -1,0 +1,124 @@
+---
+title: "Maker rebates program"
+description: "The public rules of Futuur's maker program: who is eligible, what a resting bid earns, worked examples, how to track rebates through the API, and how to ask for higher rate limits."
+---
+
+Futuur pays every trader who adds liquidity. When your **resting bid** is filled by another order, you earn a **maker rebate**: 80% of the taker fee on that fill. There is nothing to join. This page states the rules. [Fees and maker rebates](/concepts/fees) has the full fee formula and the per-fill fields.
+
+<Info>
+  The rates on this page are the **current** values. Futuur can change them. The amount paid on any fill is the one reported on that fill: read `fee_rate`, `maker_reward_rate`, and `rebate` from [`GET /orders/{id}/fills/`](/api-reference/orders/fills) and do not hard-code a rate.
+</Info>
+
+## Who is eligible
+
+Everyone. The program covers:
+
+- every market on every event with an order book
+- every account, with no application and no whitelist
+- every size, with no volume threshold
+
+You become a maker the moment an order of yours rests on the book and another order fills it.
+
+## What you earn
+
+You earn a rebate on a fill when the order that was **resting** is a `bid`.
+
+| Resting order | Rebate |
+|---|---|
+| `bid` | 80% of the taker fee on that fill |
+| `ask` | None |
+
+A few rules follow from this:
+
+- **A resting ask earns no rebate.** The taker still pays the fee, and Futuur keeps all of it. To earn as a maker on the sell side of a market, quote it with a bid on the other position. See [Quote both sides](/guides/market-making#quote-both-sides).
+- **A bid against a bid counts.** A resting bid `long` that a bid `short` crosses (their prices sum to `1` or more) earns the rebate too.
+- **You are paid at the match.** You do not claim anything. Futuur applies the rebate when the match settles, so a resting bid pays less than its price: `shares x price - rebate`.
+- **You are paid per fill.** An order that fills in several pieces earns a rebate on each piece.
+- **A post-only order never pays a fee.** It can only rest, so you only ever earn on it. See [Post-only orders](/concepts/orders#post-only-orders).
+
+### Which currency
+
+You earn the rebate in the currency of the fill. A fill in `USDC` pays you a rebate in `USDC`.
+
+The play money taker fee is currently 0%, so a fill in play money (`OOM`) has no fee and earns no rebate today. Real money fills pay the 5% taker fee, and your rebate comes out of it.
+
+## How much you earn
+
+```
+rebate = maker reward x fee rate x shares x p x (1 - p)
+```
+
+`p` is the price of the fill, between `0` and `1`. At the current rates, with a 5% taker fee and an 80% maker reward, the rebate is `4% x shares x p x (1 - p)`.
+
+| Fill price `p` | Taker fee on 100 shares | Your rebate on 100 shares | Futuur keeps |
+|---|---|---|---|
+| 0.10 | 0.45 | 0.36 | 0.09 |
+| 0.30 | 1.05 | 0.84 | 0.21 |
+| 0.50 | 1.25 | 1.00 | 0.25 |
+| 0.70 | 1.05 | 0.84 | 0.21 |
+| 0.90 | 0.45 | 0.36 | 0.09 |
+
+The rebate is largest at `p = 0.50` and falls toward zero near `0.01` and `0.99`. It is symmetric: a fill at `0.30` and a fill at `0.70` pay the same.
+
+### Example: a resting bid at 0.50
+
+You rest a `gtc` bid for 100 `long` shares at `0.50` in `USDC`. A trader sells 100 shares into it with an `ioc` ask.
+
+| | Taker (the seller) | You (resting bid) |
+|---|---|---|
+| Gross, `100 x 0.50` | 50.00 | 50.00 |
+| Taker fee, `0.05 x 100 x 0.50 x 0.50` | 1.25 | 0 |
+| Your rebate, `0.8 x 1.25` | 0 | 1.00 |
+| Cash effect | receives 48.75 | pays 49.00 |
+
+You buy 100 shares for 49.00 instead of 50.00. Futuur keeps `1.25 - 1.00 = 0.25`.
+
+### Example: a resting bid at 0.30
+
+You rest a bid for 40 `long` shares at `0.30` in `USDC`, and a taker fills all 40.
+
+- Taker fee: `0.05 x 40 x 0.30 x 0.70 = 0.42`
+- Your rebate: `0.8 x 0.42 = 0.336`
+- You pay: `40 x 0.30 - 0.336 = 11.664`
+
+### Example: a resting ask
+
+You rest an ask for 100 shares at `0.50` and a taker buys them. The taker pays a fee of 1.25. You receive `100 x 0.50 = 50.00` and no rebate.
+
+## Track your rebates
+
+Three endpoints report what you earned. They use HMAC authentication.
+
+| What you want | Endpoint |
+|---|---|
+| The rebate and the fee on each fill of one order | [`GET /orders/{id}/fills/`](/api-reference/orders/fills): `liquidity_role`, `fee_rate`, `maker_reward_rate`, `fee`, `rebate`, `net` |
+| Totals per currency, optionally for one day (`date`) or one event (`event`) | [`GET /wagers/rebates/`](/api-reference/wagers/rebates): `rebates_earned` and `taker_fees_paid` for `OOM` and `USDC` |
+| Your last 30 days as a maker, in one currency | [`GET /portfolio/maker/`](/api-reference/portfolio/maker): `rebates_30d`, `rebates_daily`, `maker_volume_30d` |
+
+[`GET /portfolio/fills/`](/api-reference/portfolio/fills) also lists your fills with a `role`. A negative `fee` there is a rebate.
+
+## Practical rules for makers
+
+- **Rest your orders with `post_only`.** A post-only order is rejected instead of crossing the book, so you never pay the taker fee by accident. See [Stay a maker with post_only](/guides/market-making#stay-a-maker-with-post_only).
+- **Send quotes in batches.** [`POST /orders/batch/`](/api-reference/orders/batch-create) takes 1 to 20 orders in one request, and [`POST /orders/batch-update/`](/api-reference/orders/batch-update) reprices up to 20. Read the replace behavior of batch create before you use it.
+- **Pull quotes fast.** [`POST /orders/cancel-all/`](/api-reference/orders/cancel-all) cancels everything, one event, or one market in a single call.
+- **Stay inside the limits.** Order creation is the tightest limit. See [Rate limits](/rate-limits) and read the `Retry-After` header on a `429`.
+- **Keep the book live over websocket.** Subscribe to [channels](/api-reference/websocket/overview) instead of polling.
+- **Play money orders carry a signature.** Each `OOM` order needs a wallet signature on top of HMAC. See [Market making](/guides/market-making) for the full loop.
+
+## Higher rate limits for market makers
+
+If the standard limits are too tight for your quoting, ask for higher ones. Write to [makers@futuur.com](mailto:makers@futuur.com). Say which endpoints you use, how many requests per minute you need, and what you are building.
+
+## Coming soon: liquidity rewards
+
+<Note>
+  **Coming soon.** Futuur is designing a liquidity rewards program for resting liquidity. It is not live, and this page has no rules for it yet. Futuur is forming a first small group of market makers. To be considered, write to [makers@futuur.com](mailto:makers@futuur.com).
+</Note>
+
+## Next steps
+
+- [Fees and maker rebates](/concepts/fees): the fee formula, every fill field, and how to reconcile a fill
+- [Market making](/guides/market-making): the full quoting loop
+- [Orders](/concepts/orders): sides, time in force, post-only, and matching
+- [Rate limits](/rate-limits): limits and what to do on a `429`

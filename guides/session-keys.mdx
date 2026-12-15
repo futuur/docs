@@ -11,7 +11,7 @@ tag: "Coming soon"
 A session key lets a client sign orders without asking the owner wallet each time. You sign one delegation with the owner wallet. After that, a throwaway key signs each `LimitOrderIntent`. For what a session key is and which limits apply, read [Session keys](/concepts/session-keys) first.
 
 <Warning>
-  **Most API traders do not need this.** If your program already signs every order with your own owner key, a session key gains you nothing. You need the owner key to sign the delegation, and your program already holds it. Use session keys in clients where the owner wallet is interactive: a browser wallet, a hardware wallet, or a mobile wallet where a person approves each signature.
+  **Most API traders do not need this.** If your program already signs every order with your own owner key, a session key gains you nothing. You need the owner key to sign the delegation, and your program already holds it. Use session keys in clients where the owner wallet is interactive: a browser wallet, a hardware wallet, or a mobile wallet where a person approves each signature. The exception is a bot that cannot hold the owner key. See [API trading keys](#api-trading-keys).
 </Warning>
 
 ## Prerequisites
@@ -45,7 +45,7 @@ sequenceDiagram
   App->>API: 6_DELETE_session_delegation
 ```
 
-## Step 1 — Generate a session key
+## Step 1: Generate a session key
 
 Create a new secp256k1 key pair on the client. The address goes to the API. The private key never leaves the client.
 
@@ -58,7 +58,7 @@ print(session.address)  # send this as session_key
 
 Use a new key for every session. The API rejects an address that was used before, the zero address, and the addresses of your Safe and your owner wallet.
 
-## Step 2 — Prepare the delegation
+## Step 2: Prepare the delegation
 
 ```http
 POST /v2.0/me/session-delegations/prepare/
@@ -68,7 +68,7 @@ Writes nothing. The server picks the cap, the expiry, and the nonce, and returns
 
 ```json
 {
-  "chain_id": "84532",
+  "chain_id": "<active chain ID>",
   "currency": "OOM",
   "session_key": "0xYourSessionKeyAddress"
 }
@@ -79,6 +79,7 @@ Writes nothing. The server picks the cap, the expiry, and the nonce, and returns
 | `chain_id` | Yes | Chain of your Safe |
 | `currency` | Yes | An on-chain currency, `OOM` or `USDC` |
 | `session_key` | Yes | Address of the key from step 1 |
+| `purpose` | No | `browser` (default) or `api`. See [API trading keys](#api-trading-keys) |
 
 The response is `200`. The values below are illustrative:
 
@@ -88,6 +89,7 @@ The response is `200`. The values below are illustrative:
     "safe": "0xYourSafe",
     "sessionKey": "0xYourSessionKeyAddress",
     "allMarkets": true,
+    "purpose": "browser",
     "tokenSetHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
     "maxMakerAmount": "5000000000",
     "expiry": 1797552000,
@@ -98,7 +100,7 @@ The response is `200`. The values below are illustrative:
     "domain": {
       "name": "Futuur Session Delegation",
       "version": "1",
-      "chainId": 84532,
+      "chainId": "<active chain ID>",
       "verifyingContract": "0xVerifyingContractFromTheResponse"
     },
     "types": {
@@ -135,9 +137,10 @@ The response is `200`. The values below are illustrative:
 | `delegation.safe` | Your Safe |
 | `delegation.sessionKey` | Echo of your session key address |
 | `delegation.allMarkets` | `true`. The session covers every market |
+| `delegation.purpose` | Echo of the request: `browser` or `api` |
 | `delegation.tokenSetHash` | 32 zero bytes. It is how the typed data says "all markets" |
 | `delegation.maxMakerAmount` | The per-order cap, as a string in raw token units. Divide by `10 ^ decimals` for currency units |
-| `delegation.expiry` | Unix seconds when the session ends |
+| `delegation.expiry` | Unix seconds when the session ends. For `purpose: "api"` it is 180 days ahead by default |
 | `delegation.nonce` | Delegation nonce for your Safe. It is separate from the order nonce |
 | `delegation.decimals` | Decimals of the settlement token. Display only |
 | `eip712` | The typed data to sign: `domain`, `types`, `primaryType`, `message` |
@@ -148,7 +151,7 @@ Things to know about prepare:
 - The cap, the expiry, and the nonce are the server's choice. Do not change them.
 - The per-order cap is an environment setting. Read it from `maxMakerAmount` and do not hard-code it. The rolling budget and the price guard are not signed and are not in this response.
 
-## Step 3 — Sign the delegation with the owner wallet
+## Step 3: Sign the delegation with the owner wallet
 
 Sign `eip712` exactly as returned. This is the only time you need the owner key. In an interactive client, this is the wallet prompt.
 
@@ -170,7 +173,7 @@ if not owner_signature.startswith("0x"):
 
 Sign with the owner key, not the session key and not the Safe address. Do not edit the message. The API rebuilds the typed data from your create request, and the signature must match it.
 
-## Step 4 — Register the delegation
+## Step 4: Register the delegation
 
 Register it soon after you prepare it.
 
@@ -180,7 +183,7 @@ POST /v2.0/me/session-delegations/
 
 ```json
 {
-  "chain_id": "84532",
+  "chain_id": "<active chain ID>",
   "currency": "OOM",
   "session_key": "0xYourSessionKeyAddress",
   "max_maker_amount": "5000000000",
@@ -199,6 +202,8 @@ POST /v2.0/me/session-delegations/
 | `expiry` | Yes | `delegation.expiry` from prepare |
 | `nonce` | Yes | `delegation.nonce` from prepare |
 | `owner_signature` | Yes | EIP-712 signature from step 3 |
+| `purpose` | No | `browser` (default) or `api`. Same as in prepare |
+| `label` | No | Name for an API trading key, up to 64 characters. Surrounding spaces are removed |
 
 The response is `201`:
 
@@ -206,6 +211,9 @@ The response is `201`:
 {
   "id": 42,
   "session_key": "0xYourSessionKeyAddress",
+  "purpose": "browser",
+  "label": "",
+  "created_at": "2026-11-19T10:15:00Z",
   "all_markets": true,
   "max_maker_amount": "5000000000",
   "expiry": 1797552000,
@@ -218,13 +226,16 @@ The response is `201`:
 |---|---|
 | `id` | Session ID. You need it to revoke |
 | `session_key` | Address of the session key |
+| `purpose` | `browser` or `api` |
+| `label` | Name of an API trading key. Empty for browser sessions |
+| `created_at` | When the session was registered, ISO 8601 |
 | `all_markets` | `true` |
 | `max_maker_amount` | Per-order cap, raw token units, as a string |
 | `expiry` | Unix seconds when the session ends |
 | `decimals` | Decimals of the settlement token. Display only |
 | `status` | `active`, `expired`, or `revoked` |
 
-If you register past the limit of live sessions for your Safe, the oldest live session is revoked. Its orders stay on the book.
+If you register a browser session past the limit of live browser sessions for your Safe, the oldest one is revoked. Its orders stay on the book. API trading keys are never revoked this way. See [API trading keys](#api-trading-keys).
 
 To check a session later, or to find out if a stored key is still live:
 
@@ -234,7 +245,7 @@ GET /v2.0/me/session-delegations/active/?currency=OOM&session_key=0xYourSessionK
 
 It returns `200` with the object above, or `204` with no body when that key has no live session. `chain_id` is optional and defaults to the active chain.
 
-## Step 5 — Place orders signed by the session key
+## Step 5: Place orders signed by the session key
 
 Order creation is unchanged. Follow [Place an on-chain order](/guides/on-chain-first-order): call signing-context, sign the `eip712` it returns, and send `POST /v2.0/orders/` with the same body. The one difference is the signer. Sign with the **session key** instead of the owner wallet. The snippet uses the helpers from the [example script](#example-script) below.
 
@@ -256,7 +267,7 @@ created = post("/orders/", body)
 Keep these in mind:
 
 - `ownerAddress` in the signing-context response is still your owner wallet. When a session key signs, you do not compare it with the signer.
-- The order nonce is one counter per Safe, shared with owner-signed orders. Run signing-context, sign, and create one after another.
+- The order nonce is one counter per Safe, shared with owner-signed orders. Run signing-context, sign, and create one after another, or [reserve nonces](/guides/on-chain-first-order#nonces) to run several in parallel.
 - An order keeps the expiry you signed. It stays on the book after the session expires or is revoked.
 - The order must stay inside the session's limits. See the next step.
 
@@ -280,11 +291,11 @@ The price guard compares your limit price with the best opposing price on the bo
 
 The errors you can get while creating a session are listed in [Errors](/errors#session-key-errors).
 
-## Step 6 — Revoke the session
+## Step 6: Revoke the session
 
 ```http
-DELETE /v2.0/me/session-delegations/{id}/
-DELETE /v2.0/me/session-delegations/{id}/?cancel_orders=1
+DELETE /v2.0/me/session-delegations/{delegation_id}/
+DELETE /v2.0/me/session-delegations/{delegation_id}/?cancel_orders=1
 ```
 
 | Query parameter | Notes |
@@ -294,6 +305,36 @@ DELETE /v2.0/me/session-delegations/{id}/?cancel_orders=1
 The response is `204` with no body. No wallet signature is needed. Revoking is idempotent. An unknown ID, or one that is not yours, returns `404`.
 
 By default, revoking leaves the session's resting orders on the book. Revoke when the user signs out, or when the key may be exposed. Delete the private key from the client at the same time.
+
+## API trading keys
+
+An API trading key is a session delegation with `purpose` set to `api`. It lets a bot trade without the owner wallet key, for example when you log in with email or Magic and cannot export the wallet key. For the model, see [Session keys](/concepts/session-keys#api-trading-keys).
+
+Most users create a key in the web app, under **Settings** → **API** → **Trading keys**. You can also register one yourself with steps 1 to 4 above, with these changes:
+
+- Send `"purpose": "api"` in both prepare and create.
+- Optionally send `label` in create, up to 64 characters.
+- The owner wallet still signs the `SessionDelegation`. There is no way around that signature.
+
+The expiry is 180 days ahead by default. A Safe can hold a limited number of live API trading keys (currently 5, and the limit can change). They are counted apart from browser sessions, and browser sessions never revoke them. Registering past the limit fails with `api_trading_key_limit`. Revoke one first.
+
+The bot authenticates with its normal HMAC pair from **Settings** → **API keys**. Do not call `POST /api-keys/derive/` with a trading key, because derive needs the owner signature. For each order, the bot calls signing-context and signs the returned `eip712` unchanged with the trading key, as in step 5. The `safeAddress` in that typed data stays your Safe. Do not put the session address in it.
+
+List your live API trading keys:
+
+```http
+GET /v2.0/me/session-delegations/?purpose=api&chain_id=8453&currency=OOM
+```
+
+| Query parameter | Notes |
+|---|---|
+| `currency` | Required |
+| `purpose` | `browser` or `api`. Defaults to `api` |
+| `chain_id` | Optional. Defaults to the active chain |
+
+It returns `200` with an array of the session object from step 4, newest first. It lists only keys that are not revoked and not expired. Use `label` and `created_at` to tell keys apart.
+
+Revoke a key with `DELETE /v2.0/me/session-delegations/{delegation_id}/`, as in [step 6](#step-6-revoke-the-session). Add `?cancel_orders=1` to cancel its open orders as well. After a revoke, the next order the key signs fails with `session_revoked`. The limits and rejection codes are the same as for browser sessions.
 
 ## Example script
 
@@ -306,6 +347,7 @@ export FUTUUR_HMAC_PUBLIC_KEY=...
 export FUTUUR_HMAC_PRIVATE_KEY=...
 export FUTUUR_OWNER_KEY=0x...           # owner EOA private key. Never commit it
 export FUTUUR_MARKET_ID=3801
+export FUTUUR_CHAIN_ID=8453            # Base mainnet
 export FUTUUR_PRICE=0.45                # close to the market: the price guard rejects far prices
 python session_demo.py
 ```
@@ -326,7 +368,7 @@ from eth_account.messages import encode_typed_data
 BASE = os.environ["FUTUUR_API_BASE"]
 PUBLIC_KEY = os.environ["FUTUUR_HMAC_PUBLIC_KEY"]
 PRIVATE_KEY = os.environ["FUTUUR_HMAC_PRIVATE_KEY"]
-CHAIN_ID = "84532"
+CHAIN_ID = os.environ["FUTUUR_CHAIN_ID"]  # the active chain ID
 CURRENCY = "OOM"
 
 owner = Account.from_key(os.environ["FUTUUR_OWNER_KEY"])

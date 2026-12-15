@@ -1,9 +1,9 @@
 ---
-title: "Maker rebates"
-description: "Retrieve current rebated fees for the authenticated maker."
+title: "Rebates and taker fees"
+description: "Get the maker rebates you earned and the taker fees you paid, per currency."
 ---
 
-Return the total rebated maker fees for your account, optionally filtered by date or event.
+Return your maker rebates and taker fees from filled orders. The two totals are separate and are not netted. Amounts are grouped by currency.
 
 ## Endpoint
 
@@ -20,31 +20,130 @@ GET https://api.futuur.com/v2.0/wagers/rebates/
 ## Parameters
 
 <ParamField query="date" type="string">
-  Filter rebates to a specific calendar date (`YYYY-MM-DD`).
+  Count only the fills of one calendar day in UTC (`YYYY-MM-DD`).
 </ParamField>
 
 <ParamField query="event" type="integer">
-  Filter rebates to a specific event ID.
+  Count only the fills on one event.
 </ParamField>
 
 ## Response
 
-<ResponseField name="rebated_fee_usd" type="number" required>
-  Total rebated fees in USD for the selected scope.
+The response has one object for `OOM` and one for `USDC`. Both are always present. A total with no fills is `"0"`. Fees on other real money currencies (`USDT` and `USD`) are not included. Totals cover all your fills that match `date` and `event`, with no paging.
+
+<ResponseField name="OOM" type="object" required>
+  <Expandable title="properties">
+    <ResponseField name="rebates_earned" type="string" required>
+      Maker rebates you earned, as a decimal string.
+    </ResponseField>
+    <ResponseField name="taker_fees_paid" type="string" required>
+      Taker fees you paid, as a decimal string.
+    </ResponseField>
+  </Expandable>
 </ResponseField>
+
+<ResponseField name="USDC" type="object" required>
+  Same fields as `OOM`.
+</ResponseField>
+
+## Errors
+
+| Status | Code | When |
+| --- | --- | --- |
+| 400 | `invalid` | `date` is not a valid `YYYY-MM-DD` date, or `event` is not an integer. |
+| 401 | `authentication_failed`, `not_authenticated` | The `Key`, `Timestamp`, or `HMAC` header is missing or wrong. |
+| 429 | `throttled` | Too many requests. See [Rate limits](/rate-limits). |
 
 ## Example
 
+<CodeGroup>
+
 ```bash cURL
 curl --request GET \
-  --url "https://api.futuur.com/v2.0/wagers/rebates/?date=2026-06-25&event=1023" \
+  --url "https://api.futuur.com/v2.0/wagers/rebates/?date=2026-12-11&event=1023" \
   --header "Key: YOUR_PUBLIC_KEY" \
   --header "Timestamp: 1712500000" \
   --header "HMAC: YOUR_HMAC_SIGNATURE"
 ```
 
+```python Python
+import hashlib
+import hmac
+import os
+import time
+from urllib.parse import urlencode
+
+import requests
+
+BASE = "https://api.futuur.com/v2.0"
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
+
+
+def sign(params: dict) -> dict:
+    """Return the three auth headers for a request with these parameters."""
+    timestamp = str(int(time.time()))
+    to_sign = {**params, "Key": PUBLIC_KEY, "Timestamp": timestamp}
+    message = urlencode(sorted(to_sign.items()))
+    digest = hmac.new(PRIVATE_KEY.encode(), message.encode(), hashlib.sha512).hexdigest()
+    return {"Key": PUBLIC_KEY, "Timestamp": timestamp, "HMAC": digest}
+
+
+query = {"date": "2026-12-11", "event": "1023"}
+response = requests.get(f"{BASE}/wagers/rebates/", params=query, headers=sign(query), timeout=30)
+print(response.json())
+```
+
+```javascript JavaScript
+import { createHmac } from "node:crypto";
+
+const BASE = "https://api.futuur.com/v2.0";
+const PUBLIC_KEY = process.env.FUTUUR_PUBLIC_KEY;
+const PRIVATE_KEY = process.env.FUTUUR_PRIVATE_KEY;
+
+// Python quote_plus: space becomes "+", and ! ' ( ) * are escaped.
+function quotePlus(text) {
+  return encodeURIComponent(text)
+    .replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+    .replace(/%20/g, "+");
+}
+
+// The text the server signs for a top-level value.
+function pyStr(value) {
+  if (typeof value === "string") return value;
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (value === null) return "None";
+  if (Number.isSafeInteger(value)) return String(value);
+  throw new Error("Send decimals as strings and do not sign nested values");
+}
+
+function sign(params = {}) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const toSign = { ...params, Key: PUBLIC_KEY, Timestamp: timestamp };
+  const message = Object.keys(toSign)
+    .sort() // code-unit order. Never localeCompare.
+    .map((k) => `${quotePlus(k)}=${quotePlus(pyStr(toSign[k]))}`)
+    .join("&");
+  const digest = createHmac("sha512", PRIVATE_KEY).update(message).digest("hex");
+  return { Key: PUBLIC_KEY, Timestamp: timestamp, HMAC: digest };
+}
+
+const query = { date: "2026-12-11", event: "1023" };
+const res = await fetch(`${BASE}/wagers/rebates/?${new URLSearchParams(query)}`, { headers: { ...sign(query) } });
+console.log(await res.json());
+```
+
+</CodeGroup>
+
 ```json Sample response
 {
-  "rebated_fee_usd": 12.45
+  "OOM": {
+    "rebates_earned": "12.5",
+    "taker_fees_paid": "3.75"
+  },
+  "USDC": {
+    "rebates_earned": "0",
+    "taker_fees_paid": "0.42"
+  }
 }
 ```

@@ -1,0 +1,128 @@
+---
+title: "API FAQ"
+description: "Short answers to the questions integrators ask most about keys, signing, orders, fees, market data, money, and on-chain trading, each with a link to the page that has the detail."
+---
+
+Each answer is short and links to the page that explains it. If you do not find your question, start with the [Quickstart](/quickstart) or the [Errors](/errors) page.
+
+## Access and keys
+
+<AccordionGroup>
+  <Accordion title="Do I need an API key to read market data?">
+    No. Events, event charts and price history, and the order book of a market work without any header. If you send both a `Key` and an `HMAC` header, Futuur checks them, and a wrong key or signature fails with `401` even on a public read. Leave the headers off when you do not need them. See [Authentication](/authentication).
+  </Accordion>
+  <Accordion title="How do I get API keys?">
+    Open **Settings** → **API keys** on futuur.com and generate a pair, or derive a pair by signing with your wallet. The private key is shown once. An account has one active pair, a new pair replaces the old one, and keys have no expiry, scopes, or IP allow-list. See [Get your API keys](/guides/get-api-keys).
+  </Accordion>
+  <Accordion title="Is there a sandbox or test environment?">
+    No. There is one API host, `https://api.futuur.com/v2.0`. Test with play money (`OOM`) on the same host by using `currency_mode=play_money`. See [Environment](/environment) and [Currencies](/concepts/currencies).
+  </Accordion>
+  <Accordion title="Is there an official SDK?">
+    No. Futuur does not publish an official TypeScript or Python SDK. The [Quickstart](/quickstart) and the [Python bot example](/guides/on-chain-bot-example) show the requests in plain Python, and the [OpenAPI schema](https://api.futuur.com/docs/schema/) lets you generate a client. See [On-chain trading](/concepts/on-chain-trading).
+  </Accordion>
+</AccordionGroup>
+
+## Authentication
+
+<AccordionGroup>
+  <Accordion title="What do I sign in an HMAC request?">
+    You sign the top-level body fields or query parameters, plus `Key` and `Timestamp`. Sort them by name in code-point order, encode them like Python `urlencode`, and compute an HMAC-SHA512 hex digest with your private key. The method and the path are not signed. See [Signing process](/authentication#signing-process).
+  </Accordion>
+  <Accordion title="Why do I get 401 authentication_failed?">
+    Every HMAC failure returns the same code, and the API does not say which check failed. Check the `Key`, the signing rules, the private key, and your clock: `Timestamp` must be an integer in Unix seconds within 300 seconds of the server. See [Authentication errors](/authentication#errors).
+  </Accordion>
+  <Accordion title="Why does a play money order need an HMAC signature and a wallet signature?">
+    HMAC authenticates the HTTP request. The wallet that owns your Safe signs an EIP-712 `LimitOrderIntent` that authorizes the order. HMAC never replaces the wallet signature. Real money (`USDC`) orders need HMAC only today. See [Two-layer auth](/concepts/on-chain-trading#two-layer-auth).
+  </Accordion>
+  <Accordion title="Can I trade play money from a script if I signed up with email?">
+    Not yet. An email account cannot export the owner wallet key, and API trading keys are not available. You can still trade `OOM` on the website and place `USDC` orders through the API. See [Get your API keys](/guides/get-api-keys).
+  </Accordion>
+</AccordionGroup>
+
+## Orders and fills
+
+<AccordionGroup>
+  <Accordion title="What are the price and size rules?">
+    A price runs from `0.01` to `0.99` in steps of `0.01`. An order needs more than `0.02` shares, and in `OOM` you send at most two decimals in `shares`. See [Price and size rules](/concepts/orders#price-and-size-rules).
+  </Accordion>
+  <Accordion title="Can I send a market order?">
+    In real money, yes: send `price: null` and the order takes the best available prices. In play money, no. Send an `ioc` order with a price instead. See [Order types](/concepts/orders#order-types).
+  </Accordion>
+  <Accordion title="What should I do after a timeout on an order?">
+    Send an `Idempotency-Key` header on every order, and keep the key and the exact body. After a `5xx` or a lost connection, list your orders before you send the order again, because a failed attempt does not hold the key. Never resend after `OrderOutcomeUnknown`. See [Retries after a timeout or a 5xx](/api-conventions#retries-after-a-timeout-or-a-5xx).
+  </Accordion>
+  <Accordion title="Why does my order read processing?">
+    Every order starts as `processing`. A `gtc` order then becomes `open` or `filled`, and a play money order can read `processing` again while a match settles on chain. A `processing` order cannot be canceled yet: the cancel returns `403` `LimitOrderBeingProcessing`. See [Order lifecycle](/concepts/orders#order-lifecycle).
+  </Accordion>
+  <Accordion title="How do I sell a position?">
+    Place an `ask` order for shares you hold. A play money sell is a signed `ask`, and `PATCH /wagers/{id}/` returns `onchain_sell_requires_limit_order`. See [Selling a position](/guides/selling-a-position).
+  </Accordion>
+  <Accordion title="What happens to my resting orders when an event pauses or resolves?">
+    A paused or stopped event keeps your resting orders, and they cannot match. Pull them with [batch cancel](/api-reference/orders/batch-cancel) or [cancel all](/api-reference/orders/cancel-all), because a single cancel returns `404`. When an event resolves or is cancelled, Futuur cancels the orders for you. See [Resolution and settlement](/concepts/resolution-and-settlement#event-statuses).
+  </Accordion>
+</AccordionGroup>
+
+## Fees
+
+<AccordionGroup>
+  <Accordion title="Who pays a fee, and how much?">
+    Only the taker pays. The fee is the fee rate times shares times `p` times `1 - p`, where `p` is the fill price. The rate is currently 5% for real money and 0% for play money. Futuur can change it, so do not hard-code it: read `fee_rate` on each fill. See [Fees and maker rebates](/concepts/fees).
+  </Accordion>
+  <Accordion title="How does the maker rebate work?">
+    A resting bid that gets filled earns a rebate, currently 80% of the taker fee on that fill. A resting ask earns no rebate. Read the rate that applied from `maker_reward_rate` on the fill. See [Which fills earn the maker rebate](/concepts/fees#which-fills-earn-the-maker-rebate).
+  </Accordion>
+  <Accordion title="Where do I see the fee I paid?">
+    Read `fee`, `rebate`, and `net` for each fill in [`GET /orders/{id}/fills/`](/api-reference/orders/fills). For totals per currency, use [`GET /wagers/rebates/`](/api-reference/wagers/rebates). See [Where the charged fee appears](/concepts/fees#where-the-charged-fee-appears).
+  </Accordion>
+</AccordionGroup>
+
+## Market data and realtime
+
+<AccordionGroup>
+  <Accordion title="How do I read an order book?">
+    Call `GET /markets/{id}/book/` with the ID of the market, not the event, and a `currency_mode`. It needs no authentication. Each price level has `total_shares`, and the response also has the last trade and the 24-hour activity. See [Order book](/api-reference/markets/order-book).
+  </Accordion>
+  <Accordion title="What are the rate limits?">
+    HMAC requests are limited to 2,000 per minute and 1,000,000 per day for the whole account, across all your keys. Creating orders has a lower limit of its own that Futuur sets and can change. When you exceed a limit, you get `429` with a `Retry-After` header. See [Rate limits](/rate-limits).
+  </Accordion>
+  <Accordion title="How do I read more than 10,000 results?">
+    You cannot page that deep. `limit` is capped at `500`, and an `offset` above `10000` returns `400`. Narrow the query with filters, such as a status, a date range, or a market, or change the ordering. See [Read past the offset limit](/guides/pagination-and-filtering#read-past-the-offset-limit).
+  </Accordion>
+  <Accordion title="How do I get realtime updates?">
+    Connect to `wss://realtime.futuur.com/v1`. Public channels need no key, and your private channel needs a token from `POST /realtime/auth/`. Treat the feed as a fast hint and REST as the source of truth. Pusher still works until 2027-03-18. See the [WebSocket overview](/api-reference/websocket/overview).
+  </Accordion>
+</AccordionGroup>
+
+## Money
+
+<AccordionGroup>
+  <Accordion title="How do I deposit or withdraw?">
+    On the Futuur website. The public API has no deposit or withdrawal endpoint. Real money is not available from every country. For fees, minimums, and processing times, see the [Futuur help center](https://help.futuur.com). See [Fund your account and withdraw](/guides/funding) and [Real money availability](/concepts/real-money-availability).
+  </Accordion>
+  <Accordion title="Where does play money come from?">
+    A new account gets 10,000 `OOM`, minted to its Safe. If you already had an `OOM` balance, Futuur minted it to your Safe once. `OOM` has no value and cannot be withdrawn. See [Play money (OOM)](/guides/funding#play-money-oom).
+  </Accordion>
+  <Accordion title="How do I read my balance?">
+    Call [`GET /me/balances/`](/api-reference/me/balances). It returns one row per currency. Your `OOM` balance is read from your Safe on chain, and the other currencies come from the Futuur ledger. Open orders are not subtracted from the `OOM` amount.
+  </Accordion>
+  <Accordion title="What happens to my funds when an event resolves?">
+    Each winning share pays 1 and each losing share pays 0. You call no claim endpoint. A cancelled event refunds what you paid, including taker fees. For `OOM`, the pool pays your Safe, and for real money the amount lands in your balance. See [Resolution and settlement](/concepts/resolution-and-settlement).
+  </Accordion>
+</AccordionGroup>
+
+## On-chain
+
+<AccordionGroup>
+  <Accordion title="Which chain does Futuur use, and what moves on chain?">
+    Play money (`OOM`) settles on Base mainnet, chain ID `8453`. The order book still matches off chain. When orders match, the collateral moves on chain, and your share balances stay in the Futuur database. See [On-chain trading](/concepts/on-chain-trading).
+  </Accordion>
+  <Accordion title="What is the Safe, and do I need to set it up?">
+    The Safe is a smart wallet that your own wallet owns. It holds your `OOM`. Sign in on futuur.com once to register and deploy it, then turn on trading for `OOM` once, because bids need the approval. An API key cannot register the Safe. See [One-time setup on the website](/guides/on-chain-first-order#one-time-setup-on-the-website).
+  </Accordion>
+  <Accordion title="What is not live yet?">
+    Real money (`USDC`) on chain, conditional tokens (split, merge, and redeem), inventory merge, the Rust matching engine, and session keys and API trading keys are not live. Real money orders settle on the Futuur ledger today. See [Coming soon](/coming-soon).
+  </Accordion>
+  <Accordion title="Why do I get order_intent_nonce_stale?">
+    The nonce you signed was already used by another order on your Safe. The Safe keeps one counter, so send one order at a time, or ask the signing context for reserved nonces when the platform allows it. Fetch a new signing context and sign again. See [Nonces](/guides/on-chain-first-order#nonces).
+  </Accordion>
+</AccordionGroup>
