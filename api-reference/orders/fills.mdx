@@ -90,7 +90,7 @@ This endpoint takes no query parameters and no body. It returns all fills of the
 | Status | Code | Description |
 | --- | --- | --- |
 | 401 | `authentication_failed` | Bad HMAC headers. |
-| 404 | `not_found` | The order does not exist, is not yours, or is a market order. |
+| 404 | `not_found` | The order does not exist, is not yours, or is a market order. Also an `id` that is not a whole number, or is too large to be an order ID. |
 
 ## Example
 

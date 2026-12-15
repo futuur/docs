@@ -200,7 +200,7 @@ The API sends `Access-Control-Allow-Origin: *`, so a browser on any origin can c
 
 Two things a browser client notices:
 
-- **Response headers are hidden.** Only `Server-Timing` is exposed to scripts. `Retry-After` and `Link` are not readable in a browser. To know how long to wait after a `429`, read the wait named in the error `detail`, or back off on your own schedule.
+- **Most response headers are hidden.** Only `Server-Timing`, `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` are exposed to scripts. Futuur does not send the three `X-RateLimit-*` headers yet: see [Rate-limit headers](/coming-soon#rate-limit-headers). `Retry-After` and `Link` are not readable in a browser. To know how long to wait after a `429`, read the wait named in the error `detail`, or back off on your own schedule.
 - **A key in a page is public.** Anything in browser code can be read by anyone who opens the page. Never put your private key in a web page. Use the public, read-only endpoints from the browser, and sign requests on a server you control.
 
 ## Number and date formats

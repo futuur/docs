@@ -14,14 +14,15 @@ Retrieve a page of events with their markets. Filter by category, tag, search te
 
 ## Which events are listed
 
-The list returns one of four sets. Futuur checks the flags below in this order and uses the first one that is set. Later flags are ignored.
+The list returns one of five sets. Futuur checks the flags below in this order and uses the first one that is set. Later flags are ignored.
 
 | Order | Flag | Events returned |
 |---|---|---|
-| 1 | `live=true` | Status `open` or `paused`, `event_start_date` within the next 12 hours or already passed, and `event_end_date` not yet passed |
-| 2 | `resolved_only=true` | Status `resolved` |
-| 3 | `pending_resolution=true` | Status `open` or `paused`, no resolution yet, and `event_end_date` or `bet_end_date` in the past |
-| 4 | none of the above | The default window, described next |
+| 1 | `upcoming=true` | Crypto Up/Down windows created ahead of their start. See [`upcoming`](#filters). Empty until Futuur enables upcoming windows |
+| 2 | `live=true` | Status `open` or `paused`, `event_start_date` within the next 12 hours or already passed, and `event_end_date` not yet passed |
+| 3 | `resolved_only=true` | Status `resolved` |
+| 4 | `pending_resolution=true` | Status `open` or `paused`, no resolution yet, and `event_end_date` or `bet_end_date` in the past |
+| 5 | none of the above | The default window, described next |
 
 **Default window.** Status `open`, `paused`, or `reversed`, not yet resolved, `bet_start_date` in the past, an active category, and either no `bet_end_date` or a `bet_end_date` less than 90 minutes in the past. An event that has closed for betting therefore stays in the default list for 90 minutes and is then dropped, even if it is not resolved yet. Use `pending_resolution=true` to find it afterwards.
 
@@ -47,7 +48,7 @@ The remaining filters (`currency_mode`, `categories`, `category_slug`, `tag`, th
 </ParamField>
 
 <ParamField query="categories" type="string">
-  Comma-separated category IDs, for example `12,48`. A root category includes all of its descendants. An event matches if it is in any listed category. IDs that do not exist are ignored, and if none exists the filter is not applied.
+  Comma-separated category IDs, for example `12,48`. A root category includes all of its descendants. An event matches if it is in any listed category. An ID that matches no category is ignored when another listed ID does match one. If none of the IDs matches a category, the list is empty.
 </ParamField>
 
 <ParamField query="category_slug" type="string">
@@ -56,6 +57,12 @@ The remaining filters (`currency_mode`, `categories`, `category_slug`, `tag`, th
 
 <ParamField query="tag" type="string">
   Comma-separated tag slugs or names, up to 10. An event matches if it has any listed tag. Matching is case-insensitive. A tag name follows the language of your request, a slug does not, so prefer slugs. More than 10 tags returns `400` with code `max_length`.
+</ParamField>
+
+<ParamField query="upcoming" type="boolean" default="false">
+  When `true`, return only the crypto Up/Down windows that Futuur created ahead of their start: `paused` events whose `bet_start_date` is in the future and whose `event_extra_data.price_pending` is `true`, because the price to beat is set when the window starts. They are not open for orders, so `is_wagerable` is `false`. The order is `bet_start_date`, soonest first, and your `ordering` is ignored. The other filters, such as `categories`, `category_slug`, `tag`, and `currency_mode`, still apply. It takes precedence over `live`, `resolved_only`, and `pending_resolution`.
+
+  The list is empty until Futuur enables upcoming windows, and today it is empty. See [Crypto Up/Down series](/concepts/crypto-up-down#list-upcoming-windows).
 </ParamField>
 
 <ParamField query="live" type="boolean" default="false">
@@ -109,7 +116,7 @@ The remaining filters (`currency_mode`, `categories`, `category_slug`, `tag`, th
 ### Ordering and pagination
 
 <ParamField query="ordering" type="string">
-  Comma-separated sort keys. Prefix a key with `-` for descending. Allowed keys are listed in the table below. Any other key returns `400` with code `invalid_choice` and the allowed values in `detail`. Default: `-relevance,-bet_end_date,-volume,open_date,resolve_date`.
+  Comma-separated sort keys. Prefix a key with `-` for descending. Allowed keys are listed in the table below. Any other key returns `400` with code `invalid_choice` and the allowed values in `detail`. Default: `-relevance,-bet_end_date,-volume,open_date,resolve_date`. With `upcoming=true` or `resolved_only=true` the order is fixed, so a valid key changes nothing.
 </ParamField>
 
 <ParamField query="limit" type="integer" default="20">

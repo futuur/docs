@@ -1,26 +1,20 @@
 ---
 title: "List categories"
 api: 'GET /categories/'
-description: "List the categories that have open events, search them by title, and retrieve one category with its children."
+description: "List the categories that have open events and search them by title."
 ---
 
-List the categories that currently have open events, or retrieve one category by ID. Categories form a tree: a root category such as Politics has children such as USA, and those can have children of their own. Use a category ID with [`GET /events/`](/api-reference/events/list) to list the events in it.
+List the categories that currently have open events. To read one category with its children, use [Retrieve category](/api-reference/categories/retrieve). Categories form a tree: a root category such as Politics has children such as USA, and those can have children of their own. Use a category ID with [`GET /events/`](/api-reference/events/list) to list the events in it.
 
-<Note>
-  This endpoint is live. It is not yet listed in the OpenAPI schema.
-</Note>
+The list is flat: every category at every depth is one item. It returns only active categories that have at least one open event, sorted by `title`.
 
 ## Authentication
 
 <Note>
-  These endpoints do not require authentication. Do not send HMAC headers.
+  This endpoint does not require authentication. Do not send HMAC headers.
 </Note>
 
-## List categories
-
-The list is flat: every category at every depth is one item. The list returns only active categories that have at least one open event. It is sorted by `title`.
-
-### Parameters
+## Parameters
 
 <ParamField query="search" type="string">
   Text search on the category title.
@@ -40,7 +34,7 @@ The list is flat: every category at every depth is one item. The list returns on
   Number of results to skip. See [Pagination](/api-conventions#pagination).
 </ParamField>
 
-### Response
+## Response
 
 The response uses the standard [pagination envelope](/api-conventions#pagination): a `pagination` object and a `results` array.
 
@@ -61,7 +55,7 @@ The response uses the standard [pagination envelope](/api-conventions#pagination
       URL-safe name. Pass it in the `category_slug` filter of `GET /events/`.
     </ResponseField>
     <ResponseField name="parent" type="integer | null" required>
-      ID of the parent category, or `null` for a root category. On the retrieve endpoint this field is a full object.
+      ID of the parent category, or `null` for a root category. [Retrieve category](/api-reference/categories/retrieve) returns it as a full object.
     </ResponseField>
     <ResponseField name="in_leaderboard" type="boolean" required>
       `true` when the category has its own [leaderboard](/api-reference/leaderboard/list). Use its `id` as `category` there.
@@ -84,37 +78,10 @@ The response uses the standard [pagination envelope](/api-conventions#pagination
   </Expandable>
 </ResponseField>
 
-## Retrieve a category
-
-`GET /categories/{id}/` returns one category by its numeric ID.
-
-### Parameters
-
-This endpoint takes these parameters. They are not part of the playground above, which sends `GET /categories/`.
-
-| Name | In | Type | Description |
-|---|---|---|---|
-| `id` | path | integer, required | The category ID. Slugs are not accepted. An unknown ID returns `404` with code `not_found`. |
-| `currency_mode` | query | string | `play_money` or `real_money`. With either value, `open_events_count` is the number of events the events list would show for that mode, and it is cached for up to 60 seconds. With `real_money`, the count leaves out events that are closed to the country of your request. The same value also filters `children` to the child categories that have open events in that mode. |
-
-### Response
-
-The response has every field of the category object above, with these differences and additions:
-
-| Field | Type | Description |
-|---|---|---|
-| `parent` | object or null | The parent category as `{ "id", "title", "slug", "parent", "in_leaderboard", "icon" }`, or `null` for a root category. In the list this field is only the parent ID |
-| `children` | array | The direct child categories that have open events, each as `{ "id", "title", "slug", "parent", "in_leaderboard", "icon" }` |
-| `has_children` | boolean | `true` when the category has any child category in the tree, even if none has an open event |
-| `seo` | object | Metadata the website uses for the category page. Keys: `seo_title_en`, `seo_title_pt_br`, `seo_description_en`, `seo_description_pt_br`, `seo_image`, `seo_image_alt_en`, `seo_image_alt_pt_br`, and `share_thumbnail`. The image fields are absolute URLs or `null`. The title and description fields always hold text, with a default when none is set |
-
-Unlike the list, the retrieve endpoint also returns an active category that has no open events.
-
 ## Errors
 
 | Status | Code | Cause |
 |---|---|---|
-| 404 | `not_found` | Retrieve only. No active category has this ID |
 | 503 | `site_maintenance` | Futuur is in maintenance. See [Errors](/errors) and [`GET /trading-status/`](/api-reference/trading-status) |
 
 <RequestExample>
@@ -197,6 +164,7 @@ for (const category of results) {
 
 ## Related
 
+- [Retrieve category](/api-reference/categories/retrieve): one category with its parent, children, and SEO metadata
 - [List events](/api-reference/events/list): filter events with `categories` or `category_slug`
 - [Leaderboard](/api-reference/leaderboard/list): rank traders inside a category that has `in_leaderboard` set
 - [Search](/api-reference/search): find categories, tags, events, and users in one call

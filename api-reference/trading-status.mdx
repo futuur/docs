@@ -7,10 +7,6 @@ description: "Check whether Futuur has paused trading or the whole site, and how
 Read the platform pause state. The response tells you whether new orders are paused and whether Futuur is in maintenance. Poll it before you start a trading loop, and again whenever an order returns `503`.
 
 <Note>
-  This endpoint is live. It is not yet listed in the OpenAPI schema.
-</Note>
-
-<Note>
   This is the platform-wide status. It is not [`GET /me/safe/trading-status/`](/api-reference/me/safe#trading-status), which reports whether your own Safe wallet has trading enabled.
 </Note>
 

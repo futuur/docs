@@ -71,6 +71,12 @@ An individual event can add countries of its own. Futuur can set them on the eve
 
 Futuur uses the country of the IP address of the request. It does not use the country on your profile. If Futuur cannot work out the country of a request, it refuses the real money action with a `503`. See [`RealMoneyGeoUnavailable`](/errors#authentication-and-limits). Play money is not affected.
 
+## Which requests the check covers
+
+Futuur runs the same country check on every request that places a real money order: `POST /orders/`, `POST /orders/batch/`, and `POST /orders/batch-update/`. In a batch, it runs once for each item. Play money is never checked.
+
+Futuur decides whether the check applies to a request signed with an API key. By default it does not refuse such a request because of its country, and Futuur can change that. Handle `RealMoneyForbiddenCountry` and `RealMoneyGeoUnavailable` in your client even if you have never seen them.
+
 ## What is refused and what stays possible
 
 | Action | When the country check refuses real money |

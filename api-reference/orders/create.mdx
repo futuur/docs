@@ -260,6 +260,7 @@ Errors use the format in [Errors](/errors), which lists every code with its HTTP
 | Status | Code | Description |
 | --- | --- | --- |
 | 400 | `order_intent_signature_required` | An `OOM` order without `order_intent_signature`. |
+| 400 | `order_intent_signature_malformed` | `order_intent_signature` cannot be read as a 65-byte hex signature (`r`, `s`, `v`). |
 | 400 | `order_intent_nonce_stale` | The signed nonce was already used. Fetch a new signing context and sign again. |
 | 400 | `order_intent_nonce_not_issued` | `order_intent_nonce` is above the Safe's next nonce. |
 | 400 | `max_usdc_raw_too_low` | The book moved and the signed cap no longer covers the order. Sign again. |
