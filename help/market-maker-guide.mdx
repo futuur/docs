@@ -8,7 +8,7 @@ Everything you need to quote on Futuur through the API. Start in play money, go 
 ## 1. Get started
 
 1. **Create an account** and generate your API keys under **Settings → API keys**: [futuur.com/a/settings](https://futuur.com/a/settings)
-2. **Test in play money.** Add `currency_mode=play_money` to your queries and use the `OOM` currency when placing orders. It runs on the same endpoints as real money, at no cost. Ooms can't be withdrawn, so play money proves your integration, not your P&L.
+2. **Test in play money.** Add `currency_mode=play_money` to your queries and use the `OOM` currency when placing orders. It runs on the same endpoints as real money, at no cost. Since 14 December 2026, every play money order also needs a signature from your wallet: see [Play money orders need a wallet signature](#play-money-orders-need-a-wallet-signature) below. Ooms can't be withdrawn, so play money proves your integration, not your P&L.
 3. **Fund a real-money account** if you're in an eligible jurisdiction (see section 6).
 4. **Go live** with `currency_mode=real_money` and `USDC`.
 
@@ -27,6 +27,17 @@ Full documentation: [docs.futuur.com](/introduction) · Base URL: `https://api.f
 | Your rebates | `GET /wagers/rebates/` |
 
 Useful order options: `expired_at` auto-cancels the unfilled part of an order at a set time; `cancel_conflicting_orders` cancels your conflicting open orders on the same market before placing the new one.
+
+### Play money orders need a wallet signature
+
+Since 14 December 2026, play money (`OOM`) trades on chain on the Base network. Real money (`USDC`) orders work as before and need no signature.
+
+- **Sign in on [futuur.com](https://futuur.com) with a wallet** and turn on trading for `OOM` once, under **Settings**.
+- **Sign every `OOM` order** with that wallet, on top of the HMAC headers. This includes each item of a batch create or batch update.
+- **Send a price.** A market order (`price: null`) is rejected in `OOM`.
+- **Accounts created with email** cannot place `OOM` orders through the API yet. They can trade `OOM` on the website and `USDC` through the API.
+
+Step by step: [Place an on-chain order](/guides/on-chain-first-order). Background: [On-chain trading](/concepts/on-chain-trading).
 
 **Real-time data.** Futuur uses Pusher WebSockets: the global `event` channel for market-wide feeds, `event-{event_id}` for best-bid/offer and order-book updates, and HMAC-authorized private channels for your orders and account. [WebSocket docs](/api-reference/websocket/overview)
 
