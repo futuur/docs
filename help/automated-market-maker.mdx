@@ -1,0 +1,20 @@
+---
+title: "Automated Market Maker"
+description: "What an Automated Market Maker (AMM) is and how Futuur's AMM works."
+---
+
+One of Futuur’s most distinguishing pieces is our use of an Automated Market Maker (AMM) to determine prices. Please read on to learn more about what it is and how it works in our markets.
+
+## What is an Automated Market Maker (AMM)?
+
+An Automated Market Maker (AMM) is an algorithm that works out buy and sell prices for each outcome. On Futuur, the AMM uses those prices to place its own buy and sell orders in each market’s [Order Book](/help/order-book), so there is usually something to trade against even when no other user has an order there.
+
+You never trade with the AMM through a separate route: its orders sit in the same book as everyone else’s, and at the same price another user’s order is filled first. The AMM’s orders have a limited size, so it does not guarantee that an order of any size can be filled.
+
+## How does the AMM work?
+
+Futuur uses the [LS-LMSR](https://www.cs.cmu.edu/~sandholm/liquidity-sensitive%20automated%20market%20maker.teac.pdf) (Liquidity-Sensitive Logarithmic Scoring Rule) market maker, an approach that builds on the foundation of the original LMSR algorithm, widely used in prediction market applications. Characteristics of the LS-LMSR include the ability to set a bounded loss and to set a commission on trades. In addition, because it is “liquidity-sensitive”, as liquidity increases there will be less price movement (slippage) with each incremental trade. That is, higher volume markets will show less price slippage.
+
+All markets are initiated with an amount of shares distributed amongst each of the outcomes, which provides the initial liquidity. The price of an outcome is determined by a cost function calculated based on the distribution of shares. To calculate the purchase price, the previous cost function is subtracted from the new one.
+
+To calculate the sale price, Futuur uses the Always Moving Forward approach, which means that rather than decreasing the shares in the sold outcome, the shares in the other outcomes are increased by an equivalent value. This is applied when there is market activity between the original purchase and the sale event; it is not applied to a sale by the same user that occurs immediately after a purchase.
