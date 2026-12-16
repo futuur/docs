@@ -43,9 +43,10 @@ fn main() {
     let digest = intent.eip712_signing_hash(&domain);
     println!("{digest}");
 
-    if let Ok(key) = std::env::var("FUTUUR_OWNER_KEY") {
-        let owner: PrivateKeySigner = key.parse().expect("owner wallet private key");
-        let signature = owner.sign_hash_sync(&digest).expect("sign");
+    // An API trading key or the owner wallet key.
+    if let Ok(key) = std::env::var("FUTUUR_ORDER_SIGNING_KEY") {
+        let signer: PrivateKeySigner = key.parse().expect("order signing private key");
+        let signature = signer.sign_hash_sync(&digest).expect("sign");
         println!("0x{}", alloy_primitives::hex::encode(signature.as_bytes()));
     }
 }

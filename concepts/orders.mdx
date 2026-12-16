@@ -8,7 +8,7 @@ An **order** is an instruction to buy or sell shares in a market. When you place
 Orders are created via [`POST /orders/`](/api-reference/orders/create), listed via [`GET /orders/`](/api-reference/orders/list), and canceled via [`PATCH /orders/{id}/cancel/`](/api-reference/orders/cancel). You can also [cancel several orders](/api-reference/orders/batch-cancel) or [cancel everything](/api-reference/orders/cancel-all) in a single call. There is no endpoint that returns a single order by ID: filter [`GET /orders/`](/api-reference/orders/list). To see each fill of one order, use [`GET /orders/{id}/fills/`](/api-reference/orders/fills).
 
 <Note>
-  Play money (`OOM`) orders settle on chain on Base (chain ID `8453`). Each create carries an EIP-712 `LimitOrderIntent` signed by your Safe owner wallet, in addition to HMAC. Matching stays off-chain. Real money orders (`USDC`, `USDT`, `USD`) settle on the Futuur ledger and need no signature. Coming soon: `USDC` on chain, on a date to be announced. See [Place an on-chain order](/guides/on-chain-first-order).
+  Play money (`OOM`) orders settle on chain on Base (chain ID `8453`). Each create carries an EIP-712 `LimitOrderIntent` signed with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) or your owner wallet key, in addition to HMAC. Matching stays off-chain. Real money orders (`USDC`, `USDT`, `USD`) settle on the Futuur ledger and need no signature. Coming soon: `USDC` on chain, on a date to be announced. See [Place an on-chain order](/guides/on-chain-first-order).
 </Note>
 
 ## Order types

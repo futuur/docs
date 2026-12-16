@@ -13,7 +13,7 @@ Selling a position means placing an **ask** (sell) order on a market where you a
   A play money (`OOM`) sell is a signed `ask` order. You cannot sell an `OOM` position with `PATCH /wagers/{id}/`: it returns `onchain_sell_requires_limit_order`. An ask needs no token approval.
 </Note>
 
-The Python examples use `sign()` and `place_order()` from [Placing a bet](/guides/placing-a-bet). `place_order()` gets the signing context, signs it with your wallet key, and creates the order.
+The Python examples use `sign()` and `place_order()` from [Placing a bet](/guides/placing-a-bet). `place_order()` gets the signing context, signs it with your order signing key, and creates the order.
 
 <Steps>
 
@@ -144,7 +144,7 @@ In the cURL and JavaScript tabs, the create request carries the signature fields
 
 ```bash cURL
 # The create request that place_order() sends in the Python tab. Get the last five values
-# from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+# from POST /v2.0/orders/signing-context/ and your order signature. For an ask, max_usdc_raw is "0".
 curl -X POST "https://api.futuur.com/v2.0/orders/" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1796980000" \
@@ -216,7 +216,7 @@ function sign(params = {}) {
 }
 
 // The create request that place_order() sends in the Python tab. Get the last five values
-// from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+// from POST /v2.0/orders/signing-context/ and your order signature. For an ask, max_usdc_raw is "0".
 const body = {
   market: "67890",
   side: "ask",
@@ -248,7 +248,7 @@ console.log(await response.json());
 
 ```bash cURL
 # The create request that place_order() sends in the Python tab. Get the last five values
-# from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+# from POST /v2.0/orders/signing-context/ and your order signature. For an ask, max_usdc_raw is "0".
 curl -X POST "https://api.futuur.com/v2.0/orders/" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1796980000" \
@@ -318,7 +318,7 @@ function sign(params = {}) {
 }
 
 // The create request that place_order() sends in the Python tab. Get the last five values
-// from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+// from POST /v2.0/orders/signing-context/ and your order signature. For an ask, max_usdc_raw is "0".
 const body = {
   market: "67890",
   side: "ask",
@@ -499,7 +499,7 @@ You don't have to sell your entire position at once. Pass a `shares` value small
 
 ```bash cURL
 # The create request that place_order() sends in the Python tab. Get the last five values
-# from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+# from POST /v2.0/orders/signing-context/ and your order signature. For an ask, max_usdc_raw is "0".
 curl -X POST "https://api.futuur.com/v2.0/orders/" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1796980000" \
@@ -569,7 +569,7 @@ function sign(params = {}) {
 }
 
 // The create request that place_order() sends in the Python tab. Get the last five values
-// from POST /v2.0/orders/signing-context/ and your wallet signature. For an ask, max_usdc_raw is "0".
+// from POST /v2.0/orders/signing-context/ and your order signature. For an ask, max_usdc_raw is "0".
 const body = {
   market: "67890",
   side: "ask",

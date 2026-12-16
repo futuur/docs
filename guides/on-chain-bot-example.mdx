@@ -3,17 +3,15 @@ title: "End-to-end Python bot"
 description: "One short script that places a signed play money (OOM) limit order with an HMAC API key and a wallet signature."
 ---
 
-This script places one limit order. It asks for a signing context, signs it with your wallet key, and creates the order with your API key. It places a play money (`OOM`) order by default.
+This script places one limit order. It asks for a signing context, signs it with your order signing key, and creates the order with your HMAC key pair. It places a play money (`OOM`) order by default.
+
+The order signing key is an API trading key or your owner wallet key. If you log in with email or Google, use a trading key. See [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key).
 
 `OOM` trades on chain on Base mainnet (chain ID `8453`). Real money (`USDC`) on chain is coming soon, and `USDC` orders need no signature today. The same script works for both.
 
 ## Before you run it
 
-Do the [one-time setup on the website](/guides/on-chain-first-order#one-time-setup-on-the-website): log in with your wallet, confirm your email, turn on trading for `OOM`, and [get your API keys](/guides/get-api-keys).
-
-<Warning>
-  Accounts that signed up with email cannot sign orders from a script yet. They cannot export the owner key.
-</Warning>
+Do the [one-time setup on the website](/guides/on-chain-first-order#one-time-setup-on-the-website): log in, confirm your email, turn on trading for `OOM`, [get your HMAC key pair](/guides/get-api-keys), and [get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) (or have your owner wallet key ready).
 
 Then install the libraries and set your values:
 
@@ -21,14 +19,14 @@ Then install the libraries and set your values:
 pip install requests "eth-account>=0.13"
 export FUTUUR_PUBLIC_KEY=YOUR_PUBLIC_KEY
 export FUTUUR_PRIVATE_KEY=YOUR_PRIVATE_KEY
-export FUTUUR_OWNER_KEY=YOUR_OWNER_WALLET_PRIVATE_KEY
+export FUTUUR_ORDER_SIGNING_KEY=YOUR_TRADING_KEY_PRIVATE_KEY   # or your owner wallet private key
 export FUTUUR_MARKET_ID=YOUR_MARKET_ID   # an open market with an order book
 python bot.py
 ```
 
 ## The script
 
-The order is a bid of 10 shares at `0.05`. Pick a price below the best ask if you want the bid to rest.
+The order is a bid of 10 shares at `0.05`. Pick a price below the best ask if you want the bid to rest. With a trading key, the price must also be near the market price, because of the price guard. Change `0.05` to a price close to the market.
 
 ```python bot.py
 """Place one signed limit order. Defaults to play money (OOM)."""
@@ -40,11 +38,18 @@ from urllib.parse import urlencode
 
 import requests
 from eth_account import Account
+from eth_account.messages import encode_typed_data
 
 BASE = "https://api.futuur.com/v2.0"
 PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
 PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
-owner = Account.from_key(os.environ["FUTUUR_OWNER_KEY"])  # signs the order
+signer = Account.from_key(os.environ["FUTUUR_ORDER_SIGNING_KEY"])  # trading key or owner wallet key
+DOMAIN_TYPE = [
+    {"name": "name", "type": "string"},
+    {"name": "version", "type": "string"},
+    {"name": "chainId", "type": "uint256"},
+    {"name": "verifyingContract", "type": "address"},
+]
 
 
 def post(path, body):
@@ -64,7 +69,7 @@ order = {
     "market": os.environ["FUTUUR_MARKET_ID"],
     "side": "bid",
     "position": "long",
-    "price": "0.05",
+    "price": "0.05",  # with a trading key, keep it near the market price (price guard)
     "shares": "10",
     "currency": os.environ.get("FUTUUR_CURRENCY", "OOM"),
 }
@@ -74,11 +79,17 @@ context = post("/orders/signing-context/", order)
 if order["currency"] == "OOM" and context["needsApproval"]:
     raise SystemExit("Turn on trading for OOM on futuur.com first.")
 
-# 2. Sign it with the Safe owner wallet key.
+# 2. Sign it with your order signing key (trading key or owner wallet key).
 eip712 = context["eip712"]
 if eip712["domain"]["name"] != "FutuurLimitOrder":  # sign order intents only
     raise SystemExit("Unexpected data to sign.")
-signature = owner.sign_typed_data(full_message=eip712).signature.hex()
+signable = encode_typed_data(full_message={
+    "types": {"EIP712Domain": DOMAIN_TYPE, **eip712["types"]},
+    "primaryType": eip712["primaryType"],
+    "domain": eip712["domain"],
+    "message": eip712["message"],
+})
+signature = signer.sign_message(signable).signature.hex()
 
 # 3. Create the order: the same fields plus the signed values.
 created = post("/orders/", {
@@ -103,5 +114,5 @@ print(created["id"], created["status"], created["settlement_status"])  # follow 
 For every field and error, see [Place an on-chain order](/guides/on-chain-first-order). For a JavaScript version, an ethers variant, and a hash you can check in any language, see [Move a bot to signed orders](/guides/move-bot-to-signed-orders).
 
 <Warning>
-  Never log or commit the owner wallet key or the HMAC private key. Read them from the environment or a secret manager.
+  Never log or commit your order signing key (the trading key's private key or the owner wallet key) or the HMAC private key. Read them from the environment or a secret manager.
 </Warning>

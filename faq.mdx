@@ -31,11 +31,14 @@ Each answer is short and links to the page that explains it. If you do not find 
   <Accordion title="Why do I get 401 authentication_failed?">
     Every HMAC failure returns the same code, and the API does not say which check failed. Check the `Key`, the signing rules, the private key, and your clock: `Timestamp` must be an integer in Unix seconds within 300 seconds of the server. See [Authentication errors](/authentication#errors).
   </Accordion>
-  <Accordion title="Why does a play money order need an HMAC signature and a wallet signature?">
-    HMAC authenticates the HTTP request. The wallet that owns your Safe signs an EIP-712 `LimitOrderIntent` that authorizes the order. HMAC never replaces the wallet signature. Real money (`USDC`) orders need HMAC only today. See [Two-layer auth](/concepts/on-chain-trading#two-layer-auth).
+  <Accordion title="Why does a play money order need an HMAC signature and an order signature?">
+    HMAC authenticates the HTTP request. An API trading key, or the owner wallet key, signs an EIP-712 `LimitOrderIntent` that authorizes the order. HMAC never replaces the order signature. Real money (`USDC`) orders need HMAC only today. See [Two-layer auth](/concepts/on-chain-trading#two-layer-auth).
+  </Accordion>
+  <Accordion title="Which key does my bot need to sign orders?">
+    An API trading key, if you log in with email or Google. If you log in with a wallet, use a trading key on a server, or the owner wallet key. The HMAC key pair only authenticates requests and never signs an order. Create a trading key at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api). See [Which key signs your orders](/guides/move-bot-to-signed-orders#which-key-signs-your-orders).
   </Accordion>
   <Accordion title="Can I trade play money from a script if I signed up with email?">
-    Yes, with an API trading key. An email or Google account cannot export the owner wallet key, so create a trading key in **Settings** → **API** → **Trading keys**, and sign each order with it. The bot still needs the HMAC pair from **Settings** → **API keys**. You can also trade `OOM` on the website and place `USDC` orders through the API. See [Get your API keys](/guides/get-api-keys#trade-from-a-bot-without-your-wallet-key).
+    Yes, with an API trading key. An email or Google account cannot export the owner wallet key, so create a trading key at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api) (the **Trading keys** box, currency **OOM**), and sign each order with it. The bot still needs the HMAC pair from **Settings** → **API keys**. You can also trade `OOM` on the website and place `USDC` orders through the API. See [Get your API keys](/guides/get-api-keys#trade-from-a-bot-without-your-wallet-key).
   </Accordion>
 </AccordionGroup>
 

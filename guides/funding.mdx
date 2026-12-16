@@ -16,7 +16,7 @@ This guide is for API traders. It tells you where each kind of balance lives, ho
 | Currency | `OOM` | `USDC` is the main currency. `USDT` and `USD` can still appear on older accounts |
 | `currency_mode` | `play_money` | `real_money` |
 | Where the balance lives | The `OOM` token in your Safe on Base | The Futuur ledger |
-| Orders | Signed with your wallet and settled on chain | Authenticated with HMAC only and settled on the Futuur ledger |
+| Orders | Signed with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) or your owner wallet key, and settled on chain | Authenticated with HMAC only and settled on the Futuur ledger |
 | Can you withdraw it? | No. It has no value | Yes, on the website |
 | Available | Everywhere | Not in every country. See [Real money availability](/concepts/real-money-availability) |
 
@@ -54,7 +54,7 @@ Set up the Safe once, on the website:
 | [`GET /me/safe/trading-status/?currency=OOM`](/api-reference/me/safe#trading-status) | `enabled` is `true`. Always pass `currency=OOM`: the default is `USDC` |
 | [`GET /me/balances/?currency=OOM`](/api-reference/me/balances) | Your `OOM` balance |
 
-Accounts that signed up with email cannot sign orders from a script yet. They can still hold and trade `OOM` on the website. See [On-chain trading](/concepts/on-chain-trading) for the signing flow.
+Accounts that log in with email or Google sign orders from a script with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key). They can also hold and trade `OOM` on the website. See [On-chain trading](/concepts/on-chain-trading) for the signing flow.
 
 <Note>
   **Coming soon.** Real money (`USDC`) in your Safe is not available yet: you cannot deposit `USDC` to the Safe, withdraw it from there, or move your real money balance to it. Real money stays on the Futuur ledger until Futuur announces a date. See [Environment](/environment#coming-soon).

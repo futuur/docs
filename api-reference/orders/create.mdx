@@ -20,7 +20,7 @@ POST https://api.futuur.com/v2.0/orders/
 </Note>
 
 <Warning>
-  Every order in `OOM` also needs a wallet signature. Send the [signed intent fields](#signed-intent-fields). An `OOM` order without `order_intent_signature` returns `400` with code `order_intent_signature_required`. Orders in `USDC`, `USDT`, and `USD` need HMAC only.
+  Every order in `OOM` also needs an order signature, made with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) or the owner wallet key. Send the [signed intent fields](#signed-intent-fields). An `OOM` order without `order_intent_signature` returns `400` with code `order_intent_signature_required`. Orders in `USDC`, `USDT`, and `USD` need HMAC only.
 </Warning>
 
 ## Headers
@@ -115,7 +115,7 @@ Required for `OOM` orders. For each order, call [`POST /orders/signing-context/`
 A `USDC` order that carries these fields is accepted too. The signature is ignored and the order settles on the ledger. The signing flow is the same for `OOM` and `USDC`, so you can build your client once. `USDC` will require the signature from a date to be announced.
 
 <ParamField body="order_intent_signature" type="string">
-  Hex EIP-712 signature of the `LimitOrderIntent`, made by the Safe owner wallet. Required for `OOM`.
+  Hex EIP-712 signature of the `LimitOrderIntent`, made with an API trading key or the owner wallet key. Required for `OOM`.
 </ParamField>
 
 <ParamField body="order_intent_expiry" type="integer">
@@ -414,7 +414,7 @@ console.log(await res.json());
 
 </CodeGroup>
 
-Sign the returned `eip712` with your wallet key. Then create the order with the same values and the signature fields. The body uses string values, so the HMAC string is built from exactly these strings.
+Sign the returned `eip712` with your trading key or owner wallet key. Then create the order with the same values and the signature fields. The body uses string values, so the HMAC string is built from exactly these strings.
 
 <CodeGroup>
 

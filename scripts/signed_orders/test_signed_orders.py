@@ -12,8 +12,11 @@ What is real and what is a stand-in:
   the imports that need Django models (``SafeWallet``, the request timer, the ``contrib.magic``
   package) are replaced, so no settings file and no database are loaded. ``normalize_address`` is
   the real one from ``contrib/magic/siwe.py`` when that file imports on its own.
-- STAND-IN: the HTTP API. A local server answers ``POST /v2.0/orders/signing-context/`` and
-  ``POST /v2.0/orders/``. It builds the typed data with the real functions above and rebuilds the
+- STAND-IN: the HTTP API. A local server answers ``POST /v2.0/orders/signing-context/``,
+  ``POST /v2.0/orders/`` and ``GET /v2.0/me/session-delegations/active/``. Trading keys are a set of
+  addresses held by the stand-in: a signature the owner check refuses is accepted when the real
+  ``recover_intent_signer`` returns one of them, which is the rule of ``apply_onchain_create`` without
+  the session limits. It builds the typed data with the real functions above and rebuilds the
   intent from the create request the way ``_apply_onchain_create`` does, then calls the real
   verifier. Its HMAC check, nonce counter and ``maxUsdcRaw`` (price x shares, no book, no fee) are
   re-implemented here from the docs.
@@ -126,8 +129,17 @@ class MockApi:
         self.stale_once = False
         self.created = []
         self.refused = []
+        self.trading_keys = set()   # lowercase addresses of live trading keys of this Safe
+        self.dead_keys = {}         # lowercase address -> session_revoked / session_expired
 
     # --- HMAC, as documented on /authentication ---
+    def active_delegation(self, query):
+        address = query.get('session_key', '').lower()
+        if query.get('currency') == 'OOM' and address in self.trading_keys:
+            return 200, {'id': 42, 'session_key': query['session_key'], 'purpose': 'api', 'label': '',
+                         'expiry': int(time.time()) + 86400 * 180, 'status': 'active'}
+        return 204, None
+
     def check_hmac(self, headers, body):
         timestamp = headers.get('Timestamp', '')
         if headers.get('Key') != HMAC_PUBLIC or not timestamp.isdigit():
@@ -219,8 +231,19 @@ class MockApi:
                 expected_owner_address=self.owner_address,
             )
         except ValueError as exc:
-            self.refused.append(str(exc))
-            return self.error(str(exc))
+            # Not the owner: a trading key of this Safe is accepted, found by the recovered address.
+            try:
+                recovered = self.auth.recover_intent_signer(
+                    signature=body['order_intent_signature'], payload=payload).lower()
+            except Exception:
+                recovered = None
+            if recovered in self.dead_keys:
+                self.refused.append(self.dead_keys[recovered])
+                return self.error('This session is over. Sign the order with your wallet.',
+                                  self.dead_keys[recovered])
+            if recovered not in self.trading_keys:
+                self.refused.append(str(exc))
+                return self.error(str(exc))
         self.nonce += 1
         self.created.append(body)
         return 201, {'id': 1000 + len(self.created), 'status': 'processing', 'settlement_status': 'ready',
@@ -235,6 +258,23 @@ class MockApi:
 
             def log_message(self, *args):
                 pass
+
+            def do_GET(self):
+                from urllib.parse import parse_qsl, urlsplit
+                url = urlsplit(self.path)
+                query = dict(parse_qsl(url.query))
+                if not api.check_hmac(self.headers, query):
+                    status, data = 401, {'type': 'client_error', 'errors': []}
+                elif url.path == '/v2.0/me/session-delegations/active/':
+                    status, data = api.active_delegation(query)
+                else:
+                    status, data = 404, {}
+                out = b'' if data is None else json.dumps(data).encode()
+                self.send_response(status)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
 
             def do_POST(self):
                 raw = self.rfile.read(int(self.headers.get('Content-Length') or 0))
@@ -302,15 +342,23 @@ def main():
 
     owner = Account.create()       # throwaway
     stranger = Account.create()    # throwaway
+    trading = Account.create()     # throwaway: a live API trading key of the Safe
+    retired = Account.create()     # throwaway: a trading key that has expired
+
+    def key_env(account):
+        return {'FUTUUR_ORDER_SIGNING_KEY': '0x' + account.key.hex().removeprefix('0x')}
     api = MockApi(order_auth, owner.address)
+    api.trading_keys.add(trading.address.lower())
+    api.dead_keys[retired.address.lower()] = 'session_expired'
     server = api.serve()
     base = f'http://127.0.0.1:{server.server_port}/v2.0'
     env = {
         'FUTUUR_API_BASE': base,
         'FUTUUR_PUBLIC_KEY': HMAC_PUBLIC,
         'FUTUUR_PRIVATE_KEY': HMAC_PRIVATE,
-        'FUTUUR_OWNER_KEY': '0x' + owner.key.hex().removeprefix('0x'),
+        **key_env(owner),
         'FUTUUR_MARKET_ID': '3801',
+        'FUTUUR_PRICE': '0.45',
     }
 
     # 1. The Python example, unmodified, end to end.
@@ -327,11 +375,28 @@ def main():
           and len(api.created) == before + 1 and 'order_intent_nonce_stale' in api.refused,
           result.stderr.strip()[-300:])
 
-    # 3. A key that does not own the Safe: the example refuses to sign.
-    result = run([sys.executable, str(HERE / 'place_signed_order.py')],
-                 {**env, 'FUTUUR_OWNER_KEY': '0x' + stranger.key.hex().removeprefix('0x')})
-    check('python example: refuses a key that is not the owner', result.returncode != 0
-          and 'not the wallet that owns this Safe' in result.stderr)
+    # 3. An API trading key, the path of an email or Google account: accepted, and named at startup.
+    before = len(api.created)
+    result = run([sys.executable, str(HERE / 'place_signed_order.py')], {**env, **key_env(trading)})
+    check('python example: an API trading key signs the order', result.returncode == 0
+          and len(api.created) == before + 1 and 'API trading key, expires at' in result.stdout,
+          result.stderr.strip()[-300:])
+    result = run([sys.executable, str(HERE / 'place_signed_order.py')], env)
+    check('python example: names the owner wallet key at startup', 'signing with: owner wallet key' in result.stdout)
+
+    # 3b. A key that is neither: the example stops before any order and says where to create a key.
+    before = len(api.created) + len(api.refused)
+    result = run([sys.executable, str(HERE / 'place_signed_order.py')], {**env, **key_env(stranger)})
+    check('python example: stops on a key that is neither a trading key nor the owner', result.returncode != 0
+          and 'not a live trading key' in result.stderr and 'futuur.com/a/settings/api' in result.stderr
+          and len(api.created) + len(api.refused) == before)
+
+    # 3c. A trading key that expired after startup: the create is refused and the example says so.
+    api.trading_keys.add(retired.address.lower())   # the startup check still sees it
+    result = run([sys.executable, str(HERE / 'place_signed_order.py')], {**env, **key_env(retired)})
+    api.trading_keys.discard(retired.address.lower())
+    check('python example: reports session_expired as a finished key', result.returncode != 0
+          and 'session_expired: this trading key no longer works' in result.stderr)
 
     # 4. Direct calls to the backend verifier: wrong signer and altered order are refused.
     _, context = api.signing_context({'market': '3801', 'side': 'bid', 'position': 'long', 'price': '0.42',
@@ -418,9 +483,19 @@ def main():
             result = run([node, 'place_signed_order.mjs'], env, cwd=work)
             check('javascript example (viem): signs again after order_intent_nonce_stale',
                   result.returncode == 0 and len(api.created) == before + 1, result.stderr.strip()[-300:])
-            result = run([node, 'place_signed_order.mjs'],
-                         {**env, 'FUTUUR_OWNER_KEY': '0x' + stranger.key.hex().removeprefix('0x')}, cwd=work)
-            check('javascript example (viem): refuses a key that is not the owner', result.returncode != 0)
+            before = len(api.created)
+            result = run([node, 'place_signed_order.mjs'], {**env, **key_env(trading)}, cwd=work)
+            check('javascript example (viem): an API trading key signs the order', result.returncode == 0
+                  and len(api.created) == before + 1 and 'API trading key, expires at' in result.stdout,
+                  result.stderr.strip()[-300:])
+            result = run([node, 'place_signed_order.mjs'], {**env, **key_env(stranger)}, cwd=work)
+            check('javascript example (viem): stops on a key that is neither', result.returncode != 0
+                  and 'not a live trading key' in result.stderr)
+            api.trading_keys.add(retired.address.lower())
+            result = run([node, 'place_signed_order.mjs'], {**env, **key_env(retired)}, cwd=work)
+            api.trading_keys.discard(retired.address.lower())
+            check('javascript example (viem): reports session_expired as a finished key', result.returncode != 0
+                  and 'session_expired: this trading key no longer works' in result.stderr)
 
             (work / 'context.json').write_text(json.dumps(context))
             result = run([node, 'sign_intent_ethers.mjs', 'context.json'], env, cwd=work)
@@ -444,7 +519,7 @@ def main():
     if not (args.rust_bin and args.rust_bin.exists()):
         skip('rust (alloy): hash vector and signature', 'no --rust-bin')
     else:
-        result = run([str(args.rust_bin)], {'FUTUUR_OWNER_KEY': env['FUTUUR_OWNER_KEY']})
+        result = run([str(args.rust_bin)], {'FUTUUR_ORDER_SIGNING_KEY': env['FUTUUR_ORDER_SIGNING_KEY']})
         lines = result.stdout.split()
         check('rust (alloy): hash vector equals the backend digest', lines[:1] == [digest])
         vector_payload = order_auth.OrderIntentPayload(

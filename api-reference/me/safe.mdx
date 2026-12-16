@@ -396,7 +396,7 @@ Reports whether the pool has a standing allowance on your Safe for one currency.
 </ResponseField>
 
 <ResponseField name="ownerAddress" type="string | null">
-  Your owner EOA.
+  The wallet that owns your Safe. A signed order must recover to this address or to a live [API trading key](/concepts/session-keys#api-trading-keys) of the Safe.
 </ResponseField>
 
 <ResponseField name="poolAddress" type="string | null">
