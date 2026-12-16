@@ -246,6 +246,14 @@ Returns `200 OK` with the Safe wallet object. If you have no Safe on that chain 
   Whether `OOM` orders settle on-chain.
 </ResponseField>
 
+<ResponseField name="play_money_state" type="string | null">
+  Why the play-money balance can show 0 while play money is minted on chain: one of `ready`, `safe_deploying`, `safe_not_deployed`, `mint_pending`, `mint_failed`. `null` when there is nothing to explain. A state, not an error.
+</ResponseField>
+
+<ResponseField name="play_money_message" type="string">
+  Text for the user that goes with `play_money_state`. Empty when there is nothing to explain.
+</ResponseField>
+
 <ResponseField name="created_at" type="string">
   When the Safe was registered.
 </ResponseField>
