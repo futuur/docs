@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-16 — Session keys are live
+
+Session keys are on production for play money (`OOM`). Checked against `futuur/core` `production` (`webapp/settings.py`, the session delegation code) and `futuur/webapp` `master` (`orderSigning.js`, `sessionKeys.js`, the wrong-wallet panel). This entry is written ahead of the switch and merges only once `SESSION_KEYS_ENABLED` is on in production.
+
+### Changed
+
+- The Futuur website uses session keys. You approve once: the first play-money bet after you sign in sets up a browser session key, and later bets need no wallet signature per order. Email and Google accounts sign the delegation in the background.
+- API trading keys (session delegations with `purpose: "api"`) let a bot trade for an account whose wallet key cannot be exported. Create one in **Settings** → **API** → **Trading keys**.
+- `coming-soon.mdx`: removed the session keys section. It is live.
+- `concepts/session-keys.mdx`, `guides/session-keys.mdx`, `errors.mdx`: no longer tagged or described as coming soon. Lifetimes, the per-order cap, the rolling budget and the price guard are settings Futuur can change, so the pages state no figure for them. Read `expiry` and `maxMakerAmount` from the response.
+- `concepts/on-chain-trading.mdx`, `environment.mdx`, `faq.mdx`, `guides/get-api-keys.mdx`, `guides/on-chain-first-order.mdx`, `guides/move-bot-to-signed-orders.mdx`: email and Google accounts are pointed to an API trading key instead of "not available".
+- `faq.mdx`: new answer for a bet that shows **Reconnect your wallet**: sign out, sign in, bet again.
+- `AGENTS.md`: session keys moved from "Not live" to live.
+
 ## 2026-12-15 — Weekly audit: play money on chain is live, new reference pages
 
 Checked against `futuur/core` `production` (changes of 7 to 14 December) and the public OpenAPI schema. Coverage drift is back to zero.

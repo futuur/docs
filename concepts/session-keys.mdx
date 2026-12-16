@@ -1,11 +1,10 @@
 ---
 title: "Session keys"
-description: "Coming soon: sign one delegation with your owner wallet, then place Web3 orders with a separate throwaway key."
-tag: "Coming soon"
+description: "Sign one delegation with your owner wallet, then place Web3 orders with a separate throwaway key. Live for play money (OOM) and used by the Futuur website."
 ---
 
 <Note>
-  **Coming soon.** Session keys are not available on `https://api.futuur.com`. Today you sign every play-money (`OOM`) order with your owner wallet key. This page explains the model so you can prepare. The endpoints are documented only in the [developer guide](/guides/session-keys).
+  **Live since 16 December 2026.** Session keys work on `https://api.futuur.com` for play money (`OOM`), and the Futuur website uses them for every wallet and email or Google account. The endpoints are documented in the [developer guide](/guides/session-keys). Real money (`USDC`) orders on chain are not live yet. If a request to `/me/session-delegations/` answers `404`, session keys are switched off on that host.
 </Note>
 
 A **session key** is a separate, throwaway signing key that your owner wallet authorizes once. After that, the session key signs your Web3 orders and your owner wallet is not needed for each one.
@@ -51,7 +50,7 @@ The Futuur backend checks the session off-chain. A session key costs no gas to p
 
 - Sign `LimitOrderIntent` for **any market**, buys and sells.
 - Work for **one currency on one chain**. The delegation names both.
-- Last for a fixed period, about 30 days at the time of writing. The `expiry` field on the session is authoritative.
+- Last for a fixed period that Futuur sets. The `expiry` field on the session is authoritative.
 
 ## What a session key cannot do
 
@@ -85,7 +84,7 @@ Three limits apply to orders signed by a session key. Orders signed by the owner
 | Rolling budget | The total size of orders the session placed in a rolling 24-hour window. The window starts at the session's first order and restarts after 24 hours |
 | Price guard | The distance between the order's limit price and the market price, in either direction. The market price is the best opposing price on the book, or the last traded price when the book has none. The check is skipped when there is neither |
 
-The limit values are environment settings. They can differ between environments and can change. The response from `prepare` reports the per-order cap as `maxMakerAmount`, in raw token units. Divide it by `10 ^ decimals` to get currency units. Futuur can later lower a limit for sessions that are already live.
+The limit values are settings that Futuur can change at any time, with no release. They can differ between environments. Do not hard-code them. The response from `prepare` reports the per-order cap as `maxMakerAmount`, in raw token units. Divide it by `10 ^ decimals` to get currency units. The rolling budget and the price guard are not in any response: you learn them from the `session_budget_exceeded` and `session_price_guard` errors. Futuur can lower a limit for sessions that are already live.
 
 An order outside a limit is rejected with one of the codes below. The session stays valid. Sign that order with the owner wallet instead.
 
@@ -127,14 +126,14 @@ Use one when your program cannot sign with the owner wallet key. This is the cas
 |---|---|---|
 | `purpose` | `browser` (the default) | `api` |
 | Who holds the key | The user's browser | Your bot |
-| Lifetime | About 30 days | 180 days by default. The `expiry` field is authoritative |
+| Lifetime | Set by Futuur. The `expiry` field is authoritative | Longer than a browser session, also set by Futuur. The `expiry` field is authoritative |
 | Live keys per Safe | Several | A limit, currently 5, that can change. Counted separately from browser sessions |
 | Past the limit | The oldest browser session is revoked | Registering past the limit fails with `api_trading_key_limit`. Revoke one first |
 | Revoked by new browser sessions | Yes, the oldest | Never |
 
 An API trading key has the same limits as a browser session: any market, no withdrawals, the per-order cap, the rolling 24-hour budget, and the price guard. It returns the same `session_*` order error codes. You can give a key a `label` of up to 64 characters to tell keys apart.
 
-You create a key in the web app, under **Settings** → **API** → **Trading keys**. The browser generates the key, your wallet signs once, and the private key is shown once. Futuur never stores it. Each key trades in one currency (USDC or OOM), which you pick when you create it. You can also register a key through the API, but it still needs the owner wallet's signature. See [Session keys for developers](/guides/session-keys#api-trading-keys).
+You create a key in the web app, under **Settings** → **API** → **Trading keys**. The page is for accounts that sign in with a wallet, email, or Google. The browser generates the key, your wallet signs once, and the private key is shown once. Futuur never stores it. Each key trades in one currency (USDC or OOM), which you pick when you create it. You can also register a key through the API, but it still needs the owner wallet's signature. See [Session keys for developers](/guides/session-keys#api-trading-keys).
 
 A bot cannot call `POST /api-keys/derive/` with a trading key, because derive needs the owner signature. It uses the HMAC pair from **Settings** → **API keys** instead. See [Get your API keys](/guides/get-api-keys).
 
@@ -149,14 +148,16 @@ A bot cannot call `POST /api-keys/derive/` with a trading key, because derive ne
 
 ## How the Futuur website uses session keys
 
-On the Futuur website, this will be automatic, with no extra screens:
+On the Futuur website, this is automatic, with no extra screens:
 
-- The first Web3 bet asks your wallet for one signature. That is the delegation.
+- The first play-money bet after you sign in sets up a session key. For an email or Google account, the sign-in wallet signs the delegation in the background, with no prompt. With a browser wallet, you approve one signature.
 - Later bets are signed in the browser with the session key. Your wallet is not involved.
 - The browser keeps the key encrypted in browser storage.
-- When the session is close to expiry, the next bet creates a new session.
-- If you decline the signature, or an order is rejected by a limit, that bet is signed by your wallet instead.
+- When fewer than 3 days of the session are left, the next bet creates a new session.
+- If setting up or using the session fails, or an order is rejected by a limit, that bet is signed by your wallet instead.
 - When you log out, the browser deletes the key and revokes the session. Your resting orders stay on the book.
+
+If a bet shows **Reconnect your wallet**, see the [FAQ](/faq).
 
 ## Who should use session keys
 

@@ -24,7 +24,8 @@
 ## Live and coming soon (on-chain)
 
 - Live since the 14 Dec 2026 cutover (trading reopened 15 Dec 2026): play money (`OOM`) orders are signed by the wallet and settle on-chain on Base (chain ID 8453). Do not mark these pages "Coming soon".
-- Not live: real money (`USDC`) on-chain, conditional tokens (split, merge, redeem), the Rust matching engine, session keys and API trading keys, inventory merge
+- Live since 16 Dec 2026: session keys and API trading keys for play money (`OOM`). Do not mark `concepts/session-keys.mdx` or `guides/session-keys.mdx` "Coming soon"
+- Not live: real money (`USDC`) on-chain, conditional tokens (split, merge, redeem), the Rust matching engine, inventory merge
 - Pages about a feature that is not live open with a **Coming soon** `<Note>` and use frontmatter `tag: "Coming soon"`
 - Do **not** add `api-reference/` pages for endpoints missing from production OpenAPI (`https://api.futuur.com/docs/schema/`)
   - Exception: an endpoint that is live and public, confirmed in the production code and by a request to `api.futuur.com`, may have a page before the schema lists it. Open the page with a `<Note>` that says so, and add the page to `scripts/docs_coverage_ignore.json` with a reason. Current cases: search, categories, tags, leaderboard, trading status, portfolio

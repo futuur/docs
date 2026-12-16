@@ -38,7 +38,7 @@ Check your setup:
 You can also turn on trading through the API with a signed UserOperation. See [Enable trading](/api-reference/me/safe#enable-trading).
 
 <Warning>
-  Accounts that signed up with email cannot sign orders from a script yet. They cannot export the owner key, and API trading keys are not available. They can still trade `OOM` on the website, and `USDC` API orders work as before.
+  Accounts that signed up with email or Google cannot export the owner key, so a script cannot sign with it. Use an [API trading key](/concepts/session-keys#api-trading-keys) instead. They can also trade `OOM` on the website, and `USDC` API orders work as before.
 </Warning>
 
 <Warning>

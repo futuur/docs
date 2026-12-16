@@ -5,6 +5,15 @@ description: "Dated changes to the Futuur API, the realtime WebSocket feed, and 
 
 Entries are labelled **API** for REST changes, **WebSocket** for changes to channels, event names, and payloads, and **Docs** for documentation-only changes. An entry describes the state on its date: a later entry can replace it. Features that are not live yet are listed on [Coming soon](/coming-soon).
 
+<Update label="2026-12-16" description="Session keys are live" tags={["API", "Docs", "On-chain"]}>
+  Session keys are on production for play money (`OOM`). You approve once, then place orders without a wallet signature for each one.
+
+  - On futuur.com, the first play-money bet after you sign in sets up a browser session key. Later bets need no wallet signature. Email and Google accounts sign the delegation in the background. If a bet shows **Reconnect your wallet**, sign out, sign in again, and bet. See the [FAQ](/faq).
+  - API trading keys, which are session keys with `purpose` set to `api`, let a bot trade for an account whose wallet key cannot be exported. Create one in **Settings** → **API** → **Trading keys**. See [Session keys](/concepts/session-keys#api-trading-keys) and [Sign orders with a session key](/guides/session-keys).
+  - Lifetimes and limits (per-order cap, rolling 24-hour budget, price guard) are settings Futuur can change. Do not hard-code them. Read `expiry` and `maxMakerAmount` from the prepare response.
+  - Real money (`USDC`) on chain is unchanged and not live.
+</Update>
+
 <Update label="2026-12-15" description="Play money is on chain; weekly check against the backend" tags={["API", "Docs", "On-chain"]}>
   Play money (`OOM`) has settled on chain on Base (chain ID `8453`) since the 14 December 2026 cutover. Trading reopened on 15 December at about 02:28 UTC. The pages that spoke of 14 December as a future date now describe the present.
 

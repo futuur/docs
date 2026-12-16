@@ -39,7 +39,7 @@ Build the signing step once and send it on every order, in both currencies. Then
 </Steps>
 
 <Warning>
-  Accounts that signed up with email cannot export the owner wallet private key, so they cannot sign orders from a script yet. API trading keys for these accounts are coming soon. They can trade `OOM` on the website, and `USDC` API orders work with HMAC only for now.
+  Accounts that signed up with email or Google cannot export the owner wallet private key, so a script cannot sign with it. Use an [API trading key](/concepts/session-keys#api-trading-keys) in its place: your wallet signs once when you create it, and the bot signs each order with it. They can also trade `OOM` on the website, and `USDC` API orders work with HMAC only for now.
 </Warning>
 
 ## What changes in the request

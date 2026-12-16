@@ -35,7 +35,7 @@ Each answer is short and links to the page that explains it. If you do not find 
     HMAC authenticates the HTTP request. The wallet that owns your Safe signs an EIP-712 `LimitOrderIntent` that authorizes the order. HMAC never replaces the wallet signature. Real money (`USDC`) orders need HMAC only today. See [Two-layer auth](/concepts/on-chain-trading#two-layer-auth).
   </Accordion>
   <Accordion title="Can I trade play money from a script if I signed up with email?">
-    Not yet. An email account cannot export the owner wallet key, and API trading keys are not available. You can still trade `OOM` on the website and place `USDC` orders through the API. See [Get your API keys](/guides/get-api-keys).
+    Yes, with an API trading key. An email or Google account cannot export the owner wallet key, so create a trading key in **Settings** → **API** → **Trading keys**, and sign each order with it. The bot still needs the HMAC pair from **Settings** → **API keys**. You can also trade `OOM` on the website and place `USDC` orders through the API. See [Get your API keys](/guides/get-api-keys#trade-from-a-bot-without-your-wallet-key).
   </Accordion>
 </AccordionGroup>
 
@@ -120,7 +120,10 @@ Each answer is short and links to the page that explains it. If you do not find 
     The Safe is a smart wallet that your own wallet owns. It holds your `OOM`. Sign in on futuur.com once to register and deploy it, then turn on trading for `OOM` once, because bids need the approval. An API key cannot register the Safe. See [One-time setup on the website](/guides/on-chain-first-order#one-time-setup-on-the-website).
   </Accordion>
   <Accordion title="What is not live yet?">
-    Real money (`USDC`) on chain, conditional tokens (split, merge, and redeem), inventory merge, the Rust matching engine, and session keys and API trading keys are not live. Real money orders settle on the Futuur ledger today. See [Coming soon](/coming-soon).
+    Real money (`USDC`) on chain, conditional tokens (split, merge, and redeem), inventory merge, and the Rust matching engine are not live. Real money orders settle on the Futuur ledger today. See [Coming soon](/coming-soon).
+  </Accordion>
+  <Accordion title="Why does a bet on futuur.com say Reconnect your wallet?">
+    You signed in with email or Google, and the wallet session behind that sign-in has lapsed, so the site cannot ask it to sign the order. Sign out, sign in again, and place the bet. The first bet after you sign in sets up a new session key, and later bets need no wallet signature. See [Session keys](/concepts/session-keys#how-the-futuur-website-uses-session-keys).
   </Accordion>
   <Accordion title="Why do I get order_intent_nonce_stale?">
     The nonce you signed was already used by another order on your Safe. The Safe keeps one counter, so send one order at a time, or ask the signing context for reserved nonces when the platform allows it. Fetch a new signing context and sign again. See [Nonces](/guides/on-chain-first-order#nonces).
