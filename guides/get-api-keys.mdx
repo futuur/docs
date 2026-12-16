@@ -15,7 +15,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 </Note>
 
 <Warning>
-  Accounts that signed up with email cannot sign orders from a script yet. They cannot export the owner key, and API trading keys are not available. They can still get HMAC keys from **Settings**, trade `OOM` on the website, and place `USDC` API orders as before.
+  Accounts that signed up with email or Google cannot export the owner key, so a script cannot sign with it. Use an [API trading key](#trade-from-a-bot-without-your-wallet-key) for play-money orders. These accounts can also get HMAC keys from **Settings**, trade `OOM` on the website, and place `USDC` API orders as before.
 </Warning>
 
 <Tabs>
@@ -269,11 +269,7 @@ See [Authentication](/authentication) for the HMAC signing process, and [Place a
 
 ## Trade from a bot without your wallet key
 
-<Note>
-  API trading keys are coming soon and are not live on `https://api.futuur.com`.
-</Note>
-
-If you log in with email or Magic, you cannot export the owner wallet key, so a bot cannot sign orders with it. Use an API trading key instead:
+If you log in with email or Google (Magic), you cannot export the owner wallet key, so a bot cannot sign orders with it. Use an API trading key instead:
 
 1. Get the HMAC pair in **Settings** → **API keys**, as in [From the website](#from-the-website). The bot uses it to authenticate requests. `POST /api-keys/derive/` does not work here, because derive needs the owner signature.
 2. Create a trading key in **Settings** → **API** → **Trading keys**. Your wallet signs once, and the private key is shown once.

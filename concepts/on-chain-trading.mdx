@@ -33,7 +33,7 @@ sequenceDiagram
 See [Place an on-chain order](/guides/on-chain-first-order) for the step-by-step request flow and [End-to-end Python bot](/guides/on-chain-bot-example) for the code.
 
 <Warning>
-  Accounts that signed up with email cannot sign orders from a script yet. They cannot export the owner key, and API trading keys are not available. They can still trade `OOM` on the website, and `USDC` API orders work as before.
+  Accounts that signed up with email or Google cannot export the owner key, so a script cannot sign with it. Create an [API trading key](/concepts/session-keys#api-trading-keys) for the bot instead. They can also trade `OOM` on the website, and `USDC` API orders work as before.
 </Warning>
 
 ## Matching
@@ -121,11 +121,11 @@ These rules apply to `OOM` orders:
 
 HMAC never replaces the wallet signature. Get both credentials from [Get your API keys](/guides/get-api-keys). Canceling needs HMAC only.
 
-Coming soon: [session keys](/concepts/session-keys) let an interactive client sign orders with a throwaway key that the owner wallet authorizes once.
+[Session keys](/concepts/session-keys) are live. They let an interactive client sign orders with a throwaway key that the owner wallet authorizes once.
 
 ### Trading from a bot without your wallet key
 
-Coming soon: if you log in with email or Magic, you cannot export the owner wallet key. Get an HMAC pair in **Settings** → **API keys**, create an [API trading key](/concepts/session-keys#api-trading-keys) in **Settings** → **API** → **Trading keys**, and sign orders with that key. The wallet signs once, when you create it. Setup is in [Get your API keys](/guides/get-api-keys#trade-from-a-bot-without-your-wallet-key).
+If you log in with email or Google (Magic), you cannot export the owner wallet key. Get an HMAC pair in **Settings** → **API keys**, create an [API trading key](/concepts/session-keys#api-trading-keys) in **Settings** → **API** → **Trading keys**, and sign orders with that key. The wallet signs once, when you create it. Setup is in [Get your API keys](/guides/get-api-keys#trade-from-a-bot-without-your-wallet-key).
 
 ## What stays the same
 
@@ -142,7 +142,6 @@ Coming soon: if you log in with email or Magic, you cannot export the owner wall
   - [Conditional / outcome tokens](/concepts/conditional-tokens), including [split](/guides/split-before-quoting), [merge](/guides/merge-complete-set), and redeem
   - Inventory merge
   - The Rust matching engine
-  - [Session keys](/concepts/session-keys) and API trading keys
 </Note>
 
 Futuur does not publish an official TypeScript or Python SDK.
