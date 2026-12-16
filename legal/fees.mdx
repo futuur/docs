@@ -1,0 +1,36 @@
+---
+title: "Fees"
+description: "What Futuur charges to trade, deposit and withdraw."
+---
+
+Version 1.0 · Last updated: 16 December 2026
+
+## Summary
+
+- Only the side of a real-money trade that takes an existing order pays a fee. Play money has no fee today.
+- The fee is largest for prices near 50% and shrinks towards 0% and 100%.
+- When the order taken was a buy order, 80% of the fee goes to the trader who placed it.
+
+## Trading fee
+
+When your real-money order matches an order already on the book, you are the taker and pay:
+
+**fee = 5% × shares × price × (1 − price)**
+
+Price is between 0 and 1. For example, buying 100 shares at 0.50 costs 50 plus a fee of 5% × 100 × 0.50 × 0.50 = 1.25. Buying 100 shares at 0.90 costs 90 plus a fee of 0.45.
+
+An order that waits on the book and is matched later (the maker) pays no fee. If the maker's order was a buy order, the maker receives 80% of the taker's fee and Futuur keeps 20%. If it was a sell order, Futuur keeps the whole fee.
+
+Play money (Ooms) has no trading fee today (0%).
+
+## Deposits and withdrawals
+
+Futuur charges no fee to deposit, and pays the payment partner's deposit fee for you.
+
+A crypto withdrawal carries the payment partner's network fee, taken from the amount you withdraw. Futuur adds no fee of its own, except on USDC withdrawn on Ethereum (ERC-20), which carries a Futuur fee of 5 USDC today. The total fee and the minimum amount are shown before you confirm.
+
+These are today's values. Futuur can change them, as below. For the API, read the fee charged on each fill (`fee_rate`, `fee`); see [Fees and maker rebates](/concepts/fees).
+
+## Changes
+
+We may change these fees. We tell you at least 14 days before a change takes effect, and the fee that applies is always shown in the Service before you trade.
