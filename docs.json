@@ -236,7 +236,11 @@
                   "help/license-and-jurisdiction",
                   "legal/terms-of-service",
                   "legal/fees",
-                  "legal/privacy-policy"
+                  "legal/privacy-policy",
+                  "legal/market-integrity",
+                  "legal/complaints",
+                  "legal/bonus-terms",
+                  "legal/aml-kyc-policy"
                 ]
               }
             ]
