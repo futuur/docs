@@ -3,7 +3,7 @@ title: "On-chain trading"
 description: "Play money (OOM) trades on chain on Base. Orders match off chain, collateral moves on chain, and your wallet signs every order."
 ---
 
-Play money (`OOM`) trades on chain on Base mainnet (chain ID `8453`) since the 14 December 2026 cutover. The order book still matches off chain. `OOM` moves on chain when orders match. HMAC authenticates the HTTP request, and your wallet signature authorizes every create.
+Play money (`OOM`) trades on chain on Base mainnet (chain ID `8453`) since the 14 December 2026 cutover. The order book still matches off chain. `OOM` moves on chain when orders match. HMAC authenticates the HTTP request, and a signature from your API trading key or your owner wallet key authorizes every create. If you log in with email or Google, a trading key is the only option. See [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key).
 
 Real money (`USDC`) on chain is coming soon. The date will be announced. `USDC` orders settle on the Futuur ledger and need no signature today. A signed `USDC` order is also accepted: the API ignores the signature. The signing flow is the same for both currencies, so you can build your client once.
 
@@ -15,7 +15,7 @@ sequenceDiagram
   participant API as Futuur_API
   participant Chain as Safe_and_OOM
 
-  Note over Bot,Chain: Once, on the website: log in and turn on trading for OOM
+  Note over Bot,Chain: Once, on the website: log in, turn on trading for OOM, get a trading key
   Bot->>API: POST_orders_signing_context
   API-->>Bot: eip712_payload
   Bot->>Bot: sign_LimitOrderIntent
@@ -24,17 +24,13 @@ sequenceDiagram
   API->>Chain: transfer_at_match
 ```
 
-1. Log in on [futuur.com](https://futuur.com) once. This registers and deploys your [Safe](/api-reference/me/safe), a smart wallet owned by your wallet.
+1. Log in on [futuur.com](https://futuur.com) once, with a wallet, email, or Google. This creates and deploys your [Safe](/api-reference/me/safe), a smart wallet that holds your funds.
 2. Turn on trading for `OOM` once. This is a standing `approve` of `OOM` to the pool.
-3. [Get HMAC keys](/guides/get-api-keys) from Settings, or derive them with your wallet.
-4. For each order: ask the API for a signing context, sign `LimitOrderIntent` with the **owner wallet key**, then create the order. Do this one order at a time, because the nonce is sequential per Safe, unless you [reserve nonces](/guides/on-chain-first-order#nonces).
+3. [Get an HMAC key pair](/guides/get-api-keys) from Settings, or derive it with your wallet. [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) as well, unless you sign with your owner wallet key.
+4. For each order: ask the API for a signing context, sign `LimitOrderIntent` with your **order signing key** (a trading key or the owner wallet key), then create the order. Do this one order at a time, because the nonce is sequential per Safe, unless you [reserve nonces](/guides/on-chain-first-order#nonces).
 5. The order book matches. Collateral moves on chain asynchronously, before share balances update.
 
 See [Place an on-chain order](/guides/on-chain-first-order) for the step-by-step request flow and [End-to-end Python bot](/guides/on-chain-bot-example) for the code.
-
-<Warning>
-  Accounts that signed up with email or Google cannot export the owner key, so a script cannot sign with it. Create an [API trading key](/concepts/session-keys#api-trading-keys) for the bot instead. They can also trade `OOM` on the website, and `USDC` API orders work as before.
-</Warning>
 
 ## Matching
 
@@ -117,15 +113,15 @@ These rules apply to `OOM` orders:
 | Layer | Mechanism | Who signs | Purpose |
 |---|---|---|---|
 | L2 (HTTP) | HMAC-SHA512 headers `Key`, `Timestamp`, `HMAC` | HMAC **private key** | Authenticate the REST call |
-| L1 (order) | EIP-712 `LimitOrderIntent` (`FutuurLimitOrder` v1) | Safe **owner wallet** | Authorize that create |
+| L1 (order) | EIP-712 `LimitOrderIntent` (`FutuurLimitOrder` v1) | **API trading key** or Safe **owner wallet** | Authorize that create |
 
-HMAC never replaces the wallet signature. Get both credentials from [Get your API keys](/guides/get-api-keys). Canceling needs HMAC only.
+HMAC never replaces the order signature. You need both: the HMAC key pair for the request and an order signing key for the intent. See [Which key signs your orders](/guides/move-bot-to-signed-orders#which-key-signs-your-orders). Canceling needs HMAC only.
 
-[Session keys](/concepts/session-keys) are live. They let an interactive client sign orders with a throwaway key that the owner wallet authorizes once.
+[Session keys](/concepts/session-keys) are live. They let a client sign orders with a throwaway key that the owner wallet authorizes once. An API trading key is a session key for scripts.
 
 ### Trading from a bot without your wallet key
 
-If you log in with email or Google (Magic), you cannot export the owner wallet key. Get an HMAC pair in **Settings** → **API keys**, create an [API trading key](/concepts/session-keys#api-trading-keys) in **Settings** → **API** → **Trading keys**, and sign orders with that key. The wallet signs once, when you create it. Setup is in [Get your API keys](/guides/get-api-keys#trade-from-a-bot-without-your-wallet-key).
+If you log in with email or Google (Magic), you cannot export the owner wallet key, and you do not need it. Get an HMAC key pair in **Settings** → **API keys**, create an [API trading key](/concepts/session-keys#api-trading-keys) in **Settings** → **API** → **Trading keys**, and sign orders with that key. Wallet logins can do the same on a server. See [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) and [Get your API keys](/guides/get-api-keys#trade-from-a-bot-without-your-wallet-key).
 
 ## What stays the same
 

@@ -43,7 +43,7 @@ GET /events/?currency_mode=play_money
 
 When you create an order via `POST /orders/`, include the `currency` field to specify which currency to use.
 
-A play money order also needs a wallet signature, with the fields below. See [Place an on-chain order](/guides/on-chain-first-order) and the [Python bot example](/guides/on-chain-bot-example).
+A play money order also needs an order signature, made with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) or the owner wallet key, with the fields below. See [Place an on-chain order](/guides/on-chain-first-order) and the [Python bot example](/guides/on-chain-bot-example).
 
 ```json
 {
@@ -94,7 +94,7 @@ Before your first `OOM` order:
 1. Sign in on [futuur.com](https://futuur.com) once. This registers and deploys your Safe. An API key cannot do it.
 2. Turn on trading for `OOM` once. This is a standing approval of the `OOM` token to the Pool. Bids need it. Asks do not.
 
-Accounts that signed up with email cannot sign orders from a script yet. They can trade `OOM` on the website.
+Accounts that log in with email or Google sign orders from a script with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key). They can also trade `OOM` on the website.
 
 <Note>
   Coming soon: `USDC` on chain, on a date to be announced. Until then `USDC`, `USDT`, and `USD` settle on the Futuur ledger.

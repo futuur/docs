@@ -3,7 +3,9 @@ title: "Place an on-chain order"
 description: "Set up your Safe once, fetch a signing context, sign LimitOrderIntent, and POST a play money (OOM) limit order."
 ---
 
-Play money (`OOM`) orders settle on chain on Base mainnet (chain ID `8453`). Each create carries two proofs: HMAC authenticates the HTTP request, and your wallet signs an EIP-712 `LimitOrderIntent`. HMAC keys alone cannot create `OOM` orders.
+Play money (`OOM`) orders settle on chain on Base mainnet (chain ID `8453`). Each create carries two proofs: HMAC authenticates the HTTP request, and a key you control signs an EIP-712 `LimitOrderIntent`. HMAC keys alone cannot create `OOM` orders.
+
+The order signer is an **API trading key** or your **owner wallet key**. If you log in with email or Google, a trading key is the only option. A trading key is a private key you create on the website. It signs orders, cannot withdraw, and expires. See [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key).
 
 Real money (`USDC`) on chain is coming soon. `USDC` orders need no signature today. The signing flow is the same for both currencies, so a client that signs every order works for both.
 
@@ -14,14 +16,14 @@ For the matching and settlement model, see [On-chain trading](/concepts/on-chain
 Do these steps once. An API key cannot register your Safe.
 
 <Steps>
-  <Step title="Log in with your wallet">
-    Log in at [futuur.com](https://futuur.com) with your wallet. This registers and deploys your Safe, a smart wallet owned by your wallet. Confirm your account email, because order requests need a confirmed email.
+  <Step title="Log in on the website">
+    Log in at [futuur.com](https://futuur.com) the way you normally do: with a wallet, email, or Google. This creates your Safe, a smart wallet that holds your funds. Email and Google accounts get a Safe too. Confirm your account email, because order requests need a confirmed email.
   </Step>
   <Step title="Turn on trading for OOM">
     Turn on trading for play money on the website. This gives the pool a standing allowance on your `OOM`. Bids need it. Asks do not.
   </Step>
   <Step title="Get your credentials">
-    Get an HMAC public and private key, and keep the private key of the owner wallet available to your script. See [Get your API keys](/guides/get-api-keys).
+    Get two things. The first is an HMAC key pair (public and private key), which authenticates every request. See [Get your API keys](/guides/get-api-keys). The second is an order signing key: an API trading key, or the owner wallet key if you log in with a wallet and want to use it. Email and Google accounts use a trading key. See [Which key signs your orders](/guides/move-bot-to-signed-orders#which-key-signs-your-orders) and [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key).
   </Step>
 </Steps>
 
@@ -36,10 +38,6 @@ Check your setup:
 | `GET /v2.0/me/balances/?currency=OOM` | Your `OOM` balance |
 
 You can also turn on trading through the API with a signed UserOperation. See [Enable trading](/api-reference/me/safe#enable-trading).
-
-<Warning>
-  Accounts that signed up with email or Google cannot export the owner key, so a script cannot sign with it. Use an [API trading key](/concepts/session-keys#api-trading-keys) instead. They can also trade `OOM` on the website, and `USDC` API orders work as before.
-</Warning>
 
 <Warning>
   A bid placed without the allowance is still accepted, but its matches fail at settlement. Check `enabled` (or `needsApproval`) before you quote.
@@ -75,14 +73,14 @@ HMAC-authenticated. Body:
 | `position` | Yes | `long` or `short` |
 | `side` | Yes | `bid` or `ask` |
 | `chain_id` | No | Defaults to your Safe's chain |
-| `reserve_nonce` | No | `true` asks for a nonce reserved for this call, so several orders can be in flight for one Safe. Default `false`. See [Nonces](#nonces) |
+| `reserve_nonce` | No | `"true"` asks for a nonce reserved for this call, so several orders can be in flight for one Safe. Default `false`. See [Nonces](#nonces) |
 
 | Response field | Meaning |
 |---|---|
-| `eip712` | Typed data to sign: `domain`, `types`, `primaryType`, `message`. `types` holds `LimitOrderIntent` only. Add `EIP712Domain` yourself if your library needs it |
+| `eip712` | Typed data to sign: `domain`, `types`, `primaryType`, `message`. `types` holds `LimitOrderIntent` only, with no `EIP712Domain` entry. viem and ethers v6 take it as returned (ethers refuses an `EIP712Domain` entry). eth-account 0.13+ gives the same digest with or without it, and the Python examples add it |
 | `chainId` | Chain the order is for |
 | `safeAddress` | Your Safe, which holds the collateral |
-| `ownerAddress` | Wallet that must sign. It must match the recovered signer |
+| `ownerAddress` | The wallet that owns your Safe. Your signature must recover to this address or to a live API trading key of the Safe |
 | `poolAddress` | Approve spender and clearing wallet |
 | `currency` | Echo of the request currency |
 | `collateralToken` | ERC-20 address of the currency. `usdcToken` carries the same value |
@@ -115,7 +113,7 @@ For an event on the conditional token rail, the signing context takes one more r
 
 | Request field | Required | Notes |
 |---|---|---|
-| `session_key` | No | Address of the [session key](/concepts/session-keys) you want to sign with. Only for conditional token events. The `signer` field of the response says whether it can |
+| `session_key` | No | Address of the [session key](/concepts/session-keys) you want to sign with. Only for conditional token events. Play money (`OOM`) orders need no `session_key` field: sign with a trading key and send the same request. The `signer` field of the response says whether it can |
 
 | Response field | Meaning |
 |---|---|
@@ -142,11 +140,11 @@ The nonce stops anyone from replaying a signed order. The Safe keeps one counter
 | `order_intent_nonce` is below the current nonce, and it is not a live reservation | Refuses with `order_intent_nonce_stale`: another order used it first, or the reservation expired |
 | You omit `order_intent_nonce` | The API signs for the Safe's current nonce. A signature made for an older nonce gets `order_intent_nonce_stale`. Always send the nonce |
 
-To keep several orders in flight, send `"reserve_nonce": true` to the signing context. While nonce reservation is on for the platform, the response has `nonceReserved: true`, a nonce of its own, and `nonceExpiresAt`. Each such context gets a different nonce, so you can fetch, sign, and create several orders in parallel and in any order. A reservation lasts 15 minutes at the moment of writing: read `nonceExpiresAt` for the real time. A Safe can hold up to 256 unused reservations at the moment of writing, and the oldest are dropped past that. A nonce that expires or is dropped leaves a gap and blocks nothing. If the response has `nonceReserved: false`, reservation is off: you got the current nonce, so go back to one order at a time.
+To keep several orders in flight, send `"reserve_nonce": "true"` to the signing context. A JSON boolean is also accepted, and a string keeps the HMAC text equal to what you send. While nonce reservation is on for the platform, the response has `nonceReserved: true`, a nonce of its own, and `nonceExpiresAt`. Each such context gets a different nonce, so you can fetch, sign, and create several orders in parallel and in any order. A reservation lasts 15 minutes at the moment of writing: read `nonceExpiresAt` for the real time. A Safe can hold up to 256 unused reservations at the moment of writing, and the oldest are dropped past that. A nonce that expires or is dropped leaves a gap and blocks nothing. If the response has `nonceReserved: false`, reservation is off: you got the current nonce, so go back to one order at a time.
 
 ## Step 2: sign LimitOrderIntent
 
-Sign `eip712` with the **owner wallet key**, not the Safe contract address. The domain is `FutuurLimitOrder` v1, and `verifyingContract` is the zero address.
+Sign `eip712` with your **order signing key** (an API trading key or the owner wallet key), not the Safe contract address. The domain is `FutuurLimitOrder` v1, and `verifyingContract` is the zero address.
 
 ```json
 {
@@ -201,7 +199,7 @@ Sign `eip712` with the **owner wallet key**, not the Safe contract address. The 
 | `nonce` | The Safe's next order nonce |
 | `expiry` | Unix seconds |
 
-Use the `eip712` object from the signing context as is. Every field must equal what the API rebuilds from your create request, or the signature does not recover to your owner address. The create must carry the same `market`, `side`, `position`, `price`, and `shares` you sent to the signing context.
+Use the `eip712` object from the signing context as is. Every field must equal what the API rebuilds from your create request, or the signature does not recover to your owner wallet or to a live trading key of your Safe. The create must carry the same `market`, `side`, `position`, `price`, and `shares` you sent to the signing context.
 
 <CodeGroup>
 
@@ -209,20 +207,35 @@ Use the `eip712` object from the signing context as is. Every field must equal w
 import os
 
 from eth_account import Account
+from eth_account.messages import encode_typed_data
 
-owner = Account.from_key(os.environ["FUTUUR_OWNER_KEY"])
+# An API trading key or the owner wallet key.
+signer = Account.from_key(os.environ["FUTUUR_ORDER_SIGNING_KEY"])
 eip712 = signing_context["eip712"]  # from POST /orders/signing-context/
 
-signature = "0x" + owner.sign_typed_data(full_message=eip712).signature.hex().removeprefix("0x")
+DOMAIN_TYPE = [
+    {"name": "name", "type": "string"},
+    {"name": "version", "type": "string"},
+    {"name": "chainId", "type": "uint256"},
+    {"name": "verifyingContract", "type": "address"},
+]
+signable = encode_typed_data(full_message={
+    "types": {"EIP712Domain": DOMAIN_TYPE, **eip712["types"]},
+    "primaryType": eip712["primaryType"],
+    "domain": eip712["domain"],
+    "message": eip712["message"],
+})
+signature = "0x" + signer.sign_message(signable).signature.hex().removeprefix("0x")
 ```
 
 ```javascript javascript
 import { privateKeyToAccount } from "viem/accounts";
 
-const account = privateKeyToAccount(process.env.FUTUUR_OWNER_KEY);
+// An API trading key or the owner wallet key.
+const signer = privateKeyToAccount(process.env.FUTUUR_ORDER_SIGNING_KEY);
 const eip712 = signingContext.eip712; // from POST /orders/signing-context/
 
-const signature = await account.signTypedData({
+const signature = await signer.signTypedData({
   domain: eip712.domain,
   types: eip712.types,
   primaryType: eip712.primaryType,
@@ -309,7 +322,9 @@ Canceling needs HMAC only, with no wallet signature. This applies to [single can
 | `A deployed Safe wallet is required for on-chain limit orders.` | You have no Safe on that chain, or it is not deployed yet |
 | `chain_id is required for on-chain limit orders.` | No chain ID reached the API. Send `chain_id` |
 | `order_intent_expiry is required for on-chain limit orders (pass expiry from signing context).` | The create has no `order_intent_expiry` |
-| `Intent signature does not recover to the Safe owner address.` | You signed with a key that is not the owner wallet, or the create differs from what you signed |
+| `Intent signature does not recover to the Safe owner address.` | The signature came from an address that is neither your owner wallet nor a trading key of your Safe, or the create differs from what you signed. See [Common problems](/guides/move-bot-to-signed-orders#common-problems) |
+| `session_revoked`, `session_expired` | Your trading key is finished. Create a new one. See [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) |
+| `session_scope_exceeded`, `session_price_guard`, `session_budget_exceeded` | The order is outside the trading key's [limits](/concepts/session-keys#limits): a smaller order, a price closer to the market, or wait for the 24-hour window. A key for another currency gives `session_scope_exceeded` |
 | `needsApproval: true` | Turn on trading for `OOM` first |
 | `onchain_sell_requires_limit_order` | You used `PATCH /wagers/` instead of a signed ask |
 | `Not enough shares to complete the Ask limit order.` | The ask is larger than your position |
@@ -321,5 +336,5 @@ Canceling needs HMAC only, with no wallet signature. This applies to [single can
 An on-chain `400` has two entries: the message (`attr: "detail"`) and the code (`attr: "code"`, with the code in `detail`). Some errors have only the message. The full list, with what to do for each, is in [Errors](/errors#on-chain-order-errors).
 
 <Warning>
-  Never store the owner wallet key in git or client-side code.
+  Never store your order signing key (the trading key's private key or the owner wallet key) or your HMAC private key in git or client-side code.
 </Warning>

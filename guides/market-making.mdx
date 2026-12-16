@@ -6,7 +6,7 @@ description: "Quote both sides of a market on the live API: read the book, place
 This guide ties together the endpoints a market maker uses on `https://api.futuur.com`. It links to the reference pages for request and response details. Read [Orders](/concepts/orders) and [Fees and maker rebates](/concepts/fees) first.
 
 <Note>
-  Every play money (`OOM`) order carries a wallet signature on top of HMAC, so you place `OOM` quotes one order at a time. Cancels need HMAC only. Real money orders need HMAC only today, and they can use the batch endpoints. See [Place and replace quotes](#place-and-replace-quotes).
+  Every play money (`OOM`) order carries an order signature on top of HMAC, made with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) or the owner wallet key, so you place `OOM` quotes one order at a time. Cancels need HMAC only. Real money orders need HMAC only today, and they can use the batch endpoints. See [Place and replace quotes](#place-and-replace-quotes).
 </Note>
 
 ## Before you quote
@@ -70,7 +70,7 @@ The order create limit is the tight one, and it is shared by every endpoint that
 
 | Task | Endpoint | Notes |
 |---|---|---|
-| Place a quote | [`POST /orders/`](/api-reference/orders/create) | One order. In `OOM`, preceded by a signing context and a wallet signature |
+| Place a quote | [`POST /orders/`](/api-reference/orders/create) | One order. In `OOM`, preceded by a signing context and an order signature |
 | Place or replace quotes in a batch | [`POST /orders/batch/`](/api-reference/orders/batch-create) | 1 to 20 orders. Returns `200` with one result per item, even when items fail. Each `OOM` item needs its own signature |
 | Reprice or resize | [`POST /orders/batch-update/`](/api-reference/orders/batch-update) | 1 to 20 updates. Each update cancels the order and creates a replacement with a new `id`. Each `OOM` item needs its own signature |
 | Cancel by ID | [`POST /orders/batch-cancel/`](/api-reference/orders/batch-cancel) | One result per ID. HMAC only |

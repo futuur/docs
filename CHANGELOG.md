@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-16 — Signed-orders guide starts from the API trading key
+
+### Changed
+
+- `guides/move-bot-to-signed-orders.mdx`: starts from the API trading key, names the three secrets (HMAC key pair, API trading key, owner wallet key), and uses `FUTUUR_ORDER_SIGNING_KEY` in the examples. `FUTUUR_OWNER_KEY` stays only where the owner wallet is required.
+- `guides/get-api-keys.mdx`, `concepts/session-keys.mdx`, `guides/session-keys.mdx`, `errors.mdx`, `glossary.mdx`, `faq.mdx`, `authentication.mdx`, `AGENTS.md`: same names, the trading key URL `https://futuur.com/a/settings/api`, and the `session_*` and "Intent signature does not recover" actions for a bot with no owner key.
+
+### Fixed
+
+- `reserve_nonce` is written as the string `"true"` everywhere.
+- Python order-signing snippets use one `EIP712Domain` form.
+- The example `max_usdc_raw` for a bid of 3 shares at 0.42 is `1296540` everywhere.
+
 ## 2026-12-16 — Session keys are live
 
 Session keys are on production for play money (`OOM`). Checked against `futuur/core` `production` (`webapp/settings.py`, the session delegation code) and `futuur/webapp` `master` (`orderSigning.js`, `sessionKeys.js`, the wrong-wallet panel). This entry is written ahead of the switch and merges only once `SESSION_KEYS_ENABLED` is on in production.

@@ -204,7 +204,7 @@ On-chain errors without a code entry:
 | `A deployed Safe wallet is required for on-chain limit orders.` | No Safe registered for the chain, or it is not deployed | Register and deploy the Safe |
 | `On-chain OOM is required before placing play-money orders.` | The Safe holds no OOM | Wait for the OOM mint, then check `GET /me/balances/?currency=OOM` |
 | `order_intent_expiry is required for on-chain limit orders (pass expiry from signing context).` | `order_intent_expiry` missing | Send the `expiry` you signed |
-| `Intent signature does not recover to the Safe owner address.` | Wrong key, or the signed message differs from the order you sent in any field | Sign with the owner EOA. Send the same market, side, position, price, shares, nonce, expiry, and `max_usdc_raw` you signed |
+| `Intent signature does not recover to the Safe owner address.` | The signature recovered to an address that is neither the owner wallet nor a trading key registered for this Safe, or the create request differs from what you signed. With a trading key, the usual causes are: you pasted a value that is not the trading key's private key, the trading key belongs to a different account than the HMAC key pair, or you changed the `eip712` object or the create fields. A revoked or expired trading key gives `session_revoked` or `session_expired` instead. A key made for another currency gives `session_scope_exceeded` | Sign the `eip712` from signing-context, as returned, with the trading key (or the owner wallet key). Use the trading key of the same account as your HMAC key pair. Send the same market, side, position, price, shares, nonce, expiry, and `max_usdc_raw` you signed |
 
 `POST /orders/signing-context/` returns `400` with one entry (`attr: "detail"`) and one of these messages: `No Safe registered for this chain.`, `Safe is not deployed on-chain yet.`, `No enabled pool wallet for this chain.`, `No ledger account for <currency>.`
 
@@ -250,11 +250,13 @@ Returned by `POST /orders/` when an order is signed by a session key:
 
 | Code | Cause | What to do |
 |---|---|---|
-| `session_revoked` | The session was revoked | Register a new session, or sign with the owner wallet |
-| `session_expired` | The session has passed its `expiry` | Register a new session, or sign with the owner wallet |
-| `session_scope_exceeded` | The order is over the per-order cap, or its currency or chain is not the one the session covers | Sign this order with the owner wallet |
-| `session_price_guard` | The limit price is too far from the market price | Move the price, or sign with the owner wallet |
-| `session_budget_exceeded` | The session used up its rolling budget | Sign this order with the owner wallet, or wait for the window to restart |
+| `session_revoked` | The session was revoked | A person creates a new trading key at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api) |
+| `session_expired` | The session has passed its `expiry` | A person creates a new trading key at the same page |
+| `session_scope_exceeded` | The order is over the per-order cap, or its currency or chain is not the one the session covers | Send a smaller order, or use a key made for the right currency |
+| `session_price_guard` | The limit price is too far from the market price | Move the price closer to the market |
+| `session_budget_exceeded` | The session used up its rolling budget | Wait for the 24-hour window to restart |
+
+If you hold the owner wallet key, you can also sign the rejected order with it. A bot with no owner key cannot, so it follows the actions above.
 
 Returned by `POST /me/session-delegations/prepare/` and `POST /me/session-delegations/`:
 

@@ -3,20 +3,21 @@ title: "Get your API keys"
 description: "Get HMAC credentials from Settings or derive them from your wallet. Learn which private key signs HTTP requests and which signs on-chain orders."
 ---
 
-API builders use two different secrets. The HMAC pair authenticates every REST request. The wallet owner key authorizes on-chain actions. Do not treat them as interchangeable.
+API builders use three secrets. Do not treat them as interchangeable.
 
-| Credential | What it is | Used for | How you get it |
+| Name | What it is | What it does | Who has it |
 |---|---|---|---|
-| HMAC public + private key | HTTP API pair | Every authenticated REST call (`Key`, `Timestamp`, `HMAC`) | [Settings](#from-the-website) or [wallet derive](#from-your-wallet) |
-| Owner wallet private key | Safe owner EOA | EIP-712 `DeriveApiKey` and `LimitOrderIntent` | Your wallet, for example MetaMask. Futuur never returns this. |
+| **HMAC key pair** | Two 40-character hex strings from the website | Authenticates every REST request (`Key`, `Timestamp`, `HMAC`). Never signs an order. | Every account. Get it [from the website](#from-the-website) or [from your wallet](#from-your-wallet). |
+| **API trading key** | A private key (`0x` plus 64 hex characters) created on the website | Signs each order (`LimitOrderIntent`). Cannot withdraw. Expires. | Every account: wallet, email, and Google. |
+| **Owner wallet key** | The private key of the wallet that owns your Safe | Can also sign orders. Approves new trading keys. Controls the Safe. | Wallet logins only. Email and Google accounts cannot export it. |
+
+Which key signs your orders depends on how you log in. With email or Google, a trading key is the only option. With a wallet, use a trading key on a server, or the owner wallet key. Create a trading key at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api) by following [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key).
 
 <Note>
-  Every play money (`OOM`) order needs both: HMAC headers and a wallet signature. See [On-chain trading](/concepts/on-chain-trading). Real money (`USDC`) on chain is coming soon, and `USDC` orders need no signature today.
+  Every play money (`OOM`) order needs both: HMAC headers and a signature from a trading key or the owner wallet key. See [On-chain trading](/concepts/on-chain-trading). Real money (`USDC`) on chain is coming soon, and `USDC` orders need no signature today.
 </Note>
 
-<Warning>
-  Accounts that signed up with email or Google cannot export the owner key, so a script cannot sign with it. Use an [API trading key](#trade-from-a-bot-without-your-wallet-key) for play-money orders. These accounts can also get HMAC keys from **Settings**, trade `OOM` on the website, and place `USDC` API orders as before.
-</Warning>
+Accounts that signed up with email or Google cannot export the owner wallet key, so their scripts use a trading key. These accounts can also get HMAC keys from **Settings**, trade `OOM` on the website, and place `USDC` API orders as before.
 
 <Tabs>
   <Tab title="From the website">
@@ -26,10 +27,10 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 
     <Steps>
       <Step title="Open API keys">
-        Log in at [futuur.com](https://futuur.com). Open **Settings** → **API keys**.
+        Log in at [futuur.com](https://futuur.com). Open **Settings** → **API keys** at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api).
       </Step>
       <Step title="Create a key">
-        Click **Create API key** or **Generate keys**. If you already have a pair, creating a new one **replaces** it. Requests signed with the old keys stop working immediately.
+        Click **Create API key** or **Generate keys**. If you already have a pair, creating a new one **replaces** it. Requests signed with the old keys stop working immediately. If your bot already has an HMAC key pair, do not create a new one, because that replaces the pair the bot uses.
       </Step>
       <Step title="Choose what the key can trade">
         Play money (OOM) is always included. Turn on **Real money trading** if you also need USDC, USDT, or USD. Real money requires identity verification. The setting is an account preference that [`GET /me/`](/api-reference/me/information) reports as `public_api_real_money_enabled`. Orders it blocks are refused with `RealMoneyBetNotAllowed`.
@@ -52,7 +53,7 @@ API builders use two different secrets. The HMAC pair authenticates every REST r
 
     Use this path to prove you control the owner wallet and receive HMAC credentials from your script.
 
-    Derive does **not** replace the owner wallet key. You still need that key to sign [on-chain orders](/guides/on-chain-first-order).
+    Derive needs the owner wallet key, and it only returns the HMAC pair. To sign [on-chain orders](/guides/on-chain-first-order), use that key or an [API trading key](#trade-from-a-bot-without-your-wallet-key).
 
     <Steps>
       <Step title="Link a wallet to a Futuur account">
@@ -253,10 +254,10 @@ On-chain trading uses the same shape as Polymarket CLOB bots, with Futuur-specif
 
 | Layer | How it works | Purpose |
 |---|---|---|
-| L1 (wallet) | The owner EOA signs EIP-712 (`DeriveApiKey`, then `LimitOrderIntent`) | Prove wallet control and authorize each order |
+| L1 (signature) | Each order carries an EIP-712 `LimitOrderIntent` signature from a trading key or the owner wallet key. `DeriveApiKey` always needs the owner wallet key. | Authorize each order |
 | L2 (HTTP) | Each request is signed with HMAC-SHA512 | Authenticate as a Futuur API user |
 
-HMAC **never** replaces the wallet signature. An unsigned `OOM` create returns `400` with code `order_intent_signature_required`. `USDC` orders need no signature today.
+HMAC **never** replaces the order signature. An unsigned `OOM` create returns `400` with code `order_intent_signature_required`. `USDC` orders need no signature today.
 
 If you already know Polymarket's CLOB client, do not copy their headers or hash:
 
@@ -269,14 +270,14 @@ See [Authentication](/authentication) for the HMAC signing process, and [Place a
 
 ## Trade from a bot without your wallet key
 
-If you log in with email or Google (Magic), you cannot export the owner wallet key, so a bot cannot sign orders with it. Use an API trading key instead:
+Any account can trade from a bot with an API trading key. It is the only option for email and Google logins, which cannot export the owner wallet key.
 
-1. Get the HMAC pair in **Settings** → **API keys**, as in [From the website](#from-the-website). The bot uses it to authenticate requests. `POST /api-keys/derive/` does not work here, because derive needs the owner signature.
-2. Create a trading key in **Settings** → **API** → **Trading keys**. Your wallet signs once, and the private key is shown once.
-3. Give the bot the trading key and sign each order with it in place of the owner key.
+1. Get the HMAC pair in **Settings** → **API keys**, as in [From the website](#from-the-website). The bot uses it to authenticate requests. `POST /api-keys/derive/` does not work for email and Google accounts, because derive needs the owner wallet signature.
+2. Create a trading key in the **Trading keys** box on the same page. Choose the currency (the form starts on USDC: choose **OOM** for play money), then click **Create trading key**. Approve the signature if your wallet asks. The private key is shown once.
+3. Give the bot the trading key as `FUTUUR_ORDER_SIGNING_KEY` and sign each order with it.
 
-See [Session keys](/concepts/session-keys#api-trading-keys) and [Session keys for developers](/guides/session-keys#api-trading-keys).
+See [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key), [Session keys](/concepts/session-keys#api-trading-keys) and [Session keys for developers](/guides/session-keys#api-trading-keys).
 
 <Warning>
-  Never log or commit the HMAC private key or the owner wallet key. Store them in environment variables or a secret manager.
+  Never log or commit the HMAC private key, the trading key, or the owner wallet key. Store them in environment variables or a secret manager.
 </Warning>

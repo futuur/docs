@@ -17,7 +17,9 @@
 
 - **Event** (not Question), **market** (not Outcome)
 - **HMAC public/private key** — L2 HTTP auth (`Key` / `Timestamp` / `HMAC`, SHA-512)
-- **Owner wallet private key** — Safe owner EOA; signs EIP-712 `DeriveApiKey` and `LimitOrderIntent`
+- **API trading key** (trading key; technically a session key with `purpose: "api"`) — `0x` + 64 hex private key created at https://futuur.com/a/settings/api; signs `LimitOrderIntent`, cannot withdraw, expires. Every account can create one: wallet, email, Google
+- **Owner wallet key** — private key of the wallet that owns the Safe; wallet logins only (email and Google cannot export it); signs `DeriveApiKey`, a `SessionDelegation` through the API, and the enable-trading UserOperation
+- A `LimitOrderIntent` may be signed by a trading key or the owner wallet key, never by the HMAC pair. Env var: `FUTUUR_ORDER_SIGNING_KEY` wherever either key signs an order; `FUTUUR_OWNER_KEY` only where the owner wallet is required. Variable name `signer`, not `owner`. Canonical page: `/guides/move-bot-to-signed-orders` (`#which-key-signs-your-orders`)
 - **L1 / L2** — wallet EIP-712 vs HMAC HTTP. HMAC never replaces the wallet signature.
 - Do not use Polymarket header names (`POLY_*`), SHA-256 HMAC, or a passphrase
 

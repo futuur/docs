@@ -11,7 +11,7 @@ A **session key** is a separate, throwaway signing key that your owner wallet au
 
 ## Why session keys exist
 
-Every Web3 order needs an EIP-712 `LimitOrderIntent` signed by the Safe owner wallet. See [On-chain trading](/concepts/on-chain-trading). In a browser or mobile wallet, that means a wallet prompt on every order.
+Every Web3 order needs an EIP-712 `LimitOrderIntent` signature. The Safe owner wallet can sign it, and so can a live session key of that Safe. See [On-chain trading](/concepts/on-chain-trading). If the owner wallet signs every order in a browser or mobile wallet, that means a wallet prompt on every order.
 
 A session key removes the prompt. You sign one `SessionDelegation` with the owner wallet. It names the session key and the limits it works within. From then on, the Futuur backend accepts `LimitOrderIntent` signatures from that key.
 
@@ -86,19 +86,19 @@ Three limits apply to orders signed by a session key. Orders signed by the owner
 
 The limit values are settings that Futuur can change at any time, with no release. They can differ between environments. Do not hard-code them. The response from `prepare` reports the per-order cap as `maxMakerAmount`, in raw token units. Divide it by `10 ^ decimals` to get currency units. The rolling budget and the price guard are not in any response: you learn them from the `session_budget_exceeded` and `session_price_guard` errors. Futuur can lower a limit for sessions that are already live.
 
-An order outside a limit is rejected with one of the codes below. The session stays valid. Sign that order with the owner wallet instead.
+An order outside a limit is rejected with one of the codes below. The session stays valid. Change the order, wait, or use the action in the table. If you hold the owner wallet key, you can also sign that order with it.
 
 ### Session error codes
 
 `POST /orders/` returns these as a `400` in the [on-chain error format](/errors#on-chain-order-errors-look-different). The backend checks them in this order and returns the first that fails.
 
-| Code | Meaning |
-|---|---|
-| `session_revoked` | The session was revoked |
-| `session_expired` | The session has passed its `expiry` |
-| `session_scope_exceeded` | The order is over the per-order cap, or its currency or chain is not the one the session covers |
-| `session_price_guard` | The limit price is too far from the market price |
-| `session_budget_exceeded` | The session has used up its rolling budget |
+| Code | Meaning | What to do |
+|---|---|---|
+| `session_revoked` | The session was revoked | A person creates a new trading key |
+| `session_expired` | The session has passed its `expiry` | A person creates a new trading key |
+| `session_scope_exceeded` | The order is over the per-order cap, or its currency or chain is not the one the session covers | Send a smaller order, or use a key for the right currency |
+| `session_price_guard` | The limit price is too far from the market price | Move the price closer to the market |
+| `session_budget_exceeded` | The session has used up its rolling budget | Wait for the 24-hour window |
 
 A rejected order does not count against the budget. For the full list, including codes returned while you create a session, see [Errors](/errors#session-key-errors).
 
@@ -120,20 +120,32 @@ Each browser or device can hold its own session. A Safe can have several live se
 
 An **API trading key** is a session key made for a bot. It is the same delegation, with `purpose` set to `api`. The Futuur website calls it a trading key.
 
-Use one when your program cannot sign with the owner wallet key. This is the case for email and Magic logins, where the wallet key cannot be exported. It also suits anyone who does not want the owner key on a server. You sign one `SessionDelegation` with the owner wallet. The bot then keeps the trading key's private key and signs each `LimitOrderIntent` with it. The bot still authenticates its HTTP requests with its normal HMAC pair.
+Use one for any bot. For email and Google logins it is the only way a script can sign, because the owner wallet key cannot be exported. For a wallet login it is the recommended choice on a server, so the owner key stays off it. The owner wallet approves the trading key once. The bot then keeps the trading key's private key and signs each `LimitOrderIntent` with it. The bot still authenticates its HTTP requests with its normal HMAC pair. For the three secrets side by side, see [Which key signs your orders](/guides/move-bot-to-signed-orders#which-key-signs-your-orders).
 
 | | Browser session | API trading key |
 |---|---|---|
 | `purpose` | `browser` (the default) | `api` |
 | Who holds the key | The user's browser | Your bot |
-| Lifetime | Set by Futuur. The `expiry` field is authoritative | Longer than a browser session, also set by Futuur. The `expiry` field is authoritative |
-| Live keys per Safe | Several | A limit, currently 5, that can change. Counted separately from browser sessions |
+| Lifetime | Set by Futuur. The `expiry` field is authoritative | Longer than a browser session, 180 days at the time of writing. The `expiry` field is authoritative |
+| Live keys per Safe | Several | A limit, 5 at the time of writing, that can change. Counted separately from browser sessions |
 | Past the limit | The oldest browser session is revoked | Registering past the limit fails with `api_trading_key_limit`. Revoke one first |
 | Revoked by new browser sessions | Yes, the oldest | Never |
 
 An API trading key has the same limits as a browser session: any market, no withdrawals, the per-order cap, the rolling 24-hour budget, and the price guard. It returns the same `session_*` order error codes. You can give a key a `label` of up to 64 characters to tell keys apart.
 
-You create a key in the web app, under **Settings** → **API** → **Trading keys**. The page is for accounts that sign in with a wallet, email, or Google. The browser generates the key, your wallet signs once, and the private key is shown once. Futuur never stores it. Each key trades in one currency (USDC or OOM), which you pick when you create it. You can also register a key through the API, but it still needs the owner wallet's signature. See [Session keys for developers](/guides/session-keys#api-trading-keys).
+You create a key at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api) (**Settings** → **API**), in the **Trading keys** box. The page is for accounts that sign in with a wallet, email, or Google. The browser generates the key. Choose the currency, add an optional label, and click **Create trading key**. Approve the signature if your wallet asks. Each key trades in one currency. The form starts on USDC, so choose **OOM** for play money. You can also register a key through the API, but it still needs the owner wallet's signature. See [Session keys for developers](/guides/session-keys#api-trading-keys).
+
+After you create a key, the page shows three values:
+
+- **Private key.** Shown once, and Futuur never stores it. It is the only secret, and it is what the bot stores.
+- **Key address.** Public, derived from the private key. The bot does not need it.
+- **Safe address.** Public. The signing context also returns it.
+
+The key list shows when each key **expires**.
+
+At the time of writing, per-order cap is 10,000 currency units, the rolling 24-hour budget is 50,000, and the price guard is 0.10 from the market price. Futuur can change all of these, and the lifetime and key count above, without a release. Do not hard-code them. The `expiry` field and the `session_*` errors are authoritative.
+
+To check at startup that a key is live, call `GET /v2.0/me/session-delegations/active/?currency=OOM&session_key=<key address>`. It returns `200` with `expiry` when the key is live, and `204` when it is not. For the bot steps, follow [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key).
 
 A bot cannot call `POST /api-keys/derive/` with a trading key, because derive needs the owner signature. It uses the HMAC pair from **Settings** → **API keys** instead. See [Get your API keys](/guides/get-api-keys).
 
@@ -163,9 +175,7 @@ If a bet shows **Reconnect your wallet**, see the [FAQ](/faq).
 
 Use them when the owner wallet is interactive and a person must approve each signature: a browser wallet, a hardware wallet, or a mobile wallet.
 
-If you trade through the API and already sign each order with your own key, a session key gains you nothing. Your program already holds the owner key, and it needs that key to sign the delegation anyway.
-
-The exception is a bot that cannot hold the owner key, or should not. Give it an [API trading key](#api-trading-keys).
+If you run a bot, use an [API trading key](#api-trading-keys). A bot of an email or Google account has no other option, because it cannot export the owner key. A bot of a wallet account can sign with the owner wallet key, but a trading key keeps that key off the server.
 
 ## Related
 

@@ -99,8 +99,8 @@ Older API versions (v1.0 and v1.5) and some code use different names. Use the cu
 | Term | Meaning |
 |---|---|
 | **HMAC** | The signature on every private request: headers `Key`, `Timestamp`, and `HMAC`, signed with SHA-512. See [Authentication](/authentication) |
-| **HMAC public key, private key** | The key pair you create in **Settings**. The public key goes in `Key`. The private key signs and stays secret. See [Get your API keys](/guides/get-api-keys) |
-| **L1 and L2** | L1 is the wallet signature on an order. L2 is HMAC on the HTTP request. HMAC never replaces the wallet signature. See [On-chain trading](/concepts/on-chain-trading#two-layer-auth) |
+| **HMAC key pair (public key, private key)** | Two 40-character hex strings you create in **Settings**. The public key goes in `Key`. The private key signs requests and stays secret. It never signs an order. See [Get your API keys](/guides/get-api-keys) |
+| **L1 and L2** | L1 is the signature on an order, made by a trading key or the owner wallet key. L2 is HMAC on the HTTP request. HMAC never replaces the order signature. See [On-chain trading](/concepts/on-chain-trading#two-layer-auth) |
 | **Rate limit, `429`, `Retry-After`** | Request caps per account and per endpoint. See [Rate limits](/rate-limits) |
 | **Site maintenance, trading halt** | `503 site_maintenance` pauses the API. `trading_halted` pauses orders. `GET /trading-status/` reports the halt. See [Errors](/errors) |
 | **Timestamp window** | How far the `Timestamp` header can differ from the server clock. See [Authentication](/authentication#timestamp-window) |
@@ -109,13 +109,15 @@ Older API versions (v1.0 and v1.5) and some code use different names. Use the cu
 
 | Term | Meaning |
 |---|---|
+| **API trading key** | A session key (`purpose: "api"`) made for a bot: a private key you create on the website. It signs each order, cannot withdraw, and expires. Every account can have one. See [Session keys](/concepts/session-keys#api-trading-keys) |
 | **Base** | The network where play money settles, Base mainnet, chain ID `8453`. See [Environment](/environment) |
 | **EIP-712** | The standard for the typed data your wallet signs. See [On-chain trading](/concepts/on-chain-trading) |
-| **`LimitOrderIntent`** | The EIP-712 message an owner wallet signs to authorize one `OOM` order. See [Place an on-chain order](/guides/on-chain-first-order#step-2-sign-limitorderintent) |
+| **`LimitOrderIntent`** | The EIP-712 message that authorizes one `OOM` order. A trading key or the owner wallet key signs it. See [Place an on-chain order](/guides/on-chain-first-order#step-2-sign-limitorderintent) |
 | **`maxUsdcRaw`** | The most collateral a signed bid may spend, fee included. See [Place an on-chain order](/guides/on-chain-first-order) |
 | **Nonce** | A counter that stops a signed order from being replayed. See [Place an on-chain order](/guides/on-chain-first-order#nonces) |
-| **Owner wallet** | The wallet that owns your Safe and signs orders. See [Get your API keys](/guides/get-api-keys) |
-| **Safe** | The smart wallet that holds your collateral. See [Safe wallet](/api-reference/me/safe) |
+| **Owner wallet key** | The private key of the wallet that owns your Safe. It can sign orders, approves new trading keys, and controls the Safe. Only wallet logins have it: email and Google accounts cannot export it. See [Get your API keys](/guides/get-api-keys) |
+| **Safe** | The smart wallet that holds your collateral. Your owner wallet controls it. See [Safe wallet](/api-reference/me/safe) |
+| **Session key** | A throwaway key that your owner wallet authorizes once to sign orders. See [Session keys](/concepts/session-keys) |
 | **Settlement (`settlement_mode`, `settlement_status`)** | Collateral moves on chain after a match. The order tracks the chain side. See [Orders](/concepts/orders#settlement) |
 | **Signing context** | The API response that gives you the data to sign for an order, from `POST /orders/signing-context/`. See [Place an on-chain order](/guides/on-chain-first-order#step-1-get-a-signing-context) |
 
@@ -123,11 +125,9 @@ Older API versions (v1.0 and v1.5) and some code use different names. Use the cu
 
 | Term | Meaning |
 |---|---|
-| **API trading key** | A session key made for a bot. See [Session keys](/concepts/session-keys#api-trading-keys) |
 | **Complete set** | One long and one short share of the same market. A set is worth 1 whatever happens. See [Merge a complete set](/guides/merge-complete-set) |
 | **Conditional tokens** | ERC-1155 outcome tokens that will represent your positions. See [Conditional tokens](/concepts/conditional-tokens) |
 | **Merge, split, redeem** | Merge returns a complete set to collateral. Split makes a set from collateral. Redeem exchanges a winning token after resolution. See [Conditional tokens](/concepts/conditional-tokens) |
-| **Session key** | A throwaway key that your owner wallet authorizes once to sign orders. See [Session keys](/concepts/session-keys) |
 
 ## Realtime
 

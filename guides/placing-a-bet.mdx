@@ -10,7 +10,7 @@ This guide walks you through finding an event, checking the current price, and p
 </Note>
 
 <Note>
-  Play money (`OOM`) orders settle on chain on Base (chain ID `8453`). Each one needs a signature from the wallet that owns your Safe, in addition to HMAC. Real money (`USDC`, `USDT`, `USD`) orders need HMAC only today. `USDC` on chain is coming soon.
+  Play money (`OOM`) orders settle on chain on Base (chain ID `8453`). Each one needs an order signature, made with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) or the owner wallet key, in addition to HMAC. Real money (`USDC`, `USDT`, `USD`) orders need HMAC only today. `USDC` on chain is coming soon.
 </Note>
 
 ## Before you start
@@ -18,7 +18,7 @@ This guide walks you through finding an event, checking the current price, and p
 1. Sign in on [futuur.com](https://futuur.com) once. This registers and deploys your Safe. Confirm your account email. `GET /v2.0/me/safe-wallet/` must show `deploy_status` as `deployed`.
 2. Turn on trading for `OOM` once. `GET /v2.0/me/safe/trading-status/?currency=OOM` must show `enabled` as `true`. Pass `currency=OOM`: the default is `USDC`.
 3. [Get your HMAC keys](/guides/get-api-keys).
-4. Have the private key of the wallet that owns your Safe. Accounts that signed up with email cannot sign orders from a script yet.
+4. Have the private key that signs your orders: an API trading key, or the owner wallet key. Accounts that log in with email or Google sign orders from a script with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key).
 
 See [Place an on-chain order](/guides/on-chain-first-order) for each of these in detail.
 
@@ -115,7 +115,7 @@ Note the `id` of the market you want to bet on and its current `price`. `price` 
 
 <Step title="Write the signing helper">
 
-Every `OOM` order takes three actions: get the signing context, sign it with your wallet key, and create the order. This helper does all three.
+Every `OOM` order takes three actions: get the signing context, sign it with your order signing key, and create the order. This helper does all three.
 
 ```python python
 import hashlib
@@ -130,7 +130,15 @@ from eth_account.messages import encode_typed_data
 BASE = "https://api.futuur.com/v2.0"
 PUBLIC_KEY = "YOUR_PUBLIC_KEY"
 PRIVATE_KEY = "YOUR_PRIVATE_KEY"          # HMAC secret
-OWNER_KEY = "0xYOUR_OWNER_PRIVATE_KEY"    # wallet that owns your Safe
+ORDER_SIGNING_KEY = "0xYOUR_ORDER_SIGNING_KEY"    # API trading key, or the owner wallet key
+
+signer = Account.from_key(ORDER_SIGNING_KEY)
+DOMAIN_TYPE = [
+    {"name": "name", "type": "string"},
+    {"name": "version", "type": "string"},
+    {"name": "chainId", "type": "uint256"},
+    {"name": "verifyingContract", "type": "address"},
+]
 
 
 def sign(params):
@@ -143,24 +151,15 @@ def sign(params):
 
 
 def sign_intent(eip712):
-    """Wallet signature of the LimitOrderIntent."""
-    structured = {
-        "types": {
-            "EIP712Domain": [
-                {"name": "name", "type": "string"},
-                {"name": "version", "type": "string"},
-                {"name": "chainId", "type": "uint256"},
-                {"name": "verifyingContract", "type": "address"},
-            ],
-            **eip712["types"],
-        },
+    """Order signature of the LimitOrderIntent."""
+    signable = encode_typed_data(full_message={
+        "types": {"EIP712Domain": DOMAIN_TYPE, **eip712["types"]},
         "primaryType": eip712["primaryType"],
         "domain": eip712["domain"],
         "message": eip712["message"],
-    }
-    signable = encode_typed_data(full_message=structured)
-    signature = Account.from_key(OWNER_KEY).sign_message(signable).signature.hex()
-    return signature if signature.startswith("0x") else f"0x{signature}"
+    })
+    signature = "0x" + signer.sign_message(signable).signature.hex().removeprefix("0x")
+    return signature
 
 
 def place_order(order):
@@ -187,7 +186,7 @@ def place_order(order):
 ```
 
 <Warning>
-  The nonce is one counter per Safe. Do not call `place_order()` in parallel for one Safe. Keep your wallet key out of git and client-side code.
+  The nonce is one counter per Safe. Do not call `place_order()` in parallel for one Safe. Keep your signing key out of git and client-side code.
 </Warning>
 
 </Step>
@@ -202,7 +201,7 @@ To buy shares right away, send `time_in_force: "ioc"` with the highest `price` y
 
 ```bash cURL
 # The create request that place_order() sends in the Python tab. Get the last five values
-# from POST /v2.0/orders/signing-context/ and your wallet signature.
+# from POST /v2.0/orders/signing-context/ and your order signature.
 curl -X POST "https://api.futuur.com/v2.0/orders/" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1796980000" \
@@ -273,7 +272,7 @@ function sign(params = {}) {
 }
 
 // The create request that place_order() sends in the Python tab. Get the last five values
-// from POST /v2.0/orders/signing-context/ and your wallet signature.
+// from POST /v2.0/orders/signing-context/ and your order signature.
 const body = {
   market: "67890",
   side: "bid",
@@ -311,7 +310,7 @@ To rest on the book at your own price, send a `price` between `0.01` and `0.99` 
 
 ```bash cURL
 # The create request that place_order() sends. Get the last five values
-# from POST /v2.0/orders/signing-context/ and your wallet signature.
+# from POST /v2.0/orders/signing-context/ and your order signature.
 curl -X POST "https://api.futuur.com/v2.0/orders/" \
   -H "Key: YOUR_PUBLIC_KEY" \
   -H "Timestamp: 1796980000" \
@@ -380,7 +379,7 @@ function sign(params = {}) {
 }
 
 // The create request that place_order() sends in the Python tab. Get the last five values
-// from POST /v2.0/orders/signing-context/ and your wallet signature.
+// from POST /v2.0/orders/signing-context/ and your order signature.
 const body = {
   market: "67890",
   side: "bid",

@@ -7,8 +7,8 @@ Everything you need to quote on Futuur through the API. Start in play money, go 
 
 ## 1. Get started
 
-1. **Create an account** and generate your API keys under **Settings → API keys**: [futuur.com/a/settings](https://futuur.com/a/settings)
-2. **Test in play money.** Add `currency_mode=play_money` to your queries and use the `OOM` currency when placing orders. It runs on the same endpoints as real money, at no cost. Since 14 December 2026, every play money order also needs a signature from your wallet: see [Play money orders need a wallet signature](#play-money-orders-need-a-wallet-signature) below. Ooms can't be withdrawn, so play money proves your integration, not your P&L.
+1. **Create an account** and generate your API keys under **Settings → API keys**: [futuur.com/a/settings/api](https://futuur.com/a/settings/api)
+2. **Test in play money.** Add `currency_mode=play_money` to your queries and use the `OOM` currency when placing orders. It runs on the same endpoints as real money, at no cost. Since 14 December 2026, every play money order also needs an order signature: see [Play money orders need an order signature](#play-money-orders-need-an-order-signature) below. Ooms can't be withdrawn, so play money proves your integration, not your P&L.
 3. **Fund a real-money account** if you're in an eligible jurisdiction (see section 6).
 4. **Go live** with `currency_mode=real_money` and `USDC`.
 
@@ -28,14 +28,14 @@ Full documentation: [docs.futuur.com](/introduction) · Base URL: `https://api.f
 
 Useful order options: `expired_at` auto-cancels the unfilled part of an order at a set time; `cancel_conflicting_orders` cancels your conflicting open orders on the same market before placing the new one.
 
-### Play money orders need a wallet signature
+### Play money orders need an order signature
 
 Since 14 December 2026, play money (`OOM`) trades on chain on the Base network. Real money (`USDC`) orders work as before and need no signature.
 
-- **Sign in on [futuur.com](https://futuur.com) with a wallet** and turn on trading for `OOM` once, under **Settings**.
-- **Sign every `OOM` order** with that wallet, on top of the HMAC headers. This includes each item of a batch create or batch update.
+- **Sign in on [futuur.com](https://futuur.com)** and turn on trading for `OOM` once, under **Settings**.
+- **Sign every `OOM` order** with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) or your owner wallet key, on top of the HMAC headers. This includes each item of a batch create or batch update.
 - **Send a price.** A market order (`price: null`) is rejected in `OOM`.
-- **Accounts created with email** cannot place `OOM` orders through the API yet. They can trade `OOM` on the website and `USDC` through the API.
+- **Accounts that log in with email or Google** sign `OOM` orders with an API trading key.
 
 Step by step: [Place an on-chain order](/guides/on-chain-first-order). Background: [On-chain trading](/concepts/on-chain-trading).
 
@@ -92,7 +92,7 @@ More: [Order Book](/help/order-book) · [Automated Market Maker](/help/automated
 ## 8. What's coming
 
 - **Liquidity rewards program.** Rewards for resting liquidity, in design. We're putting together a small first group of market makers to try the platform and help shape it. Interested? Write to [makers@futuur.com](mailto:makers@futuur.com).
-- **On-chain trading.** Matching stays off-chain and collateral moves on-chain, with each order also needing a wallet signature (EIP-712) alongside HMAC. Planned for the coming months, no date yet. Today's API uses HMAC-only auth and ledger settlement. [On-chain trading docs](/concepts/on-chain-trading)
+- **On-chain trading.** Matching stays off-chain and collateral moves on-chain, with each order also needing an order signature (EIP-712) alongside HMAC. Planned for the coming months, no date yet. Today's API uses HMAC-only auth and ledger settlement. [On-chain trading docs](/concepts/on-chain-trading)
 
 ## Contact
 

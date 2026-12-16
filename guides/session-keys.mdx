@@ -9,9 +9,11 @@ description: "Register a session key with one owner signature, sign orders with 
 
 A session key lets a client sign orders without asking the owner wallet each time. You sign one delegation with the owner wallet. After that, a throwaway key signs each `LimitOrderIntent`. For what a session key is and which limits apply, read [Session keys](/concepts/session-keys) first.
 
-<Warning>
-  **Most API traders do not need this.** If your program already signs every order with your own owner key, a session key gains you nothing. You need the owner key to sign the delegation, and your program already holds it. Use session keys in clients where the owner wallet is interactive: a browser wallet, a hardware wallet, or a mobile wallet where a person approves each signature. The exception is a bot that cannot hold the owner key. See [API trading keys](#api-trading-keys).
-</Warning>
+<Note>
+  **Want a bot to sign orders? You do not need this page.** Create an API trading key on the website at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api) and follow [Move a bot to signed orders](/guides/move-bot-to-signed-orders). That works for wallet, email, and Google accounts, and the website does the delegation for you.
+
+  This page is for clients that register session keys through the API, such as wallets and apps. Registering needs a signature from the owner wallet. For the API trading key model, see [API trading keys](#api-trading-keys).
+</Note>
 
 ## Prerequisites
 
@@ -265,7 +267,7 @@ created = post("/orders/", body)
 
 Keep these in mind:
 
-- `ownerAddress` in the signing-context response is still your owner wallet. When a session key signs, you do not compare it with the signer.
+- `ownerAddress` in the signing-context response describes the Safe's owner. When a session key signs, do not compare it with the signer.
 - The order nonce is one counter per Safe, shared with owner-signed orders. Run signing-context, sign, and create one after another, or [reserve nonces](/guides/on-chain-first-order#nonces) to run several in parallel.
 - An order keeps the expiry you signed. It stays on the book after the session expires or is revoked.
 - The order must stay inside the session's limits. See the next step.
@@ -276,15 +278,17 @@ When an order falls outside the session, `POST /orders/` returns a `400` in the 
 
 | Code | Meaning | What to do |
 |---|---|---|
-| `session_revoked` | The session was revoked | Register a new session, or sign with the owner wallet |
-| `session_expired` | The session has passed its `expiry` | Register a new session, or sign with the owner wallet |
-| `session_scope_exceeded` | Over the per-order cap, or a currency or chain the session does not cover | Sign this order with the owner wallet |
-| `session_price_guard` | The limit price is too far from the market price | Move the price, or sign with the owner wallet |
-| `session_budget_exceeded` | The rolling budget is used up | Sign this order with the owner wallet, or wait for the window to restart |
+| `session_revoked` | The session was revoked | A person creates a new trading key at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api), or your client registers a new session |
+| `session_expired` | The session has passed its `expiry` | The same: create a new trading key or register a new session |
+| `session_scope_exceeded` | Over the per-order cap, or a currency or chain the session does not cover | Send a smaller order, or use a key for the right currency |
+| `session_price_guard` | The limit price is too far from the market price | Move the price closer to the market |
+| `session_budget_exceeded` | The rolling budget is used up | Wait for the 24-hour window to restart |
 
-For the limit codes (`session_scope_exceeded`, `session_price_guard`, `session_budget_exceeded`), the session stays valid. Fetch a new signing context and sign the same order with the owner key. A rejected order does not use the session budget.
+If you also hold the owner wallet key, you can sign a rejected order with it instead. A client with no owner key cannot, so it follows the actions above.
 
-For `session_revoked` and `session_expired`, discard the stored key and register a new session. You can fall back to the owner wallet meanwhile.
+For the limit codes (`session_scope_exceeded`, `session_price_guard`, `session_budget_exceeded`), the session stays valid. Fetch a new signing context and send the corrected order. A rejected order does not use the session budget.
+
+For `session_revoked` and `session_expired`, discard the stored key and get a new one.
 
 The price guard compares your limit price with the best opposing price on the book. A resting order priced far from the market is rejected, in either direction. This also applies to a resting bid far below the best ask.
 
@@ -307,15 +311,15 @@ By default, revoking leaves the session's resting orders on the book. Revoke whe
 
 ## API trading keys
 
-An API trading key is a session delegation with `purpose` set to `api`. It lets a bot trade without the owner wallet key, for example when you log in with email or Magic and cannot export the wallet key. For the model, see [Session keys](/concepts/session-keys#api-trading-keys).
+An API trading key is a session delegation with `purpose` set to `api`. It lets a bot trade without the owner wallet key. For email and Google logins it is the only way a script can sign, because the wallet key cannot be exported. For the model, see [Session keys](/concepts/session-keys#api-trading-keys).
 
-Most users create a key in the web app, under **Settings** → **API** → **Trading keys**. The page is for accounts that sign in with a wallet, email, or Google. You can also register one yourself with steps 1 to 4 above, with these changes:
+Most users create a key on the website at [https://futuur.com/a/settings/api](https://futuur.com/a/settings/api), in the **Trading keys** box, and follow [Get a trading key](/guides/move-bot-to-signed-orders#get-a-trading-key). Choose the currency (the form starts on USDC: choose **OOM** for play money). The page then shows the **private key** (once, and the only secret the bot stores), the **key address** (public), and the **Safe address** (public). The bot checks at startup that the key is live with `GET /v2.0/me/session-delegations/active/?currency=OOM&session_key=<key address>`: `200` with `expiry` means live, `204` means it is not. You can also register one yourself with steps 1 to 4 above, with these changes:
 
 - Send `"purpose": "api"` in both prepare and create.
 - Optionally send `label` in create, up to 64 characters.
 - The owner wallet still signs the `SessionDelegation`. There is no way around that signature.
 
-The expiry is set by Futuur and is longer than a browser session. Read `expiry` from the prepare response. A Safe can hold a limited number of live API trading keys (currently 5, and the limit can change). They are counted apart from browser sessions, and browser sessions never revoke them. Registering past the limit fails with `api_trading_key_limit`. Revoke one first.
+The expiry is set by Futuur and is longer than a browser session (180 days at the time of writing). Read `expiry` from the prepare response. A Safe can hold a limited number of live API trading keys (5 at the time of writing, and the limit can change). They are counted apart from browser sessions, and browser sessions never revoke them. Registering past the limit fails with `api_trading_key_limit`. Revoke one first.
 
 The bot authenticates with its normal HMAC pair from **Settings** → **API keys**. Do not call `POST /api-keys/derive/` with a trading key, because derive needs the owner signature. For each order, the bot calls signing-context and signs the returned `eip712` unchanged with the trading key, as in step 5. The `safeAddress` in that typed data stays your Safe. Do not put the session address in it.
 
@@ -337,14 +341,14 @@ Revoke a key with `DELETE /v2.0/me/session-delegations/{delegation_id}/`, as in 
 
 ## Example script
 
-This script registers a session key, places one order signed by the session key, falls back to the owner key if a session limit rejects it, and revokes the session. It repeats the HMAC and error helpers from [End-to-end Python bot](/guides/on-chain-bot-example). It revokes with `cancel_orders=1`, so nothing rests on the book afterwards. In a real client, the owner signature in step 3 comes from the user's wallet and not from a key in the script.
+This script registers a session key, places one order signed by the session key, falls back to the owner key if a session limit rejects it (a client with no owner key would fix the order instead), and revokes the session. It repeats the HMAC and error helpers from [End-to-end Python bot](/guides/on-chain-bot-example). It revokes with `cancel_orders=1`, so nothing rests on the book afterwards. In a real client, the owner signature in step 3 comes from the user's wallet and not from a key in the script.
 
 ```bash
 pip install requests eth-account
 export FUTUUR_API_BASE=https://...      # API base URL, ending in /v2.0
-export FUTUUR_HMAC_PUBLIC_KEY=...
-export FUTUUR_HMAC_PRIVATE_KEY=...
-export FUTUUR_OWNER_KEY=0x...           # owner EOA private key. Never commit it
+export FUTUUR_PUBLIC_KEY=...
+export FUTUUR_PRIVATE_KEY=...
+export FUTUUR_OWNER_KEY=0x...           # owner wallet key: signs the delegation and the fallback order. Never commit it
 export FUTUUR_MARKET_ID=3801
 export FUTUUR_CHAIN_ID=8453            # Base mainnet
 export FUTUUR_PRICE=0.45                # close to the market: the price guard rejects far prices
@@ -365,8 +369,8 @@ from eth_account import Account
 from eth_account.messages import encode_typed_data
 
 BASE = os.environ["FUTUUR_API_BASE"]
-PUBLIC_KEY = os.environ["FUTUUR_HMAC_PUBLIC_KEY"]
-PRIVATE_KEY = os.environ["FUTUUR_HMAC_PRIVATE_KEY"]
+PUBLIC_KEY = os.environ["FUTUUR_PUBLIC_KEY"]
+PRIVATE_KEY = os.environ["FUTUUR_PRIVATE_KEY"]
 CHAIN_ID = os.environ["FUTUUR_CHAIN_ID"]  # the active chain ID
 CURRENCY = "OOM"
 

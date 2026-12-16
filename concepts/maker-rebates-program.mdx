@@ -104,7 +104,7 @@ Three endpoints report what you earned. They use HMAC authentication.
 - **Pull quotes fast.** [`POST /orders/cancel-all/`](/api-reference/orders/cancel-all) cancels everything, one event, or one market in a single call.
 - **Stay inside the limits.** Order creation is the tightest limit. See [Rate limits](/rate-limits) and read the `Retry-After` header on a `429`.
 - **Keep the book live over websocket.** Subscribe to [channels](/api-reference/websocket/overview) instead of polling.
-- **Play money orders carry a signature.** Each `OOM` order needs a wallet signature on top of HMAC. See [Market making](/guides/market-making) for the full loop.
+- **Play money orders carry a signature.** Each `OOM` order needs an order signature on top of HMAC. See [Market making](/guides/market-making) for the full loop.
 
 ## Higher rate limits for market makers
 
