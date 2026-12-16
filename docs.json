@@ -220,8 +220,7 @@
                   "help/prediction-markets-basics",
                   "help/rules-and-resolutions",
                   "help/order-book",
-                  "help/automated-market-maker",
-                  "help/license-and-jurisdiction"
+                  "help/automated-market-maker"
                 ]
               },
               {
@@ -229,6 +228,13 @@
                 "pages": [
                   "help/market-maker-guide",
                   "help/rebates"
+                ]
+              },
+              {
+                "group": "Legal",
+                "pages": [
+                  "help/license-and-jurisdiction",
+                  "legal/terms-of-service"
                 ]
               }
             ]
