@@ -211,8 +211,7 @@
                   "help/deposits-and-withdrawals",
                   "help/betting-and-trading",
                   "help/api",
-                  "help/coupon-codes",
-                  "help/midterms-trading-competition"
+                  "help/coupon-codes"
                 ]
               },
               {
@@ -344,6 +343,10 @@
   },
   "redirects": [
     {
+      "source": "/help/midterms-trading-competition",
+      "destination": "/help"
+    },
+    {
       "source": "/3a0c98b71bf643f58c8cbefc067491d7",
       "destination": "/help"
     },
@@ -417,11 +420,11 @@
     },
     {
       "source": "/3f188d28324b80c5ad87d9a950c4c8c5",
-      "destination": "/help/midterms-trading-competition"
+      "destination": "/help"
     },
     {
       "source": "/Midterms-Trading-Competition-3f188d28324b80c5ad87d9a950c4c8c5",
-      "destination": "/help/midterms-trading-competition"
+      "destination": "/help"
     },
     {
       "source": "/20b88d28324b8067bb36c68f5c9dcb8b",
