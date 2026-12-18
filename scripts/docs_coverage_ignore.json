@@ -38,6 +38,10 @@
   ],
   "pages": [
     {
+      "page": "legal/archive/terms-2025-01-24.mdx",
+      "reason": "Previous Terms version, kept readable for accounts still bound by it; linked from the current Terms, deliberately not in the navigation."
+    },
+    {
       "page": "index.mdx",
       "reason": "Landing page served at the site root; not a navigation entry."
     },

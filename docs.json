@@ -343,6 +343,38 @@
   },
   "redirects": [
     {
+      "source": "/a2f757178971446cba1402b3cdc9a799",
+      "destination": "/legal/archive/terms-2025-01-24"
+    },
+    {
+      "source": "/Terms-of-Service-a2f757178971446cba1402b3cdc9a799",
+      "destination": "/legal/archive/terms-2025-01-24"
+    },
+    {
+      "source": "/b7ea97e18b7342ae87a10d29c7e75927",
+      "destination": "/legal/terms-of-service"
+    },
+    {
+      "source": "/Terms-of-Service-b7ea97e18b7342ae87a10d29c7e75927",
+      "destination": "/legal/terms-of-service"
+    },
+    {
+      "source": "/fbd0af05edba4027b62780f8a21a8ae6",
+      "destination": "/legal/privacy-policy"
+    },
+    {
+      "source": "/Privacy-Policy-fbd0af05edba4027b62780f8a21a8ae6",
+      "destination": "/legal/privacy-policy"
+    },
+    {
+      "source": "/32c88d28324b80b1ba62c13e1d2351f6",
+      "destination": "/legal/privacy-policy"
+    },
+    {
+      "source": "/Privacy-Policy-32c88d28324b80b1ba62c13e1d2351f6",
+      "destination": "/legal/privacy-policy"
+    },
+    {
       "source": "/help/midterms-trading-competition",
       "destination": "/help"
     },
