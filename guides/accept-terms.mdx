@@ -31,6 +31,10 @@ Until the account accepts, its buys are refused. Sells, cancels, claims and with
 
 ## Accept
 
+```
+POST https://api.futuur.com/v2.0/me/accept-terms/
+```
+
 Read the [Terms of Service](https://docs.futuur.com/legal/terms-of-service), then send the required version with your HMAC headers:
 
 ```bash
@@ -41,6 +45,14 @@ curl -X POST https://api.futuur.com/v2.0/me/accept-terms/ \
 ```
 
 The answer is the new `terms` object, with `acceptance_required: false`. Sending the same version again changes nothing. Futuur records the version, the time and that it came from the API, with the key that sent it.
+
+| Body field | Meaning |
+|---|---|
+| `terms_version` | Required. The version being accepted: the current one |
+| `privacy_version` | Optional. The version of the Privacy Policy you read with the Terms |
+| `locale` | Optional. The language you read them in, for example `en` |
+| `point` | Optional. Where the acceptance happened. A request with an API key is always recorded as `api` |
+| `copy_key` | Optional. Used by the website to record which notice it showed. Leave it out |
 
 If `terms_version` is not the current version, the answer is `409` with code `terms_version_mismatch`. Read `GET /me/` again and send the version it names.
 

@@ -47,6 +47,10 @@ The remaining filters (`currency_mode`, `categories`, `category_slug`, `tag`, th
   It also decides which currency drives `ordering` by `volume` and `wagers_count`, and the order of the nested `markets`.
 </ParamField>
 
+<ParamField query="near_even" type="boolean" default="false">
+  When `true`, return only events with a Yes/No market priced close to 50/50 (Yes between 0.40 and 0.60 in the requested `currency_mode`) that has at least one bet. Single-market events, linked events with two markets and independent multi-market events qualify. Linked events with three or more markets do not.
+</ParamField>
+
 <ParamField query="categories" type="string">
   Comma-separated category IDs, for example `12,48`. A root category includes all of its descendants. An event matches if it is in any listed category. An ID that matches no category is ignored when another listed ID does match one. If none of the IDs matches a category, the list is empty.
 </ParamField>
