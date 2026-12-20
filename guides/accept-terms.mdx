@@ -1,11 +1,10 @@
 ---
 title: "Accept the Terms of Service"
 description: "When Futuur publishes new Terms, your account accepts them once before its next buy. From a script, that is one API call."
-tag: "Coming soon"
 ---
 
 <Note>
-  Coming soon. The endpoint and the error below are not on `api.futuur.com` yet. This page will say when they are, and Futuur will tell active API users before buys can be refused.
+  The endpoint is live on `api.futuur.com`. No version is required yet, so `required_version` is `null` and no buy is refused. Futuur will tell active API users before a version is required and before buys can be refused. The examples below use version 1.1.0, the current Terms.
 </Note>
 
 When Futuur publishes a new version of the [Terms of Service](https://docs.futuur.com/legal/terms-of-service), every account accepts it once. On the website that is one tap on **Agree and buy**. From a script, it is one call. You accept once per account and version, not per key.
@@ -18,7 +17,7 @@ Until the account accepts, its buys are refused. Sells, cancels, claims and with
 
 ```json
 "terms": {
-  "required_version": "2.0.0",
+  "required_version": "1.1.0",
   "accepted_version": null,
   "acceptance_required": true
 }
@@ -38,7 +37,7 @@ Read the [Terms of Service](https://docs.futuur.com/legal/terms-of-service), the
 curl -X POST https://api.futuur.com/v2.0/me/accept-terms/ \
   -H "Key: $FUTUUR_PUBLIC_KEY" -H "Timestamp: $TS" -H "HMAC: $SIG" \
   -H "Content-Type: application/json" \
-  -d '{"terms_version": "2.0.0"}'
+  -d '{"terms_version": "1.1.0"}'
 ```
 
 The answer is the new `terms` object, with `acceptance_required: false`. Sending the same version again changes nothing. Futuur records the version, the time and that it came from the API, with the key that sent it.
@@ -50,7 +49,7 @@ If `terms_version` is not the current version, the answer is `409` with code `te
 A buy from an account that has not accepted is refused with `403` and code `terms_not_accepted`. In `POST /orders/batch/` and `POST /orders/batch-update/`, the refused item has `success: false` and `code: "terms_not_accepted"`. The `detail` names the version, the Terms link and the call to make:
 
 ```text
-Accept version 2.0.0 of the Terms of Service (https://docs.futuur.com/legal/terms-of-service) before you buy: send POST /me/accept-terms/ with {"terms_version": "2.0.0"}, or tap "Agree and buy" on futuur.com. Selling is not affected.
+Accept version 1.1.0 of the Terms of Service (https://docs.futuur.com/legal/terms-of-service) before you buy: send POST /me/accept-terms/ with {"terms_version": "1.1.0"}, or tap "Agree and buy" on futuur.com. Selling is not affected.
 ```
 
 Accept, then send the buy again. A bot can do this by itself: on `terms_not_accepted`, read `required_version` from `GET /me/`, accept it, and retry once.

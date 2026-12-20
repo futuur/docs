@@ -3,7 +3,7 @@ title: "Programa de Restituição para Market Maker"
 description: "Como funciona o programa de restituição de taxas para market makers da Futuur."
 ---
 
-> 💡 A Futuur recompensa quem oferece liquidez em todos os mercados, de forma automática e instantânea. Quando um taker executa sua ordem em aberto, 80% da taxa volta para você como rebate de maker.
+> 💡 A Futuur recompensa quem oferece liquidez em todos os mercados, de forma automática e instantânea. Quando um taker executa sua ordem de compra em aberto, 80% da taxa volta para você como rebate de maker.
 
 ## Resumo
 
@@ -11,12 +11,12 @@ description: "Como funciona o programa de restituição de taxas para market mak
 | --- | --- |
 | % de restituição | **80% da taxa do taker** |
 | Momento do pagamento | **Instantâneo** — no momento em que o match acontece |
-| Makers de compra | Aplicado como desconto na compra |
-| Makers de venda | Adicionado como valor ao saldo da conta |
-| Ativo de liquidação | USDC (dinheiro real) · Ooms (dinheiro de jogo) |
+| Ordens de compra em aberto | Restituição aplicada como desconto na compra |
+| Ordens de venda em aberto | **Sem restituição.** A Futuur fica com a taxa inteira |
+| Ativo de liquidação | USDC (dinheiro real). Dinheiro de jogo não tem taxa hoje, então não há restituição |
 | Exibição no portfólio | Unificado em **USD** (dinheiro real) · **Ooms** (dinheiro de jogo) |
 | Exibição por transação | Ativo real utilizado — USDC ou Ooms |
-| Quem pode participar | Todos — sem inscrição, sem volume mínimo |
+| Quem pode participar | Qualquer pessoa cuja ordem de compra em aberto seja executada. Sem inscrição, sem volume mínimo |
 
 ## Por que restituições para makers?
 
@@ -24,7 +24,7 @@ Mais liquidez beneficia todo mundo: spreads menores, menor impacto no preço, ex
 
 ## Como funciona
 
-Quando um taker executa sua ordem em aberto, 80% da taxa do taker é creditada para você instantaneamente — sem espera, sem acúmulo, sem inscrição.
+Quando um taker executa sua ordem de compra em aberto, 80% da taxa do taker volta para você instantaneamente, como desconto no valor que você paga. Sem espera, sem acúmulo, sem inscrição. Uma ordem de venda em aberto não recebe restituição.
 
 ### O fluxo do match
 
@@ -33,14 +33,9 @@ flowchart LR
     A[Maker coloca ordem limite] --> B[Ordem aberta no book]
     B --> C{Taker executa?}
     C --> D["Taxa = 0,05 × C × P × (1−P)"]
-    D --> E[80% vai ao maker]
-    E --> F{Lado do maker?}
-    F -- Compra --> G[Desconto na compra]
-    F -- Venda --> H[Crédito no saldo]
-    G --> M{Tipo de mercado?}
-    H --> M
-    M -- Real --> I[Liquidado em USDC]
-    M -- Play --> O[Liquidado em Ooms]
+    D --> F{Lado da ordem em aberto?}
+    F -- Compra --> G[80% volta ao maker<br/>como desconto na compra]
+    F -- Venda --> H[Sem restituição<br/>a Futuur fica com a taxa]
 ```
 
 ## Onde acompanhar os valores
@@ -57,9 +52,10 @@ flowchart LR
 
 - ✅ Todos os mercados — políticos, esportes, cripto ou qualquer outra categoria
 - ✅ Todos os usuários — sem volume mínimo, sem inscrição, sem whitelist
-- ✅ Dinheiro real e fictício — mesmas regras, moedas diferentes (USDC ou Ooms)
+- ✅ Somente ordens de compra em aberto — uma ordem de venda em aberto não paga taxa e não recebe restituição
+- ℹ️ Dinheiro de jogo não tem taxa de negociação hoje, então não há o que restituir
 
-🎯 **Como ganhar:** coloque uma ordem limite que fique aberta no book e seja executada por um taker. Só isso.
+🎯 **Como ganhar:** coloque uma ordem limite de compra que fique aberta no book e seja executada por um taker. Só isso.
 
 ## Estrutura de taxas
 
@@ -74,7 +70,7 @@ $$
 
 A taxa é máxima quando P = 0,50 e diminui simetricamente em direção a 0 e 1.
 
-80% da taxa do taker vai para o maker como restituição — seja como desconto na compra (quando se trata de executar uma ordem de compra) ou como crédito na carteira da Futuur (quando foi executada uma ordem de venda). Em mercados de dinheiro real, a liquidação é em USDC; em mercados de dinheiro fictício, em Ooms.
+Quando a ordem em aberto era de compra, 80% da taxa do taker vai para o maker como desconto na compra. Quando era de venda, a Futuur fica com a taxa inteira. Em mercados de dinheiro real, a liquidação é em USDC. Dinheiro de jogo não tem taxa hoje. As taxas atuais estão na [página de Taxas](/legal/fees).
 
 ### Exemplo de tabela de taxas (100 contratos)
 

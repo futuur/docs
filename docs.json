@@ -240,7 +240,8 @@
                   "legal/market-integrity",
                   "legal/complaints",
                   "legal/bonus-terms",
-                  "legal/aml-kyc-policy"
+                  "legal/aml-kyc-policy",
+                  "legal/responsible-trading"
                 ]
               }
             ]
