@@ -1,0 +1,106 @@
+---
+title: "Breaks and spending limit"
+description: "Read whether your account is on a break from trading and what spending limit applies to it."
+---
+
+Futuur lets a person take a break from trading and limit how much real money they spend on buys. [Responsible Trading](/legal/responsible-trading) explains the rules. This page covers the endpoints behind those settings.
+
+<Note>
+  These endpoints answer `404` until Futuur switches breaks and spending limits on. An API key can read the state. It cannot start a break or set a limit: those two calls only work from a signed-in session on futuur.com, so a leaked key can never lock a person out of trading.
+</Note>
+
+| Endpoint | Purpose | API keys |
+|---|---|---|
+| [`GET /me/trading-restrictions/`](#read-your-restrictions) | Read the break and the spending limit | Allowed |
+| [`POST /me/trading-restrictions/`](#start-a-break) | Start a break | Not allowed (`403`) |
+| [`POST /me/trading-restrictions/spend-limit/`](#set-the-spending-limit) | Set, change or remove the spending limit | Not allowed (`403`) |
+
+## What a bot needs to know
+
+- While the account is on a break, every buy is refused, in real money and in play money, and the account's open buy orders are cancelled when the break starts. Sells, cancels, claims and withdrawals keep working.
+- A real-money buy that would take the account over its spending limit is refused. Play money is never limited.
+- Read `on_break` and `spend_limit_remaining_usd` before a trading loop if the account's owner uses these settings.
+
+## Read your restrictions
+
+```
+GET https://api.futuur.com/v2.0/me/trading-restrictions/
+```
+
+All three endpoints return the same object.
+
+<ResponseField name="on_break" type="boolean" required>
+  `true` while the account is on a break.
+</ResponseField>
+
+<ResponseField name="break_until" type="string | null" required>
+  When the break ends, as an ISO 8601 time. `null` on a permanent break or when not on a break.
+</ResponseField>
+
+<ResponseField name="break_permanent" type="boolean" required>
+  `true` when the break has no end.
+</ResponseField>
+
+<ResponseField name="break_started_at" type="string | null" required>
+  When the current break started.
+</ResponseField>
+
+<ResponseField name="spend_limit_usd" type="number | null" required>
+  The spending limit in force on real-money buys, or `null` when there is none.
+</ResponseField>
+
+<ResponseField name="spend_limit_period" type="string | null" required>
+  `day`, `week` or `month`. The periods roll: the last 24 hours, 7 days or 30 days.
+</ResponseField>
+
+<ResponseField name="spend_limit_remaining_usd" type="number | null" required>
+  What the account can still spend in the current period.
+</ResponseField>
+
+<ResponseField name="pending_spend_limit_usd" type="number | null" required>
+  A change that is waiting to start. `null` together with a start time means the limit will be removed.
+</ResponseField>
+
+<ResponseField name="pending_spend_limit_period" type="string | null" required>
+  The period of the waiting change.
+</ResponseField>
+
+<ResponseField name="pending_spend_limit_starts_at" type="string | null" required>
+  When the waiting change starts.
+</ResponseField>
+
+## Start a break
+
+```
+POST https://api.futuur.com/v2.0/me/trading-restrictions/
+```
+
+Session only. With an API key the answer is `403`.
+
+<ParamField body="length" type="string" required>
+  `30d`, `6m`, `1y` or `permanent`.
+</ParamField>
+
+<ParamField body="confirm" type="boolean" required>
+  Must be `true`. A break starts at once and cannot be ended early.
+</ParamField>
+
+The answer is `201` with the object above.
+
+## Set the spending limit
+
+```
+POST https://api.futuur.com/v2.0/me/trading-restrictions/spend-limit/
+```
+
+Session only. With an API key the answer is `403`.
+
+<ParamField body="amount_usd" type="number | null" required>
+  The most to spend on real-money buys per period. `null` removes the limit.
+</ParamField>
+
+<ParamField body="period" type="string">
+  `day`, `week` or `month`. Required when `amount_usd` is a number.
+</ParamField>
+
+A lower limit in the same period applies at once. A higher limit, another period or a removal applies 7 days later and shows in the `pending_spend_limit_*` fields until then. The answer is `201` with the object above.

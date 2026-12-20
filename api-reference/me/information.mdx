@@ -217,6 +217,10 @@ Returns one `UserPrivate` object. Fields can be added over time, so ignore any f
   Your notification and display preferences as key and value pairs, for example email and push options. The keys can change. Do not depend on them.
 </ResponseField>
 
+<ResponseField name="terms" type="object">
+  Which version of the Terms of Service the account must accept, if any: `required_version`, `accepted_version` and `acceptance_required`. See [Accept the Terms of Service](/guides/accept-terms).
+</ResponseField>
+
 <ResponseField name="is_staff" type="boolean">
   `true` for Futuur staff accounts.
 </ResponseField>

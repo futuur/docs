@@ -3,7 +3,7 @@ title: "Rebates"
 description: "How Futuur's maker rebates work, where you can see them, and who is eligible."
 ---
 
-> 💡 **Futuur rewards liquidity providers on every market — instantly and automatically.** When a taker fills your resting order, **80% of the taker fee** is returned to you as a maker rebate.
+> 💡 **Futuur rewards liquidity providers on every market — instantly and automatically.** When a taker fills your resting **buy** order, **80% of the taker fee** is returned to you as a maker rebate.
 
 ## At a Glance
 
@@ -11,12 +11,12 @@ description: "How Futuur's maker rebates work, where you can see them, and who i
 | --- | --- |
 | Rebate share | **80% of the taker fee** |
 | Payment timing | **Instant** — at the moment the match happens |
-| Buy makers | Applied as a **discount on the purchase** |
-| Sell makers | Added as **value to the account balance** |
-| Settlement asset | **USDC** (real money) · **Ooms** (play money) |
+| Resting buy orders | Rebate applied as a **discount on the purchase** |
+| Resting sell orders | **No rebate.** Futuur keeps the whole fee |
+| Settlement asset | **USDC** (real money). Play money has no fee today, so no rebate |
 | Portfolio display | Unified in **USD** (real money) · **Ooms** (play money) |
 | Per-transaction display | Actual asset used — **USDC** or **Ooms** |
-| Who is eligible | Everyone — no application, no volume threshold |
+| Who is eligible | Anyone whose resting buy order is filled. No application, no volume threshold |
 
 ## Why Maker Rebates?
 
@@ -24,7 +24,7 @@ Deeper liquidity benefits everyone: **tighter spreads**, **lower price impact**,
 
 ## How It Works
 
-When a taker fills your resting order, **80% of the taker fee** is credited to you instantly — no waiting, no batch, no application.
+When a taker fills your resting buy order, **80% of the taker fee** comes back to you instantly, as a discount on what you pay. No waiting, no batch, no application. A resting sell order earns no rebate.
 
 ### The Match Flow
 
@@ -33,14 +33,9 @@ flowchart LR
     A[Maker places limit order] --> B[Order rests in book]
     B --> C{Taker fills order}
     C --> D[Taker fee = 0.05 × C × P × 1−P]
-    D --> E[80 percent routed to maker]
-    E --> F{Maker side?}
-    F -- Buying --> G[Applied as<br/>purchase discount]
-    F -- Selling --> H[Added to<br/>account balance]
-    G --> M{Market type?}
-    H --> M
-    M -- Real money --> I[Settled in USDC]
-    M -- Play money --> O[Settled in Ooms]
+    D --> F{Resting order side?}
+    F -- Buy --> G[80 percent back to the maker<br/>as a purchase discount]
+    F -- Sell --> H[No rebate<br/>Futuur keeps the fee]
 ```
 
 ## Where You Can See Your Rebates
@@ -57,9 +52,10 @@ flowchart LR
 
 - ✅ **All markets** — political, sports, crypto, or any other category
 - ✅ **Everyone** — no volume thresholds, no application, no whitelisting
-- ✅ **Real money and play money** — same rules, different currency (USDC vs Ooms)
+- ✅ **Resting buy orders only** — a resting sell order pays no fee and earns no rebate
+- ℹ️ **Play money** has no trading fee today, so there is nothing to rebate
 
-> 🎯 **How to earn:** place a limit order that rests in the book and gets filled by a taker. That's it.
+> 🎯 **How to earn:** place a limit buy order that rests in the book and gets filled by a taker. That's it.
 
 ## Fee Structure
 
@@ -72,7 +68,7 @@ $$
 - **P** = price of a share (e.g. 50 cents = 0.5)
 - **C** = number of contracts
 
-Fees peak at **P = 0.50** and decrease symmetrically toward 0 and 1. **80% of the taker fee** goes to the maker as a rebate — as a purchase discount (buy side) or balance credit (sell side). Real money fees settle in **USDC**; play money fees settle in **Ooms**.
+Fees peak at **P = 0.50** and decrease symmetrically toward 0 and 1. When the resting order was a buy order, **80% of the taker fee** goes to its maker as a purchase discount. When it was a sell order, Futuur keeps the whole fee. Real-money fees settle in **USDC**. Play money has no fee today. The current rates are on the [Fees page](/legal/fees).
 
 ### Example Fee Table (100 contracts)
 
@@ -90,4 +86,4 @@ Fees peak at **P = 0.50** and decrease symmetrically toward 0 and 1. **80% of th
 | \$0.45 | 100 | \$1.2375 |   | \$0.99 | 100 | \$0.0495 |
 | **\$0.50** | **100** | **\$1.25 ← max** |   |   |   |   |
 
-> 📌 **P = 0.50** is the maximum fee point. Values above are in USD for real money markets and apply identically in Ooms for play money.
+> 📌 **P = 0.50** is the maximum fee point. Values above are in USD for real money markets.

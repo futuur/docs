@@ -29,6 +29,10 @@ Retrieve the public leaderboard: traders ranked by net earnings on play money, b
   Rolling windows (`d`, `w`, `m`) are computed from the last 24 hours, 7 days, and 30 days, not from calendar days, weeks, or months. A value that is not in this table does not return an error: the list is empty.
 </ParamField>
 
+<ParamField query="ordering" type="string" default="profit">
+  `profit`: users with positive earnings, best first. `win_rate`: users with at least a minimum number of won plus lost wagers in the window (5 by default), ranked by win rate, then resolved wagers, then earnings; `position` is then the win-rate rank. Any other value is read as `profit`.
+</ParamField>
+
 <ParamField query="currency_mode" type="string" default="play_money">
   `play_money` or `real_money`. The leaderboard ranks play money only, so the parameter changes nothing: `real_money` returns the same ranking as `play_money`. Any other value does not return an error: the list is empty.
 </ParamField>

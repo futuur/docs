@@ -1,0 +1,57 @@
+---
+title: "Languages"
+api: 'GET /locales/'
+description: "List the languages the Futuur site is served in."
+---
+
+Returns the languages the Futuur site is served in, the default one first. The list is the same for everyone.
+
+## Authentication
+
+<Note>
+  This endpoint does not require authentication.
+</Note>
+
+## Parameters
+
+None.
+
+## Response
+
+A JSON array. Each item describes one language.
+
+<ResponseField name="code" type="string" required>
+  Locale code, lowercase with a hyphen: `en`, `pt-br`.
+</ResponseField>
+
+<ResponseField name="name" type="string" required>
+  Name in English.
+</ResponseField>
+
+<ResponseField name="native_name" type="string" required>
+  Name in the language itself.
+</ResponseField>
+
+<ResponseField name="is_default" type="boolean" required>
+  `true` for the language the content is written in (English).
+</ResponseField>
+
+<ResponseField name="url_prefix" type="string" required>
+  Start of the site's URL paths in this language: empty for the default one, otherwise for example `/pt-br`.
+</ResponseField>
+
+<ResponseField name="hreflang" type="string" required>
+  Value for an `hreflang` attribute: `en`, `pt-BR`.
+</ResponseField>
+
+<ResponseField name="direction" type="string" required>
+  Writing direction: `ltr` or `rtl`.
+</ResponseField>
+
+<ResponseField name="indexable" type="boolean" required>
+  `false` when search engines should not index pages in this language.
+</ResponseField>
+
+<ResponseField name="settings_value" type="string" required>
+  How the language is stored as a user's preference: the code with `_` in place of `-`, for example `en`, `pt_br`.
+</ResponseField>
