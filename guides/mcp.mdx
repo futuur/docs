@@ -11,7 +11,7 @@ The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) lets Claude 
   The MCP server cannot sign orders. Play money (`OOM`) orders need an order signature (made with an [API trading key](/guides/move-bot-to-signed-orders#get-a-trading-key) or the owner wallet key), so `place_bet` and `sell_bet` do not work with `OOM`. Place and sell `OOM` positions on the website, or [sign orders with the REST API](/guides/on-chain-first-order). `USDC` orders, market data, account tools, and order cancels work as before.
 </Note>
 
-**Get connected in under a minute:** paste your API keys, copy the `claude mcp add` command, run it in your terminal, then start a new Claude session.
+**Get connected:** choose your MCP client below, paste your public key, and copy the generated command or JSON. Then add your private key on your own machine and apply it.
 
 **You can say things like:**
 - *"Show me the top 10 markets by volume"*
@@ -27,8 +27,8 @@ The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) lets Claude 
   <Step title="Node.js 20 or higher">
     Download from [nodejs.org](https://nodejs.org). Verify with `node --version`.
   </Step>
-  <Step title="Claude Code CLI">
-    Install the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code). Verify with `claude --version`.
+  <Step title="Your MCP client">
+    Install the one you plan to use: the [Claude Code CLI](https://docs.anthropic.com/en/docs/claude-code) (verify with `claude --version`), Claude Desktop, or Cursor.
   </Step>
   <Step title="Futuur API keys">
     Log in to [futuur.com](https://futuur.com) → **Settings** → **API keys** → generate a key pair. You'll get a **public key** and a **private key**. See [Get your API keys](/guides/get-api-keys).
@@ -39,42 +39,28 @@ The [Model Context Protocol](https://modelcontextprotocol.io) (MCP) lets Claude 
 
 ## Setup
 
-Paste your Futuur API keys below, then copy and run the generated command in your terminal.
+Choose your MCP client, paste your Futuur public key, then copy the generated command or JSON. Do not enter your private key on this page. For the one-click Cursor install or the Claude Desktop extension, see [Other clients](#other-clients).
 
 <McpConfigBuilder />
 
 <Steps>
-  <Step title="Paste your API keys">
-    Use the fields above. Keys stay in your browser. They are only embedded in the command you copy.
+  <Step title="Paste your public key and copy the output">
+    Use your HMAC public key. The output contains `REPLACE_WITH_YOUR_PRIVATE_KEY` where your private key goes. If the picker shows a warning instead of a Claude Code command, check that you copied the public key correctly. It cannot build a command from a key with characters that a terminal could misread.
   </Step>
-  <Step title="Copy and run">
-    Paste the `claude mcp add` command into your terminal and press Enter. Claude registers the Futuur MCP server with your keys.
+  <Step title="Add your private key on your own machine">
+    Replace `REPLACE_WITH_YOUR_PRIVATE_KEY` with your HMAC private key, never an API trading key or your owner wallet key.
+
+    **Claude Code:** paste the command into your terminal and replace the placeholder before you press Enter. Only use the command if your private key contains nothing but letters, digits and `+ / = _ . : -`. On Windows, use PowerShell or CMD, because Git Bash can change a key that contains `/`.
+
+    **Claude Desktop or Cursor:** add the JSON block to your client's config file and replace the placeholder before you save. Keep the double quotes around the key. A key that contains a double quote or backslash will not work if you paste it in as is.
   </Step>
-  <Step title="Start Claude">
-    Open a new Claude Code session (`claude`). The Futuur tools are available immediately.
+  <Step title="Protect your private key">
+    Your clipboard may keep the key after you copy it, and running the Claude Code command may save it in your shell history. Do not share the edited command or JSON, or commit a config file that contains the key.
+  </Step>
+  <Step title="Start a new session">
+    **Claude Code:** run `claude` to open a new session. **Claude Desktop or Cursor:** restart the app.
   </Step>
 </Steps>
-
-<Tip>
-  To add the server for a single project only, run the command from that project directory. To add it globally, run it from any directory. Claude stores it in your user config.
-</Tip>
-
-<Accordion title="Manual JSON config (optional)">
-  If you prefer to edit config files yourself, add this under `"mcpServers"` in `~/.claude.json` (global) or `.claude/settings.json` (project):
-
-  ```json
-  {
-    "futuur": {
-      "command": "npx",
-      "args": ["-y", "@futuur/futuur-mcp"],
-      "env": {
-        "FUTUUR_PUBLIC_KEY": "your_public_key_here",
-        "FUTUUR_PRIVATE_KEY": "your_private_key_here"
-      }
-    }
-  }
-  ```
-</Accordion>
 
 ---
 
@@ -86,7 +72,7 @@ Paste your Futuur API keys below, then copy and run the generated command in you
 
 **Claude Desktop:** download `futuur.mcpb` from the [latest release](https://github.com/futuur/Futuur-MCP/releases/latest) and open it. Claude Desktop installs it as an extension and asks for your API keys.
 
-**Anything else** (VS Code, Windsurf, Cline, ...): use the manual JSON config above in the client's `mcpServers` settings.
+**Anything else** (VS Code, Windsurf, Cline, ...): copy the JSON from the **Claude Desktop** or **Cursor** tab in the picker above into the client's `mcpServers` settings. Replace the private key placeholder before you save.
 
 ---
 
