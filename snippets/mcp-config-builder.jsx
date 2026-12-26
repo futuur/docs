@@ -1,24 +1,52 @@
 export const McpConfigBuilder = () => {
+  const [tab, setTab] = React.useState("claude-code");
   const [pub, setPub] = React.useState("");
-  const [priv, setPriv] = React.useState("");
-  const [copied, setCopied] = React.useState(false);
+  const [copyState, setCopyState] = React.useState("idle");
 
   const pk = pub.trim();
-  const sk = priv.trim();
-  const filled = pk !== "" && sk !== "";
+  const filled = pk !== "";
+  const publicValue = pk || "your_public_key";
+  // Never collect the private key here: scripts on the hosting page could read it.
+  const privatePlaceholder = "REPLACE_WITH_YOUR_PRIVATE_KEY";
 
-  const quoteEnv = (value) =>
-    value && /[\s"'\\=&|^<>]/.test(value)
-      ? `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`
-      : value;
+  // No quoting style is safe in bash, PowerShell and CMD alike, so only emit values that need none.
+  const shellSafe = /^[A-Za-z0-9+/=_.:-]*$/.test(pk);
+  const hasOutput = tab !== "claude-code" || shellSafe;
 
-  const command = `claude mcp add futuur -e FUTUUR_PUBLIC_KEY=${quoteEnv(pk)} -e FUTUUR_PRIVATE_KEY=${quoteEnv(sk)} -- npx -y @futuur/futuur-mcp`;
+  // Keep "--" quoted: in PowerShell, npm's claude.ps1 script drops a bare --.
+  const ccCommand =
+    `claude mcp add --env FUTUUR_PUBLIC_KEY=${publicValue} --env FUTUUR_PRIVATE_KEY=${privatePlaceholder} --transport stdio futuur "--" npx -y @futuur/futuur-mcp`;
 
-  const copy = () => {
-    navigator.clipboard.writeText(command).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+  const jsonConfig = JSON.stringify(
+    {
+      mcpServers: {
+        futuur: {
+          command: "npx",
+          args: ["-y", "@futuur/futuur-mcp"],
+          env: {
+            FUTUUR_PUBLIC_KEY: publicValue,
+            FUTUUR_PRIVATE_KEY: privatePlaceholder,
+          },
+        },
+      },
+    },
+    null,
+    2
+  );
+
+  const switchTab = (t) => {
+    setTab(t);
+    setCopyState("idle");
+  };
+
+  const copy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState("copied");
+      setTimeout(() => setCopyState("idle"), 2000);
+    } catch {
+      setCopyState("failed");
+    }
   };
 
   const labelStyle = {
@@ -54,8 +82,72 @@ export const McpConfigBuilder = () => {
     marginBottom: 0,
     fontSize: "12px",
     color: "#a1a1aa",
-    lineHeight: 1.5,
+    lineHeight: 1.8,
   };
+
+  const TABS = [
+    { id: "claude-code", label: "Claude Code" },
+    { id: "claude-desktop", label: "Claude Desktop" },
+    { id: "cursor", label: "Cursor" },
+  ];
+
+  const warningStyle = { ...hintStyle, color: "#fbbf24" };
+
+  const mergeHint = (
+    <>
+      If the file is empty, paste the whole block. Otherwise merge it and keep your existing settings: if a top-level{" "}
+      <code style={{ color: "#e4e4e7" }}>"mcpServers"</code> is already there, add only the{" "}
+      <code style={{ color: "#e4e4e7" }}>"futuur"</code> entry inside it.
+    </>
+  );
+
+  const renderBlock = (content, onCopy, buttonLabel) => (
+    <div
+      style={{
+        position: "relative",
+        overflow: "auto",
+        borderRadius: "8px",
+        background: "#09090b",
+        padding: "48px 16px 16px",
+        opacity: filled ? 1 : 0.85,
+      }}
+    >
+      <pre
+        style={{
+          margin: 0,
+          fontFamily: "ui-monospace, monospace",
+          fontSize: "12px",
+          lineHeight: 1.6,
+          color: "#e4e4e7",
+          whiteSpace: "pre-wrap",
+          overflowWrap: "anywhere",
+        }}
+      >
+        {content}
+      </pre>
+      <button
+        type="button"
+        style={{
+          position: "absolute",
+          top: "10px",
+          right: "10px",
+          padding: "6px 12px",
+          fontSize: "12px",
+          fontWeight: 600,
+          borderRadius: "6px",
+          border: "none",
+          background: "#52525b",
+          color: "#fafafa",
+          cursor: filled ? "pointer" : "not-allowed",
+          opacity: filled ? 1 : 0.5,
+        }}
+        disabled={!filled}
+        onClick={onCopy}
+      >
+        {copyState === "copied" ? "Copied" : buttonLabel}
+      </button>
+    </div>
+  );
 
   return (
     <div
@@ -70,8 +162,7 @@ export const McpConfigBuilder = () => {
       }}
     >
       <style>{`
-        #futuur-mcp-public-key::placeholder,
-        #futuur-mcp-private-key::placeholder { color: #71717a; opacity: 1; }
+        #futuur-mcp-public-key::placeholder { color: #71717a; opacity: 1; }
       `}</style>
       <input
         type="text"
@@ -83,150 +174,134 @@ export const McpConfigBuilder = () => {
         defaultValue=""
       />
 
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "14px",
-          marginBottom: "20px",
-          paddingBottom: "18px",
-          borderBottom: "1px solid #3f3f46",
-        }}
-      >
-        <svg
-          width={36}
-          height={36}
-          viewBox="0 0 24 24"
-          fill="#d97757"
-          aria-hidden="true"
-          style={{ flexShrink: 0 }}
-        >
-          <path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z" />
-        </svg>
-        <div>
-          <p
+      <div style={{ marginBottom: "20px" }}>
+        <label htmlFor="futuur-mcp-public-key" style={labelStyle}>Public key only</label>
+        <input
+          id="futuur-mcp-public-key"
+          name="futuur-mcp-public-key"
+          style={inputStyle}
+          value={pub}
+          onChange={(e) => {
+            setPub(e.target.value);
+            setCopyState("idle");
+          }}
+          placeholder="paste your public key"
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          data-lpignore="true"
+          data-1p-ignore="true"
+          data-form-type="other"
+        />
+        <p style={{ ...hintStyle, marginTop: "6px", marginBottom: 0 }}>
+          Do not paste your private key anywhere on this page. You add it on your own machine.
+        </p>
+      </div>
+
+      <div style={{ display: "flex", gap: "2px", marginBottom: "16px", borderBottom: "1px solid #3f3f46" }}>
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => switchTab(t.id)}
             style={{
-              margin: 0,
-              fontSize: "18px",
-              fontWeight: 700,
-              color: "#fafafa",
-              lineHeight: 1.3,
-            }}
-          >
-            Claude
-          </p>
-          <p
-            style={{
-              margin: "4px 0 0",
+              padding: "8px 14px",
               fontSize: "13px",
-              color: "#a1a1aa",
-              lineHeight: 1.4,
+              fontWeight: 600,
+              border: "none",
+              borderBottom: tab === t.id ? "2px solid #d97757" : "2px solid transparent",
+              background: "transparent",
+              color: tab === t.id ? "#fafafa" : "#71717a",
+              cursor: "pointer",
+              marginBottom: "-1px",
             }}
           >
-            Connect Futuur to Claude with <span style={{ color: "#e4e4e7", fontFamily: "ui-monospace, monospace" }}>claude mcp add</span>
-          </p>
-        </div>
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "16px" }}>
-        <div>
-          <label htmlFor="futuur-mcp-public-key" style={labelStyle}>
-            Public key
-          </label>
-          <input
-            id="futuur-mcp-public-key"
-            name="futuur-mcp-public-key"
-            style={inputStyle}
-            value={pub}
-            onChange={(e) => setPub(e.target.value)}
-            placeholder="paste your public key"
-            spellCheck={false}
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            data-lpignore="true"
-            data-1p-ignore="true"
-            data-form-type="other"
-          />
-        </div>
-        <div>
-          <label htmlFor="futuur-mcp-private-key" style={labelStyle}>
-            Private key
-          </label>
-          <input
-            id="futuur-mcp-private-key"
-            name="futuur-mcp-private-key"
-            style={inputStyle}
-            type="password"
-            value={priv}
-            onChange={(e) => setPriv(e.target.value)}
-            placeholder="paste your private key"
-            spellCheck={false}
-            autoComplete="new-password"
-            data-lpignore="true"
-            data-1p-ignore="true"
-            data-form-type="other"
-          />
-        </div>
-      </div>
-
-      {!filled && (
+      {hasOutput && !filled && (
         <p style={hintStyle}>
-          Paste both keys above to generate your <code style={{ color: "#e4e4e7" }}>claude mcp add</code> command. Empty keys stay empty until you fill them in.
+          Paste your public key above. The output updates as you type, and copying unlocks once it is filled in.
+        </p>
+      )}
+      {hasOutput && (
+        <p role="note" style={warningStyle}>
+          The output below does not work until you replace{" "}
+          <code>{privatePlaceholder}</code> with your private key on your own machine.{" "}
+          {tab === "claude-code" ? (
+            <>
+              Do this before you run the command. Only use the command if your private key contains nothing but letters, digits and{" "}
+              <code>+ / = _ . : -</code>, because a terminal could misread anything else. Running it may save the key in your shell history.
+            </>
+          ) : (
+            <>
+              Do this in the config file before you save it, and keep the double quotes around the key. A key that contains a double quote or backslash will not work if you paste it in as is.
+            </>
+          )}{" "}
+          Your clipboard may also keep the key after you copy it. Do not share the edited {tab === "claude-code" ? "command" : "JSON"}, or commit a config file that contains the key.
+        </p>
+      )}
+      {hasOutput && filled && copyState === "failed" && (
+        <p role="alert" style={warningStyle}>
+          Your browser blocked the copy. Select the text below and copy it manually.
         </p>
       )}
 
-      <div
-        style={{
-          position: "relative",
-          overflow: "auto",
-          borderRadius: "8px",
-          background: "#09090b",
-          padding: "16px 88px 16px 16px",
-          opacity: filled ? 1 : 0.85,
-        }}
-      >
-        <pre
-          style={{
-            margin: 0,
-            fontFamily: "ui-monospace, monospace",
-            fontSize: "12px",
-            lineHeight: 1.6,
-            color: "#e4e4e7",
-            whiteSpace: "pre-wrap",
-            wordBreak: "break-all",
-          }}
-        >
-          {command}
-        </pre>
-        <button
-          type="button"
-          style={{
-            position: "absolute",
-            top: "10px",
-            right: "10px",
-            padding: "6px 12px",
-            fontSize: "12px",
-            fontWeight: 600,
-            borderRadius: "6px",
-            border: "none",
-            background: "#52525b",
-            color: "#fafafa",
-            cursor: "pointer",
-          }}
-          onClick={copy}
-        >
-          {copied ? "Copied" : "Copy command"}
-        </button>
-      </div>
+      {tab === "claude-code" && (
+        <div>
+          {shellSafe ? (
+            renderBlock(ccCommand, () => copy(ccCommand), "Copy command")
+          ) : (
+            <p role="alert" style={warningStyle}>
+              No command generated. The public key contains a space or another character that a terminal could misread. This picker only builds a Claude Code command from keys made of letters, digits and{" "}
+              <code>+ / = _ . : -</code>. Check that you copied the key correctly. If it is correct, this picker does not support it for Claude Code yet.
+            </p>
+          )}
+          <p style={footerStyle}>
+            Requires the{" "}
+            <a href="https://docs.anthropic.com/en/docs/claude-code" style={{ color: "#93c5fd", textDecoration: "underline" }}>
+              Claude Code CLI
+            </a>.{" "}
+            {shellSafe && (
+              <>
+                Run the command from your project directory to add Futuur to that project only. To add it to all your projects, insert{" "}
+                <code style={{ color: "#e4e4e7" }}>--scope user</code> right after <code style={{ color: "#e4e4e7" }}>claude mcp add</code>. On Windows, use PowerShell or CMD, because Git Bash can change a key that contains{" "}
+                <code style={{ color: "#e4e4e7" }}>/</code>.
+              </>
+            )}
+          </p>
+        </div>
+      )}
 
-      <p style={footerStyle}>
-        Run in your terminal. Requires the{" "}
-        <a href="https://docs.anthropic.com/en/docs/claude-code" style={{ color: "#93c5fd", textDecoration: "underline" }}>
-          Claude Code CLI
-        </a>
-        . Your keys never leave this page except in the command you copy.
-      </p>
+      {tab === "claude-desktop" && (
+        <div>
+          {renderBlock(jsonConfig, () => copy(jsonConfig), "Copy JSON")}
+          <p style={footerStyle}>
+            In Claude Desktop, open <strong style={{ color: "#e4e4e7" }}>Settings → Developer → Edit Config</strong>. {mergeHint} Save, then restart Claude Desktop.<br />
+            <strong style={{ color: "#e4e4e7" }}>macOS</strong>{" — "}
+            <code style={{ color: "#e4e4e7" }}>~/Library/Application Support/Claude/claude_desktop_config.json</code><br />
+            <strong style={{ color: "#e4e4e7" }}>Windows</strong>{" — "}
+            <code style={{ color: "#e4e4e7" }}>%APPDATA%\Claude\claude_desktop_config.json</code><br />
+            <strong style={{ color: "#e4e4e7" }}>Linux</strong>{" — "}
+            <code style={{ color: "#e4e4e7" }}>~/.config/Claude/claude_desktop_config.json</code>
+          </p>
+        </div>
+      )}
+
+      {tab === "cursor" && (
+        <div>
+          {renderBlock(jsonConfig, () => copy(jsonConfig), "Copy JSON")}
+          <p style={footerStyle}>
+            Add this to your Cursor MCP config file. {mergeHint} Save, then restart Cursor. For the file location and current format, see the{" "}
+            <a href="https://docs.cursor.com/context/model-context-protocol" style={{ color: "#93c5fd", textDecoration: "underline" }}>
+              Cursor MCP docs
+            </a>.
+          </p>
+        </div>
+      )}
     </div>
   );
 };
